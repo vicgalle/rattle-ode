@@ -1,80 +1,108 @@
 # ODE solvers for Rattle
 
-This library solves ordinary differential equations of the form $y' = f(y)$
-in [Rattle](https://github.com/anthropics/rattle/tree/main/rattle).
-We use [AnTT](https://github.com/anthropics/rattle/tree/main/antt) to
-prove the order of each method. For several examples, we also prove how
-close the floating-point result is to the exact solution.
+Solve $y' = f(y)$ in [Rattle](https://github.com/anthropics/rattle/tree/main/rattle)
+and use [AnTT](https://github.com/anthropics/rattle/tree/main/antt) to
+prove how far the computed answer can be from the true solution.
 
-## Set up the library
+The [general theorems](THEOREMS.md#fixed-step-error-and-convergence) bound
+how errors accumulate over many steps. In the [quadratic decay example](#use-your-own-equation),
+RK4 takes 256 steps of size $1/256$ for $y'=-y^2$ with $y(0)=1$.
+The proof puts the error below $3 \times 10^{-11}$ at every step,
+including 64-bit roundoff.
 
-Clone this repository into `rattle/examples/ode` inside a Rattle checkout.
-The proof files use relative paths to find AnTT and Rattle's arithmetic
-libraries. These commands use the Rattle revision we tested.
+[Compare the solvers](#compare-the-solvers) · [Try the proofs](#try-the-proofs) · [Use your own equation](#use-your-own-equation) · [Theorem guide](THEOREMS.md)
+
+## What happens if you halve the step size?
+
+With classical RK4, halving the step divides the truncation term in the
+error bound by 16. It also doubles the roundoff term. This comparison
+holds when the constants $C$ and $\rho$ stay the same.
+
+The [RK4 theorem](analysis/src/RK4.antt#L113) applies to any $f$ with
+Lipschitz constant $L \gt 0$. Start from the exact initial value and take
+$n$ steps of size $h \gt 0$. If the two bounds below hold at each step,
+then for $nh \le T$ we have
+
+$$
+\lVert y_n - y(nh) \rVert
+\le \frac{e^{LT}-1}{L}
+\left(C h^4 + \frac{\rho}{h}\right).
+$$
+
+- **Truncation.** Starting on the true solution, one RK4 step in exact
+  arithmetic misses the next solution value by at most $C h^5$.
+- **Roundoff.** Starting at the computed value, the floating-point step
+  differs from the exact-arithmetic RK4 step by at most $\rho$.
+
+The [formal order proof](analysis/src/OrderFour.antt#L45) checks the Taylor
+coefficients through degree four for a general field. Bounding the remaining
+terms gives the constant $C$ for your equation. In exact arithmetic,
+$\rho = 0$ and [the error tends to zero](analysis/src/RK4.antt#L101)
+as $h$ shrinks, provided the same $C$ works across refinements.
+
+## Compare the solvers
+
+Each solver name links to its proof. Write $A(L,T) = (e^{LT}-1)/L$ for
+the factor in the RK4 bound above. The first three rows give the global
+error $E_n$ in exact arithmetic under the same assumptions, with local
+error at most $Ch^{p+1}$ for order $p$. Dormand–Prince also uses the
+[scaling law for negative coefficients](analysis/src/DormandPrince.antt#L30).
+
+| Solver | Step | Order | Key result |
+| --- | --- | ---: | --- |
+| [Midpoint](analysis/src/Midpoint.antt#L76) | Fixed, explicit | 2 | $E_n \le A(L,T) C h^2$ |
+| [Classical RK4](analysis/src/RK4.antt#L87) | Fixed, explicit | 4 | $E_n \le A(L,T) C h^4$ |
+| [Dormand–Prince 5](analysis/src/DormandPrince.antt#L138) | Fixed, explicit | 5 | $E_n \le A(6L,T) C h^5$ |
+| [Midpoint/Euler](analysis/src/Adaptive.antt#L91) | Adaptive, explicit | 2(1) | $E(t) \le A(K,t)(CH^2+\rho/q)$ |
+| [Dormand–Prince 5(4)](analysis/src/Adaptive.antt#L91) | Adaptive, explicit | 5(4) | $E(t) \le A(K,t)(CH^5+\rho/q)$ |
+| [Velocity Verlet](analysis/src/Verlet.antt#L57) | Fixed, explicit | 2 | For $q''=a(q)$, a step of $-h$ exactly undoes a step of $h$ in exact arithmetic. |
+| [Backward Euler (Picard)](analysis/src/Implicit.antt#L23) | Fixed, implicit | 1 | With contraction factor $r \lt 1$, the distance to the fixed point after $m \ge 1$ iterations satisfies $d_m \le r^m d_0$. |
+| [Backward Euler (linear decay)](analysis/src/Implicit.antt#L171) | Fixed, implicit | 1 | For $y'=-\lambda y$ with $\lambda h \ge 0$, the step factor satisfies $0 \le 1/(1+\lambda h) \le 1$. |
+
+For adaptive methods, the order in parentheses belongs to the second
+estimate. The [adaptive theorem](THEOREMS.md#adaptive-integration) bounds
+the error $E(t)$ at the **returned time**. Each passing step of size
+$s \in [q,H]$ must amplify distances by at most $e^{Ks}$, with truncation
+error at most $Cs^{p+1}$ and roundoff at most $\rho$. Here $K \gt 0$ is
+the stability rate and $q \gt 0$ is one tick.
+
+## Try the proofs
+
+You can check the proofs and run the numerical examples with AnTT alone.
+The commands below use the tested Rattle revision. Keep the library in
+`rattle/examples/ode` so the proof files can find Rattle's arithmetic libraries.
 
 ```sh
 git clone https://github.com/anthropics/rattle.git
 cd rattle
 git checkout 3237c1496bb7566637d2bacf51c67d8c984d4e56
 git clone https://github.com/vicgalle/rattle-ode.git rattle/examples/ode
-```
-
-## Start with exponential growth
-
-Take $y' = y$ with $y(0) = 1$. We know the solution is $y(t) = e^t$,
-so at $t = 1$ the answer should be $e \approx 2.718281828459045$.
-
-You can try this with AnTT alone. Stay in the Rattle checkout, in the
-directory containing `antt/`. Skip the first command if you've already built AnTT.
-
-```sh
 (cd antt && cargo build --release -p antt)
 python3 rattle/examples/ode/tools/check.py --examples
 ```
 
-The `Growth` line shows how close three methods get to $e$.
+AnTT checks the solver models. Verification of the Rattle implementations
+against their contracts is still pending.
 
-| Method | Steps | Value at $t = 1$ | Absolute error bound |
+### Exponential growth
+
+Take $y' = y$ with $y(0) = 1$. Here we know the solution $y(t)=e^t$,
+so we can measure the error at every step. The `Growth` line prints
+three approximations to $e$.
+
+| Method | Steps | Value at $t = 1$ | Absolute error at every step |
 | --- | ---: | ---: | ---: |
-| Midpoint | 256 | 2.7182749357407454 | $2^{-16}$ |
-| Classical RK4 | 256 | 2.718281828453785 | $2^{-36}$ |
-| Dormand–Prince 5 | 128 | 2.7182818284590637 | $2^{-41}$ |
+| [Midpoint](analysis/src/RoundedRun.antt#L148) | 256 | 2.7182749357407454 | $\le 2^{-16}$ |
+| [Classical RK4](analysis/src/RoundedRun.antt#L158) | 256 | 2.718281828453785 | $\le 2^{-36}$ |
+| [Dormand–Prince 5](analysis/src/RoundedRun.antt#L168) | 128 | 2.7182818284590637 | $\le 2^{-41}$ |
 
-The [bounds in the last column](analysis/src/RoundedRun.antt) hold
-**at every step**. For example, the RK4 result stays within $2^{-36}$
-(about $1.5 \times 10^{-11}$) of $e^t$ all the way to $t = 1$. The proof
-accounts for rounding in each 64-bit floating-point operation.
+For RK4, the [exact-arithmetic proof](analysis/src/Growth.antt#L110) gives
+$L=1$ and $C=e$ on $[0,1]$. The IEEE 754 binary64 proof gets a tighter bound by
+comparing each [rounded step](analysis/src/Stages.antt) directly with
+the exact flow from the same input. It proves that all 256 results are
+finite and within $2^{-36}$ of the solution.
 
-AnTT has checked these bounds for the solver models. Verification of
-the Rattle code against its contracts is still pending.
-
-## Compare the solvers
-
-The first five rows use the growth problem above. At time $0 \le t_n \le 1$,
-the absolute error is $E_n = \lvert y_n - e^{t_n}\rvert$. The fixed-step
-proofs in this table use exact arithmetic. For growth, they cover every
-step size $0 \lt h \le 1$.
-
-The adaptive proofs include 64-bit roundoff. At the tolerances shown, both
-solvers reach any requested tick up to 1,024, whatever the initial step size.
-One tick lasts $1/1024$ time units.
-
-| Solver and proof | Step | Order | What the proof guarantees |
-| --- | --- | ---: | --- |
-| [Midpoint](analysis/src/Growth.antt#L100) | Fixed, explicit | 2 | $E_n \le e(e-1)h^2$ |
-| [Classical RK4](analysis/src/Growth.antt#L110) | Fixed, explicit | 4 | $E_n \le e(e-1)h^4$ |
-| [Dormand–Prince 5](analysis/src/GrowthDP.antt#L73) | Fixed, explicit | 5 | $E_n \le \frac{e(e^2-1)}{7200}h^5$ |
-| [Midpoint/Euler](analysis/src/AdaptiveGrowth.antt#L146) | Adaptive, explicit | 2(1) | At tolerance $2^{-16}$, $E_n \le 2^{-15}$. |
-| [Dormand–Prince 5(4)](analysis/src/AdaptiveGrowth.antt#L146) | Adaptive, explicit | 5(4) | At tolerance $2^{-32}$, $E_n \le 2^{-30}$. |
-| [Velocity Verlet](analysis/src/Verlet.antt#L57) | Fixed, explicit | 2 | For $q''=a(q)$, a step of $-h$ exactly undoes a step of $h$. |
-| [Backward Euler (Picard)](analysis/src/Implicit.antt#L23) | Fixed, implicit | 1 | For contraction factor $0 \le r \lt 1$, the distance to the fixed point after $m \ge 1$ iterations satisfies $d_m \le r^m d_0$. |
-| [Backward Euler (linear decay)](analysis/src/Implicit.antt#L171) | Fixed, implicit | 1 | For $y'=-\lambda y$, the step factor satisfies $0 \le \frac{1}{1+\lambda h} \le 1$ whenever $\lambda h \ge 0$. |
-
-For adaptive methods, the order in parentheses belongs to the second
-estimate. For example, Dormand–Prince 5(4) compares a fifth-order solution
-with a fourth-order estimate and keeps the fifth-order value if the step passes.
-
-## The same calculation in Rattle
+### The same calculation in Rattle
 
 Add `"//examples/ode:steppers"` and `"//examples/ode/fp:odefloat"` to
 your [Bazel target's dependencies](lab/BUILD.bazel). The first provides
@@ -99,27 +127,44 @@ fn growth_at_one() -> Real {
 [`Classical`](src/fixed.rt) selects RK4. To try midpoint on the same
 grid, replace `Classical` with `Midpoint` in the import and the call.
 
-For your own scalar equation, implement [`Field`](fp/src/lib.rt).
-The `eval` method computes the derivative. The ghost function `rhs`
-describes that calculation to AnTT. The [`Reaction` example](lab/src/main.rt)
-shows both for $y' = -y^2$.
+## Use your own equation
+
+For a scalar equation, implement [`Field`](fp/src/lib.rt#L15). Its `eval`
+method computes the derivative and its ghost function `rhs` describes the
+calculation to AnTT. Pass your field to `Scalar` in place of `Growth`.
+
+For a worked nonlinear example, follow the proof of $y'=-y^2$ from $y(0)=1$.
+
+1. [`Reaction`](lab/src/main.rt#L17) implements the derivative in Rattle.
+2. [`QuadraticField`](analysis/src/QuadraticField.antt) bounds the field
+   and its rounding error over the range of inputs the solver uses.
+3. [`Quadratic.certified`](analysis/src/Quadratic.antt#L184) proves that
+   the RK4 iterates stay in range and within $2^{-35}$ of $1/(1+t)$
+   at every step through $t=1$ with $h=1/256$.
+
+The [binary64 proof guide](THEOREMS.md#using-the-binary64-proof-library)
+lists the assumptions you need to check for a new field.
 
 ## Adaptive steps
 
-The [adaptive solver](src/lib.rt) computes two estimates for each step.
-If they differ by more than the tolerance, it tries a shorter step.
-Set `fifth` to `true` for Dormand–Prince 5(4) or `false` for midpoint/Euler 2(1).
+[`Adaptive`](fp/src/lib.rt#L89) compares two estimates of the next value.
+Set `fifth` to `true` for Dormand–Prince 5(4) or `false` for midpoint/Euler
+2(1). If the estimates differ by more than the tolerance, the solver tries
+a shorter step.
 
-The [growth example](lab/src/main.rt) divides the interval from 0 to 1
-into 1,024 ticks. The solver first tries to cover all 1,024 in one step.
+[`adaptive`](src/lib.rt#L155) returns `(elapsed, value)`. If even one tick
+fails the test, it stops at the last accepted state. **Check `elapsed`**
+before using `value` as the answer at the requested time.
 
-The solver returns `(elapsed, value)`. If even a single tick fails the
-tolerance test, it stops at the last accepted state. Check that
-`elapsed == 1024` before using `value` as the answer at time 1.
+For [exponential growth](lab/src/main.rt#L92), a tick lasts $1/1024$ time
+units. The [binary64 proof](analysis/src/AdaptiveGrowth.antt#L146) covers
+any initial step size and any target through tick 1,024. Both solvers reach
+the target. Midpoint/Euler at tolerance $2^{-16}$ has absolute error at most
+$2^{-15}$, and Dormand–Prince at tolerance $2^{-32}$ has error at most $2^{-30}$.
 
-Two estimates can agree and still be wrong. In [one example](analysis/src/BlindSpot.antt),
-the derivative is zero at every time the solvers sample. Both methods
-accept the step at zero tolerance. They return 0 when the exact answer is 17.
+Why does the equation matter? In [a counterexample](analysis/src/BlindSpot.antt),
+the derivative vanishes at every sampled time. Both adaptive solvers accept
+a step at zero tolerance and return 0. The exact answer is 17.
 
 ## More examples
 
@@ -130,10 +175,7 @@ accept the step at zero tolerance. They return 0 when the exact answer is 17.
   RK4 to track two populations. Both stay positive at every time step.
 - In the [backward Euler example](THEOREMS.md#backward-euler), the
   floating-point answer stops changing after seven Picard iterations.
-  The proof gives the exact remaining error.
-
-The [theorem guide](THEOREMS.md) gives the assumptions for each result
-and explains how to [bound roundoff for a new equation](THEOREMS.md#using-the-binary64-proof-library).
+  The residual in the implicit equation is still $2^{-56}$.
 
 ## Build and test
 
