@@ -1,0 +1,542 @@
+-- Integer ULP budgets. The lower binade has half the spacing.
+-- Every additional whole ULP reaches one more gap after each of the
+-- 2045 increases of spacing, on both sides of zero.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleFloats.Value use IsFinite
+from conformance.HalfUlp use Aligned, lattice
+from conformance.LocalStorage use
+    Good, Pass, Valid, bin, cell, certified, data_of, decision, edge, end, geometry, index, local,
+    query, shape, side_of, top, units, valid, value, word
+from conformance.Magnitude use brackets
+use conformance.OneUlp as One
+from conformance.Order use bits, digit
+from conformance.Spacing use Binade, calibrate, recognize
+from conformance.Storage use Fits, cardinality
+from conformance.Target use Target
+from conformance.Ticks use stride, tick
+from conformance.Window use Window, error
+from native.Bool use eqb, leb
+from native.Nat use
+    add-mul, div-add-mod', div-eq_of_lt-le, mod-lt, mul-le-mul_left, mul-le-mul_right,
+    mul-lt-mul_of_pos_right, mul_assoc, pow-add, pow-le-pow_right
+from oracle use bias, last, level, mag, mant, point, power, price, shifted
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use ◌≤◌ as ◌≤r◌
+from std.Bool use Bool, cond, true, ◌&&◌
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev pub Supported : ℕ → Type 0
+Supported k = (1 ≤ k) × (8192 * k ≤ last)
+
+abbrev gap : ℕ → ℕ
+gap z = z / 16384
+
+abbrev rest : ℕ → ℕ
+rest z = z % 16384
+
+abbrev offset : ℕ → ℕ
+offset z = gap z % digit
+
+abbrev band : ℕ → ℕ
+band z = gap z / digit
+
+-- For k ≥ 1 and m in the first k gaps of a wider binade, the
+-- predecessor of its leading power of two distinguishes the two
+-- parts of the gap. Equality at the midpoint belongs on the left.
+abbrev split : ℕ → ℕ → Bool
+split k z = leb 2 (band z) && leb (offset z + 1) k
+
+abbrev pub Same : ℕ → ℕ → ℕ → Type 0
+Same k z v =
+    (gap z ≡ gap v)
+    × ((rest z ≡ 0) ↔ (rest v ≡ 0))
+    × (split k z ≡ true → (rest z ≤ 8192) ↔ (rest v ≤ 8192))
+
+abbrev Queries : ℕ → ℕ → ℕ → ℕ → Type 0
+Queries k s z v =
+    (b : ℕ) → Valid b → (j : ℕ) → j ≤ k → Pass s z b (8192 * j) ↔ Pass s v b (8192 * j)
+
+-- The only one-ULP pair also realized by an exact target is the
+-- terminal pair. A probe at zero budget separates the endpoint.
+last_probe : (s z : ℕ) → Good s z → Pass s z (word s (edge z)) 0 ↔ (z ≡ end)
+last_probe s z h =
+    let ok = geometry s z (edge z) 0 h omega omega omega in
+    (λ p. omega only (ok.0 p, h), λ e. ok.1 (omega only (e, h)))
+
+abbrev previous : ℕ → ℕ
+previous z = band z * digit - 1
+
+abbrev probe : ℕ → ℕ
+probe z = 8192 * (offset z + 1)
+
+pub midpoint : (k s z : ℕ)
+    → Supported k
+    → Good s z
+    → split k z ≡ true
+    → Pass s z (word s (previous z)) (probe z) ↔ (rest z ≤ 8192)
+midpoint k s z cap h inside =
+    let b = word s (previous z) in
+    let fit = valid s (previous z) h.0 omega in
+    let small : probe z ≤ last = grind_qf only (cap, inside) in
+    let unit : power b - bin z ≡ 12 = grind_qf only (h, inside) in
+    let price_test : (price (cell s z) b ≤ probe z) ↔ (rest z ≤ 8192) =
+      rw (units s z h, data_of s z h, unit)
+        (λ p. grind_qf only (cap, h, inside, p), λ p. grind_qf only (cap, h, inside, p)) in
+    let real = query s z b (probe z) h fit.0 fit.1 small in
+    (λ p. price_test.0 (real.1 p), λ r. real.0 (price_test.1 r))
+
+separate : (k s z v : ℕ)
+    → Supported k
+    → Good s z
+    → Good s v
+    → One.rank z ≡ One.rank v
+    → Queries k s z v
+    → Same k z v
+separate k s z v cap a b one same =
+    let anchor : edge z ≡ edge v = grind_qf only (a, b, one) in
+    let fit = valid s (edge z) a.0 omega in
+    let both = same _ fit 0 omega in
+    let near : Pass s z (word s (edge z)) 0 ↔ Pass s v (word s (edge v)) 0 =
+      (λ p. rw anchor at (both.0 p), λ p. both.1 (rw (← anchor) at p)) in
+    let right : z ≡ end → v ≡ end = λ e. (last_probe s v b).0 (near.0 ((last_probe s z a).1 e)) in
+    let left : v ≡ end → z ≡ end = λ e. (last_probe s z a).0 (near.1 ((last_probe s v b).1 e)) in
+    let eq : gap z ≡ gap v = grind_qf only (a, b, one, right, left) in
+    let exact : (rest z ≡ 0) ↔ (rest v ≡ 0) =
+      (λ e. grind_qf only (e, eq, a, b, one), λ e. grind_qf only (e, eq, a, b, one)) in
+    (eq, exact,
+      λ inside.
+        let l = midpoint k s z cap a inside in
+        let r = midpoint k s v cap b (rw eq at inside) in
+        let ok = valid s (previous z) a.0 omega in
+        let test = same _ ok (offset z + 1) (grind_qf only inside) in
+        (λ p. r.0 (rw eq at (test.0 (l.1 p))), λ p. l.0 (test.1 (rw (← eq) at (r.1 p)))))
+
+-- When the candidate lies in a binade of smaller spacing, the only
+-- relevant half-ULP cut points are below the target's binade.
+aligned : (q d : ℕ) → 13 ≤ d → shifted q d % 8192 ≡ 0
+aligned q d h =
+    let e = d - 13 in
+    let a : 2 ^ d ≡ 2 ^ e * 8192 = ap (λ k. 2 ^ k) {y = e + 13} omega ∙ pow-add 2 e 13 in
+    let b : q * 2 ^ d ≡ (q * 2 ^ e) * 8192 = ap (λ x. q * x) a ∙ sym (mul_assoc q (2 ^ e) 8192) in
+    omega only b
+
+lower : (p b : ℕ) → power b < p + 13 → (mag p b).0 < 2 ^ 65
+lower p b h =
+    let t = (brackets p b omega).0 in
+    let m : mant b < 2 ^ 53 = grind_qf in
+    let pos = pow-le-pow_right {n = 2} omega {i = 0} {j = power b} omega in
+    let scale = pow-le-pow_right {n = 2} omega {i = power b} {j = p + 12} (omega only h) in
+    let big : (mag p b).0 * stride p < 2 ^ 65 * stride p = omega only (t.lower,
+      conformance.Magnitude.shape b, mul-lt-mul_of_pos_right m pos, mul-le-mul_left (2 ^ 53) scale,
+      pow-add 2 p 12) in
+    native.Nat.lt_of_mul-lt-mul_right (stride p) big
+
+abbrev Where : ℕ → ℕ → Type 0
+Where p x = (x % 8192 ≡ 0) ⊎ ((1 ≤ p) × (bias < x + 2 ^ 65) × (x < bias + 2 ^ 65))
+
+where_word : (p b : ℕ) → Aligned (point p b) → Where p (point p b).0
+where_word p b h =
+    let part : (p + 13 ≤ power b) ⊎ (power b < p + 13) = omega in
+    elim part [
+      | inl larger ↦ inl (grind_qf only (h, larger, aligned (mant b) (power b - p) omega))
+      | inr smaller ↦
+          let small = lower p b smaller in
+          inr (grind_qf only smaller, grind_qf only (h, small), grind_qf only (h, small))
+    ]
+
+-- If the candidate is on the half grid alone, any passing test
+-- involves a gap marked by split. Its only interior cut is the midpoint.
+cross : (k z j x : ℕ)
+    → Supported k
+    → j ≤ k
+    → z < 2047 * 2 ^ 66
+    → Where (bin z) x
+    → (x % 8192 ≡ 0 → ⊥)
+    → (bias * 2 + (z - bin z * 2 ^ 66) ≤ 2 * x + 16384 * j)
+      ⊎ (2 * x + (z - bin z * 2 ^ 66) ≤ bias * 2 + 16384 * j)
+    → split k z ≡ true
+cross k z j x cap bound fit here away close =
+    let active : (1 ≤ bin z) × (bias < x + 2 ^ 65) × (x < bias + 2 ^ 65) = elim here [
+      | inl a ↦ absurd (away a)
+      | inr b ↦ b
+    ] in
+    grind_qf only (active, cap, bound, fit, close)
+
+move : (k s z v b j : ℕ)
+    → Supported k
+    → Good s z
+    → Good s v
+    → Same k z v
+    → j ≤ k
+    → price (cell s z) b ≤ 8192 * j
+    → price (cell s v) b ≤ 8192 * j
+move k s z v b j cap a c same bound passed =
+    let t = certified s z a in
+    let u = calibrate true _ _ t (local s z a) in
+    let p : bin v ≡ bin z = omega only same.0 in
+    let first = units s z a in
+    let test = rw (first, data_of s z a) at passed in
+    let x = point (bin z) b in
+    let ok : Aligned x = rw first at (lattice _ _ t u b (omega only (cap, bound, passed))) in
+    let part : (x.0 % 8192 ≡ 0) ⊎ (x.0 % 8192 ≡ 0 → ⊥) = grind_qf in
+    elim part [
+      | inl fine ↦
+          rw (units s v c, data_of s v c, p)
+            (grind_qf only (a, c, same.0, same.1, ok, fine, test, cap, bound))
+      | inr half ↦
+          let here = where_word (bin z) b ok in
+          let close : (bias * 2 + (z - bin z * 2 ^ 66) ≤ 2 * x.0 + 16384 * j)
+              ⊎ (2 * x.0 + (z - bin z * 2 ^ 66) ≤ bias * 2 + 16384 * j) =
+            grind_qf only (a, ok, test, cap, bound) in
+          let relevant = cross k z j x.0 cap bound a.1 here half close in
+          let mid = same.2 relevant in
+          rw (units s v c, data_of s v c, p)
+            (grind_qf only (a, c, same.0, same.1, mid, ok, half, test, cap, bound, here))
+    ]
+
+-- Ordinary slots are exact values and open gaps in alternating order.
+-- Append one slot for each split gap's upper part in binade order.
+abbrev ordinary : ℕ
+ordinary = 2 * top + 2
+
+abbrev side : ℕ → ℕ
+side k = ordinary - 1 + 2045 * k
+
+abbrev pub states : ℕ → ℕ
+states k = 2 * side k + 1
+
+pub count_states : (k : ℕ) → states k ≡ 2 ^ 65 - 2 ^ 54 - 1 + 4090 * k
+count_states k = omega
+
+abbrev late : ℕ → ℕ → Bool
+late k z = split k z && leb 8193 (rest z)
+
+abbrev extra : ℕ → ℕ → ℕ
+extra k z = (band z - 2) * k + offset z
+
+abbrev rank : ℕ → ℕ → ℕ
+rank k z = cond (late k z) (ordinary + extra k z) (2 * gap z + cond (eqb (rest z) 0) 0 1)
+
+abbrev serial : ℕ → ℕ → ℕ → ℕ
+serial k s z = cond (leb 1 s) (side k - rank k z) (side k + rank k z)
+
+abbrev pub class_of : ℕ → Window → ℕ
+class_of k w = serial k (side_of w) (index w)
+
+range : (k s z : ℕ) → Supported k → Good s z → (s ≤ rank k z) × (rank k z ≤ side k)
+range k s z cap h =
+    let l : band z - 2 ≤ 2044 = omega only h in
+    let m = mul-le-mul_right k l in (grind_qf only h, grind_qf only (h, cap, m))
+
+pub class_bound : (k : ℕ)
+    → Supported k
+    → (w : Window) (y : ℝ) → Target w y
+    → Binade (level w) y
+    → class_of k w < states k
+class_bound k cap w y t unit =
+    let a = (shape w y t (recognize w y t unit)).0 in grind_qf only (a, range k _ _ cap a)
+
+quotient : (k z : ℕ)
+    → Supported k
+    → late k z ≡ true
+    → (extra k z / k ≡ band z - 2) × (extra k z % k ≡ offset z)
+quotient k z cap high =
+    let t : offset z < k = grind_qf only high in
+    let d : extra k z / k ≡ band z - 2 =
+      div-eq_of_lt-le k omega (omega only (add-mul (band z - 2) 1 k, t)) in
+    let e = rw d at (div-add-mod' (extra k z) k) in (d, omega only e)
+
+identity :
+    (k z v : ℕ) → Supported k → rank k z ≡ rank k v → gap z ≤ top → gap v ≤ top → gap z ≡ gap v
+identity k z v cap same a b =
+    let part : (late k z ≡ true) ⊎ (late k z ≡ true → ⊥) = grind_qf in
+    elim part [
+      | inl l ↦
+          let r : late k v ≡ true = grind_qf only (a, b, l, same) in
+          let e : extra k z ≡ extra k v = omega only (rw (l, r) at same) in
+          let info = rw e at (quotient k z cap l) in
+          grind_qf only (a, b, l, r, info, quotient k v cap r)
+      | inr out ↦ grind_qf only (a, b, same, out)
+    ]
+
+decode : (k z v : ℕ) → Supported k → rank k z ≡ rank k v → gap z ≤ top → gap v ≤ top → Same k z v
+decode k z v cap same a b =
+    let eq = identity k z v cap same a b in
+    (eq, (λ e. grind_qf only (e, same, a, b, eq), λ e. grind_qf only (e, same, a, b, eq)),
+      λ d. (λ l. grind_qf only (l, d, same, eq, a, b), λ r. grind_qf only (r, d, same, eq, a, b)))
+
+encode : (k z v : ℕ) → Same k z v → rank k z ≡ rank k v
+encode k z v h =
+    let same : late k z ≡ late k v =
+      let part : (split k z ≡ true) ⊎ (split k z ≡ true → ⊥) = grind_qf in
+      elim part [
+        | inl active ↦ grind_qf only (active, h.0, h.2 active)
+        | inr off ↦ grind_qf only (off, h.0)
+      ] in
+    let eq : extra k z ≡ extra k v = rw h.0 refl in grind_qf only (h.0, h.1, same, eq)
+
+pub same_code : (k s z t v : ℕ)
+    → Supported k
+    → Good s z
+    → Good t v
+    → serial k s z ≡ serial k t v
+    → (s ≡ t) × (rank k z ≡ rank k v)
+same_code k s z t v cap a b same =
+    let x = range k s z cap a in
+    let y = range k t v cap b in
+    (grind_qf only (x, y, a, b, same), grind_qf only (x, y, a, b, same))
+
+abbrev pub Agree : ℕ → Window → ℝ → Window → ℝ → Type 0
+Agree k a y b x =
+    (w : ℕ)
+    → w ≤ last
+    → IsFinite (bits w)
+    → (j : ℕ) → j ≤ k
+    → (error y w ≤r tick (level a) (8192 * j)) ↔ (error x w ≤r tick (level b) (8192 * j))
+
+pub classify : (k : ℕ)
+    → Supported k
+    → (a b : Window) (y x : ℝ) → Target a y
+    → Target b x
+    → Binade (level a) y
+    → Binade (level b) x
+    → Agree k a y b x ↔ (class_of k a ≡ class_of k b)
+classify k cap a b y x ta tb ua ub =
+    let s = side_of a in
+    let z = index a in
+    let v = index b in
+    let t = side_of b in
+    let l = shape a y ta (recognize a y ta ua) in
+    let r = shape b x tb (recognize b x tb ub) in
+    (λ same.
+        let at_one =
+          One.distinct s (One.rank z) t (One.rank v) (One.bounded s z l.0) (One.bounded t v r.0)
+            λ w f.
+              let i = One.correct a y ta ua w f.0 f.1 in
+              let j = One.correct b x tb ub w f.0 f.1 in
+              let eq = same w f.0 f.1 1 cap.0 in
+              (λ ok. j.1 (eq.0 (i.0 ok)), λ ok. i.1 (eq.1 (j.0 ok))) in
+        let u : Good s v = rw at_one.0 r.0 in
+        let e : cell s v ≡ b = rw at_one.0 r.1 in
+        let questions : Queries k s z v = λ w f j bound.
+          let p = query s z w (8192 * j) l.0 f.0 f.1 omega in
+          let q = query s v w (8192 * j) u f.0 f.1 omega in
+          let m = decision a y ta w f.0 f.1 (8192 * j) omega in
+          let n = decision b x tb w f.0 f.1 (8192 * j) omega in
+          let eq = same w f.0 f.1 j bound in
+          let cost = λ (c : Window). price c w ≤ 8192 * j in
+          (λ ok. q.0 (subst cost (sym e) (n.1 (eq.0 (m.0 (subst cost l.1 (p.1 ok)))))),
+            λ ok. p.0 (subst cost (sym l.1) (m.1 (eq.1 (n.0 (subst cost e (q.1 ok))))))) in
+        let pos = encode k z v (separate k s z v cap l.0 u at_one.1 questions) in
+        rw (at_one.0, pos) refl,
+      λ same w fit f j bound.
+        let eq = same_code k s z t v cap l.0 r.0 same in
+        let u : Good s v = rw eq.0 r.0 in
+        let m = decision a y ta w fit f (8192 * j) omega in
+        let n = decision b x tb w fit f (8192 * j) omega in
+        let left = move k s z v w j cap l.0 u (decode k z v cap eq.1 omega omega) bound in
+        let right = move k s v z w j cap u l.0 (decode k v z cap (sym eq.1) omega omega) bound in
+        let e : cell s v ≡ b = rw eq.0 r.1 in
+        let cost = λ (c : Window). price c w ≤ 8192 * j in
+        (λ ok. n.0 (subst cost e (left (subst cost (sym l.1) (m.1 ok)))),
+          λ ok. m.0 (subst cost l.1 (right (subst cost (sym e) (n.1 ok))))))
+
+-- Decode an ordinal to a representative target. The two open
+-- portions use points one quarter and three quarters across the gap.
+abbrev orientation : ℕ → ℕ → ℕ
+orientation k i = cond (leb (side k) i) 0 1
+
+abbrev radius : ℕ → ℕ → ℕ
+radius k i = (i - side k) + (side k - i)
+
+abbrev position : ℕ → ℕ → ℕ
+position k r =
+    let q = r - ordinary in
+    cond (leb ordinary r) (16384 * ((q / k + 2) * digit + q % k) + 12288)
+      (16384 * (r / 2) + 4096 * (r % 2))
+
+abbrev pub entry : ℕ → ℕ → Window
+entry k i = cell (orientation k i) (position k (radius k i))
+
+abbrev pub target : ℕ → ℕ → ℝ
+target k i = value (orientation k i) (position k (radius k i))
+
+outside :
+    (k r : ℕ) → Supported k → r ≤ side k → ((r - ordinary) / k < 2045) × ((r - ordinary) % k < k)
+outside k r cap size =
+    let n = r - ordinary in
+    let d = native.Nat.div-lt_iff_lt-mul {k = k} {x = n} {y = 2045} cap.0 in
+    (d.1 (omega only (size, cap)), mod-lt n cap.0)
+
+valid_code :
+    (k i : ℕ) → Supported k → i < states k → Good (orientation k i) (position k (radius k i))
+valid_code k i cap size =
+    let r = radius k i in
+    let q = outside k r cap (omega only size) in
+    (grind_qf only size, grind_qf only (size, cap, q), grind_qf only (size, cap, q))
+
+recover : (k r : ℕ) → Supported k → r ≤ side k → rank k (position k r) ≡ r
+recover k r cap size =
+    let z = position k r in
+    let part : (ordinary ≤ r) ⊎ (r < ordinary) = omega in
+    elim part [
+      | inl out ↦
+          let q = r - ordinary in
+          let range = outside k r cap size in
+          let a : band z - 2 ≡ q / k = grind_qf only (cap, out, range) in
+          let b : offset z ≡ q % k = grind_qf only (cap, out, range) in
+          let d : extra k z ≡ q = rw (a, b) (div-add-mod' q k) in grind_qf only (cap, out, range, d)
+      | inr ordinary_rank ↦ grind_qf only ordinary_rank
+    ]
+
+pub admitted : (k i : ℕ)
+    → Supported k
+    → i < states k
+    → Target (entry k i) (target k i) × Binade (level (entry k i)) (target k i)
+admitted k i cap size =
+    let g = valid_code k i cap size in
+    let t = certified _ _ g in (t, calibrate true _ _ t (local _ _ g))
+
+pub original : (k s z : ℕ) → Good s z → class_of k (cell s z) ≡ serial k s z
+original k s z h =
+    let w = cell s z in
+    let u = units s z h in
+    let c = data_of s z h in
+    let orient : side_of w ≡ s = grind_qf only (u, c, h) in
+    let mag : index w ≡ z = grind_qf only (u, c, h) in rw (orient, mag) refl
+
+pub complete : (k i : ℕ) → Supported k → i < states k → class_of k (entry k i) ≡ i
+complete k i cap size =
+    let g = valid_code k i cap size in
+    let same = recover k (radius k i) cap (omega only size) in
+    original k _ _ g ∙ (grind_qf only (size, same))
+
+abbrev pub answer : ℕ → ℕ → ℕ → ℕ → Type 0
+answer k i b j = price (entry k i) b ≤ 8192 * j
+
+pub decode_class : (k : ℕ)
+    → Supported k
+    → (w : Window) (y : ℝ) → Target w y
+    → Binade (level w) y
+    → (b : ℕ) → b ≤ last
+    → IsFinite (bits b)
+    → (j : ℕ) → j ≤ k
+    → answer k (class_of k w) b j ↔ (error y b ≤r tick (level w) (8192 * j))
+decode_class k cap w y t unit b fit f j bound =
+    let i = class_of k w in
+    let size = class_bound k cap w y t unit in
+    let a = admitted k i cap size in
+    let pair = (classify k cap _ w _ y a.0 t a.1 unit).1 (complete k i cap size) b fit f j bound in
+    let q = decision _ _ a.0 b fit f (8192 * j) omega in (λ r. pair.0 (q.0 r), λ r. q.1 (pair.1 r))
+
+abbrev pub Correct : ℕ → (ℕ → ℕ) → (ℕ → ℕ → ℕ → Type 0) → Type 0
+Correct k f accept =
+    (i : ℕ)
+    → i < states k
+    → (w : ℕ) → w ≤ last
+    → IsFinite (bits w)
+    → (j : ℕ) → j ≤ k
+    → accept (f i) w j ↔ (error (target k i) w ≤r tick (level (entry k i)) (8192 * j))
+
+pub injective : (k : ℕ)
+    → Supported k
+    → (f : ℕ → ℕ) (accept : ℕ → ℕ → ℕ → Type 0) → Correct k f accept
+    → (i j : ℕ) → i < states k
+    → j < states k
+    → f i ≡ f j
+    → i ≡ j
+injective k cap f accept good i j u v same =
+    let a = admitted k i cap u in
+    let b = admitted k j cap v in
+    let eq : Agree k (entry k i) (target k i) (entry k j) (target k j) = λ w fit r m bound.
+      let p = good i u w fit r m bound in
+      let q = good j v w fit r m bound in
+      (λ ok. q.0 (rw same at (p.1 ok)), λ ok. p.0 (rw (← same) at (q.1 ok))) in
+    sym (complete k i cap u) ∙ (classify k cap _ _ _ _ a.0 b.0 a.1 b.1).0 eq ∙ complete k j cap v
+
+pub required_codes : (k : ℕ)
+    → Supported k
+    → (f : ℕ → ℕ) (accept : ℕ → ℕ → ℕ → Type 0) → Correct k f accept
+    → (m : ℕ) → Fits (states k) m f
+    → states k ≤ m
+required_codes k cap f accept good m fit =
+    cardinality (states k) m f fit (injective k cap f accept good)
+
+abbrev pub threshold : ℕ
+threshold = (2 ^ 54 + 1) / 4090
+
+abbrev pub width : ℕ → ℕ
+width k = cond (leb k threshold) 65 66
+
+pub limits : (k : ℕ) → Supported k → (2 ^ (width k - 1) < states k) × (states k ≤ 2 ^ width k)
+limits k cap =
+    let part : (width k ≡ 65) ⊎ (width k ≡ 66) = grind_qf in
+    elim part [
+      | inl a ↦ rw a (grind_qf only (a, cap), grind_qf only (a, cap))
+      | inr b ↦ rw b (grind_qf only (b, cap), grind_qf only (b, cap))
+    ]
+
+pub storage : (k : ℕ)
+    → Supported k
+    → (f : ℕ → ℕ) (accept : ℕ → ℕ → ℕ → Type 0) → Correct k f accept
+    → (bits : ℕ) → Fits (states k) (2 ^ bits) f
+    → width k ≤ bits
+storage k cap f accept good bits fit =
+    let need = required_codes k cap f accept good _ fit in
+    let cases : (bits ≤ width k - 1) ⊎ (width k ≤ bits) = omega in
+    elim cases [
+      | inl tiny ↦ absurd (omega only (need, (limits k cap).0, pow-le-pow_right {n = 2} omega tiny))
+      | inr enough ↦ enough
+    ]
+
+pub optimal :
+    (k : ℕ) → Supported k → Fits (states k) (2 ^ width k) (λ i. i) × Correct k (λ i. i) (answer k)
+optimal k cap = (λ i ok. omega only (ok, (limits k cap).1),
+    λ i ok b fit f j bound. decision _ _ (admitted _ _ cap ok).0 b fit f (8192 * j) omega)
+
+-- The increase is strict at every K. With u=2^-52 use the two
+-- targets 1+(K+1/4)u and 1+(K+3/4)u. Their tests first disagree
+-- at budget K+1 on the predecessor of 1.
+abbrev lower_target : ℕ → ℕ
+lower_target k = 16384 * (1023 * digit + k) + 4096
+
+abbrev upper_target : ℕ → ℕ
+upper_target k = lower_target k + 8192
+
+abbrev previous_one : ℕ
+previous_one = 1023 * digit - 1
+
+pub strict : (k : ℕ)
+    → Supported k
+    → Supported (k + 1)
+    → let z = lower_target k in
+      let v = upper_target k in
+      Good 0 z
+      × Good 0 v
+      × Valid previous_one
+      × Agree k (cell 0 z) (value 0 z) (cell 0 v) (value 0 v)
+      × Pass 0 z previous_one (8192 * (k + 1))
+      × (Pass 0 v previous_one (8192 * (k + 1)) → ⊥)
+strict k cap next =
+    let z = lower_target k in
+    let v = upper_target k in
+    let a : Good 0 z = omega in
+    let b : Good 0 v = omega in
+    let left = certified 0 z a in
+    let right = certified 0 v b in
+    let u = calibrate true _ _ left (local 0 z a) in
+    let t = calibrate true _ _ right (local 0 v b) in
+    let eq : rank k z ≡ rank k v = grind_qf only cap in
+    let ids : serial k 0 z ≡ serial k 0 v = rw eq refl in
+    let same =
+      (classify k cap _ _ _ _ left right u t).1 (original k 0 z a ∙ ids ∙ sym (original k 0 v b)) in
+    let l : word 0 (previous z) ≡ previous_one = omega in
+    let r : word 0 (previous v) ≡ previous_one = omega in
+    let i : probe z ≡ 8192 * (k + 1) = omega in
+    let j : probe v ≡ 8192 * (k + 1) = omega in
+    let yes_z = rw (l, i) at (midpoint (k + 1) 0 z next a (grind_qf only cap)) in
+    let no_v = rw (r, j) at (midpoint (k + 1) 0 v next b (grind_qf only cap)) in
+    (a, b, valid 0 previous_one omega omega, same, yes_z.1 omega,
+      λ bad. absurd (omega only (cap, no_v.0 bad)))

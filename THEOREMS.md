@@ -741,12 +741,15 @@ same tick interval.
 These are sharp worst-case widths for a fixed-size code per independent
 scalar. The decoder sees a finite binary64 candidate, the code and, for
 a meter, an unsigned 64-bit budget. Only the second row lets it see
-the nearest binary64 reference as well.
+the nearest binary64 reference as well. The metric, budget grid and
+maximum are fixed in advance. No separate scale or equation is supplied.
 
 | Metric | Minimum width | Queries needed for the lower bound |
 | --- | ---: | --- |
 | One ULP | 65 bits | Only the one-ULP test |
 | One ULP, keeping a supplied nearest double | 2 extra bits | Only the one-ULP test |
+| Integer ULPs through $K$ | 65 or 66 bits | All integers from 0 to $K$ |
+| Multiples of $2^{-p}$ ULP | $65+p$ bits | Multiples from 0 to 1 ULP, inclusive |
 | Local spacing | 78 bits | Ticks 0 through 8,192, inclusive |
 | Absolute | 116 bits | Budgets no larger than $2^{61}$ ticks |
 
@@ -863,6 +866,69 @@ Store its sign and $i=pS+\lvert a\rvert$ in 78 bits.
 The exponent is $\max(0,\lfloor i/S\rfloor-1)$, so both $p$ and $a$
 can be recovered. `LocalStorage.roundtrip` and `LocalStorage.sufficient`
 prove that expansion restores the original entry and its decisions.
+
+#### Choosing the budget grid
+
+The [compact tests](oracle/README.md#choose-the-ulp-budgets) answer
+queries of the form $\lvert x-y\rvert\le bU$, where $U$ is the spacing
+at the true target $y$ and $0\le b\lt 2^{51}$. Two targets share a
+class if all finite candidates give the same answer at every permitted
+budget. Each class needs a distinct code.
+
+Why do half ULPs matter? For a candidate to pass even the largest test,
+it must be an integer multiple of $U/2$. This holds throughout the
+subnormal and lowest normal range because all doubles are multiples of
+the smallest spacing. In higher ranges $\lvert y\rvert\ge 2^{52}U$, so
+a passing candidate has magnitude above $2^{51}U$. Its spacing is at
+least $U/2$.
+
+**Fractional budgets.** Choose $1\le p\le13$ and put $q=2^p$.
+Every potential passing candidate is on the $U/q$ grid. In a gap
+between successive finite values, the two endpoint probes from the
+local-spacing proof now distinguish $2q-1$ classes. The two tails
+contribute $q$ each, giving
+
+$$
+D+(D-1)(2q-1)+2q=2qD+1.
+$$
+
+[Resolution.determine](oracle/theory/src/Resolution.antt) proves that
+answers through one ULP on this grid determine the answers at **all**
+larger multiples in range. `Resolution.optimal` gives the exact width
+$65+p$. At $p=13$ this recovers the full local-spacing result.
+
+**Integer budgets.** Choose $1\le K\lt 2^{51}$ and allow $0,1,\ldots,K$.
+Budget zero distinguishes the $D$ exact targets. The $D-1$ open gaps
+and two outer tails give another $D+1$ classes before any splits.
+An integer budget can cut a gap in two when the candidate lies on the
+finer lattice just below a power of two.
+
+For example, let $a$ be a positive power where the spacing doubles to
+$U$. In the gap from $a+mU$ to $a+(m+1)U$, the predecessor $a-U/2$
+passes at budget $m+1$ up to and including the midpoint. No smaller
+integer budget cuts this gap. Precisely the first $K$ gaps above each
+such power split, and likewise on the negative side. There are 2,045
+spacing increases per sign. [WholeUlps.count_states](oracle/theory/src/WholeUlps.antt)
+therefore gives
+
+$$
+2D+1+4090K=2^{65}-2^{54}-1+4090K.
+$$
+
+This fits in 65 bits up to $K=4{,}404{,}498{,}413{,}076$. Larger
+supported maxima require 66. Even when the width stays the same, each
+additional integer budget distinguishes new targets. For $u=2^{-52}$,
+$1+(K+1/4)u$ and $1+(K+3/4)u$ agree through $K$ but differ for
+$x=1-u/2$ at $K+1$ whenever that budget is supported (`WholeUlps.strict`).
+Dropping zero from the pair of budgets 0 and 1 merges just two classes,
+one at each largest finite magnitude, recovering the one-ULP count.
+
+[Projection.specialize](oracle/theory/src/Projection.antt) lets us
+replace each entry by a representative of its class and run the existing
+meter. At every permitted budget the answer is exact for the original
+solution. The returned sample refutes every smaller permitted budget.
+The representative's fine score can change. The compiler checks
+the expanded entries against the projection when building or auditing.
 
 #### Absolute error
 

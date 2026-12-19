@@ -1,0 +1,538 @@
+-- Accuracy budgets restricted to a dyadic grid.
+-- All indices and budgets in this file use the original meter ticks.
+-- A stride g dividing 4096 restricts queries to multiples of g.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∣◌, ◌≤◌
+from RattleFloats.Value use IsFinite
+from conformance.HalfUlp use Aligned, lattice
+use conformance.LocalStorage as Fine
+from conformance.LocalStorage use
+    Good, Pass, Valid, bin, block, bounded, cell, certified, collapse, data_of, decision, edge, end,
+    geometry, index, local, mid, query, rank, shape, side_of, top, units, valid, value
+use conformance.OneUlp as One
+from conformance.Order use bits
+from conformance.Spacing use Binade, calibrate, recognize
+from conformance.Storage use Fits, cardinality
+from conformance.Target use Target
+from conformance.Ticks use tick
+from conformance.Window use Window, error
+from native.Bool use leb
+from native.Nat use
+    div-add-mod, dvd-add, dvd-mul_right, dvd-sub, dvd_of_mod-eq-zero, dvd_trans,
+    eq_of_mul-eq-mul_left, mod-lt, mul-add, mul-div_cancel', mul-dvd-mul_left, mul-le-mul_left,
+    mul-sub, mul-zero, mul_assoc, mul_comm, pow-add, pow-le-pow_right
+from oracle use bias, last, level, point, price
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use ◌≤◌ as ◌≤r◌
+from std.Bool use cond, true
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev pub Grid : ℕ → Type 0
+Grid g = (0 < g) × (g ∣ 4096)
+
+-- An integer position z is expressed in half ticks of the fine meter.
+-- Store its two brackets on the new grid. Past the last finite word
+-- all probes are on one side, so we may clamp the lower bracket.
+abbrev below : ℕ → ℕ
+below z = z - (z - end)
+
+abbrev lower : ℕ → ℕ → ℕ
+lower g z = below z / (2 * g)
+
+abbrev upper : ℕ → ℕ → ℕ
+upper g z = (z + 2 * g - 1) / (2 * g)
+
+abbrev ordinal : ℕ → ℕ → ℕ
+ordinal g z = lower g z + upper g z
+
+abbrev middle : ℕ → ℕ
+middle g = mid / g
+
+abbrev pub states : ℕ → ℕ
+states g = 2 * middle g + 1
+
+abbrev place : ℕ → ℕ → ℕ → ℕ
+place g s z = cond (leb 1 s) (middle g - ordinal g z) (middle g + ordinal g z)
+
+abbrev pub class_of : ℕ → Window → ℕ
+class_of g w = place g (side_of w) (index w)
+
+bounds : (a b : ℕ) → 0 < b → (b * (a / b) ≤ a) × (a < b * (a / b) + b)
+bounds a b pos =
+    let eq = div-add-mod a b in let t = mod-lt a pos in (omega only (eq, t), omega only (eq, t))
+
+compare : (g i j : ℕ) → 0 < g → g * i < g * j + g → i ≤ j
+compare g i j pos h =
+    let split : (i ≤ j) ⊎ (j + 1 ≤ i) = omega in
+    elim split [
+      | inl ok ↦ ok
+      | inr out ↦ absurd (omega only (h, mul-le-mul_left g out, mul-add g j 1))
+    ]
+
+mod _ (g : ℕ) (h : Grid g) where
+  normal : (x : ℕ) → x % 4096 ≡ 0 → g ∣ x
+  normal x d = dvd_trans g h.1 (dvd_of_mod-eq-zero 4096 d)
+
+  base : g * middle g ≡ mid
+  base = mul-div_cancel' g (normal mid refl)
+
+  even : (a : ℕ) → a % 8192 ≡ 0 → 2 * g ∣ a
+  even a d = dvd_trans (2 * g) (mul-dvd-mul_left g 2 h.1) (dvd_of_mod-eq-zero 8192 d)
+
+  lo : (z : ℕ) → (2 * (g * lower g z) ≤ below z) × (below z < 2 * (g * lower g z) + 2 * g)
+  lo z = let q = bounds (below z) (2 * g) (omega only h.0) in rw (← mul_assoc 2 g (lower g z)) q
+
+  hi : (z : ℕ) → (z ≤ 2 * (g * upper g z)) × (2 * (g * upper g z) < z + 2 * g)
+  hi z =
+      let q = bounds (z + 2 * g - 1) (2 * g) (omega only h.0) in
+      rw (← mul_assoc 2 g (upper g z)) (omega only (q, h.0), omega only (q, h.0))
+
+  -- In the interior, the two brackets coincide or differ by one.
+  -- Beyond the last word the clamped lower bracket is exact.
+  near : (z : ℕ) → (g * ordinal g z < collapse z + g) × (collapse z < g * ordinal g z + g)
+  near z =
+      let a = lo z in
+      let b = hi z in
+      let part : (z ≤ end) ⊎ (end < z) = omega in
+      let dist : g * ordinal g z ≡ g * lower g z + g * upper g z = mul-add g _ _ in
+      elim part [
+        | inl inside ↦
+            let d : upper g z ≤ lower g z + 1 =
+              compare g _ _ h.0 (omega only (a, b, inside, mul-add g (lower g z) 1)) in
+            let e = mul-le-mul_left g d in
+            let f = mul-add g (lower g z) 1 in
+            (omega only (a, b, d, e, f, dist, inside), omega only (a, b, d, e, f, dist, inside))
+        | inr high ↦
+            let c : below z ≡ end = omega only high in
+            let d = mul-div_cancel' (2 * g) (even end refl) in
+            let e : 2 * (g * lower g z) ≡ end = rw (← mul_assoc 2 g (lower g z), c) d in
+            (omega only (b, e, high, dist), omega only (b, e, high, dist))
+      ]
+
+  extent : (s z : ℕ) → Good s z → ordinal g z ≤ middle g
+  extent s z ok = compare g _ _ h.0 (omega only (near z, ok, base))
+
+  fits : (s z : ℕ) → Good s z → place g s z < states g
+  fits s z ok = grind_qf only (extent s z ok)
+
+  pub class_bound : (w : Window) (y : ℝ) → Target w y → Binade (level w) y → class_of g w < states g
+  class_bound w y t u = fits _ _ (shape w y t (recognize w y t u)).0
+
+  scaled :
+      (s z : ℕ) → Good s z → (g * place g s z < rank s z + g) × (rank s z < g * place g s z + g)
+  scaled s z ok =
+      let a = near z in
+      let x = mul-add g (middle g) (ordinal g z) in
+      let r = mul-sub g (middle g) (ordinal g z) in
+      let cases : (s ≡ 0) ⊎ (s ≡ 1) = omega only ok in
+      elim cases [
+        | inl l ↦ rw l (omega only (a, x, base), omega only (a, x, base))
+        | inr d ↦ rw d (omega only (a, r, base), omega only (a, r, base))
+      ]
+
+  pub fine : (i : ℕ) → i < states g → g * i < Fine.states
+  fine i small =
+      let q : i ≤ 2 * middle g = omega only small in
+      let m = mul-le-mul_left g q in
+      let p : g * (2 * middle g) ≡ 2 * mid =
+        rw (← mul_assoc g 2 (middle g), mul_comm g 2, mul_assoc 2 g (middle g), base) refl in
+      omega only (p, m)
+
+  -- Every g-th original class represents one new class, including
+  -- both one-sided tails. This also supplies a total decoder.
+  pub complete : (i : ℕ) → i < states g → class_of g (Fine.entry (g * i)) ≡ i
+  complete i small =
+      let w = Fine.entry (g * i) in
+      let p = fine i small in
+      let t = Fine.admitted (g * i) p in
+      let a = scaled (side_of w) (index w) (shape w _ t.0 t.1).0 in
+      let b = Fine.complete (g * i) p in
+      let forward = compare g (class_of g w) i h.0 (omega only (a, b)) in
+      let reverse = compare g i (class_of g w) h.0 (omega only (a, b)) in
+      omega only (forward, reverse)
+
+  monotone : (z v : ℕ) → z ≤ v → (lower g z ≤ lower g v) × (upper g z ≤ upper g v)
+  monotone z v le = (compare g _ _ h.0 (omega only (lo z, lo v, le)),
+      compare g _ _ h.0 (omega only (hi z, hi v, le)))
+
+  sign : (s z : ℕ) → Good s z → s ≤ upper g z
+  sign s z a =
+      let part : (upper g z ≡ 0) ⊎ (1 ≤ upper g z) = omega in
+      elim part [
+        | inl l ↦ let eq : g * upper g z ≡ 0 = rw l (mul-zero g) in omega only (a, hi z, eq, l)
+        | inr r ↦ omega only (a, r)
+      ]
+
+  orientation : (s z t v : ℕ)
+      → Good s z
+      → Good t v
+      → place g s z ≡ place g t v
+      → (s ≡ t) × (ordinal g z ≡ ordinal g v)
+  orientation s z t v a b same =
+      let az : s ≤ upper g z = sign s z a in
+      let bv : t ≤ upper g v = sign t v b in
+      let l = extent s z a in
+      let r = extent t v b in
+      (grind_qf only (same, a, b, l, r, az, bv), grind_qf only (same, a, b, l, r, az, bv))
+
+  brackets :
+      (z v : ℕ) → ordinal g z ≡ ordinal g v → (lower g z ≡ lower g v) × (upper g z ≡ upper g v)
+  brackets z v same =
+      let part : (z ≤ v) ⊎ (v ≤ z) = omega in
+      elim part [
+        | inl l ↦ (omega only (same, monotone z v l), omega only (same, monotone z v l))
+        | inr r ↦ (omega only (same, monotone v z r), omega only (same, monotone v z r))
+      ]
+
+  -- Rounding never moves a comparison across an aligned cut.
+  over : (z v c : ℕ) → ordinal g z ≡ ordinal g v → 2 * g ∣ c → z ≤ c → v ≤ c
+  over z v c same d le =
+      let p = (brackets z v same).1 in
+      let m = c / (2 * g) in
+      let eq : 2 * (g * m) ≡ c = sym (mul_assoc 2 g m) ∙ mul-div_cancel' (2 * g) d in
+      let u = compare g (upper g z) m h.0 (omega only (le, eq, hi z)) in
+      omega only (mul-le-mul_left g (rw p at u), hi v, eq)
+
+  under : (z v c : ℕ) → ordinal g z ≡ ordinal g v → 2 * g ∣ c → c ≤ end → c ≤ z → c ≤ v
+  under z v c same d cap le =
+      let p = (brackets z v same).0 in
+      let m = c / (2 * g) in
+      let eq : 2 * (g * m) ≡ c = sym (mul_assoc 2 g m) ∙ mul-div_cancel' (2 * g) d in
+      let u = compare g m (lower g z) h.0 (omega only (le, eq, lo z, cap)) in
+      omega only (mul-le-mul_left g (rw p at u), lo v, eq)
+
+  band : (s z v : ℕ) → Good s z → Good s v → ordinal g z ≡ ordinal g v → bin z ≡ bin v
+  band s z v a b same =
+      let l = under z v (z / block * block) same (even _ omega) omega omega in
+      let r = under v z (v / block * block) (sym same) (even _ omega) omega omega in
+      omega only (l, r)
+
+  -- Shift the aligned candidate onto the unsigned, monotonically
+  -- increasing axis of z. Keep positive and negative terms separate.
+  abbrev plus : ℕ → ℕ → ℕ → ℕ
+  plus s p x = cond (leb 1 s) bias x + p * (block / 2)
+
+  abbrev minus : ℕ → ℕ → ℕ
+  minus s x = cond (leb 1 s) x bias
+
+  -- Both inequalities defining a passing word have aligned cutoffs.
+  transfer : (z v a b k : ℕ)
+      → ordinal g z ≡ ordinal g v
+      → a % 4096 ≡ 0
+      → b % 4096 ≡ 0
+      → g ∣ k
+      → (z ≤ end) ⊎ (2 * a ≤ 2 * b + end)
+      → 2 * a ≤ 2 * (b + k) + z
+      → z + 2 * b ≤ 2 * (a + k)
+      → (2 * a ≤ 2 * (b + k) + v) × (v + 2 * b ≤ 2 * (a + k))
+  transfer z v a b k same x y multiple tail left right =
+      let u = normal a x in
+      let t = normal b y in
+      let l = 2 * (a - (b + k)) in
+      let d = mul-dvd-mul_left g 2 (dvd-sub g u (dvd-add g t multiple)) in
+      let r = 2 * (a + k - b) in
+      let e = mul-dvd-mul_left g 2 (dvd-sub g (dvd-add g u multiple) t) in
+      let l' = under z v l same d (omega only (tail, left)) (omega only left) in
+      let r' = over z v r same e (omega only right) in (omega only l', omega only (r', right))
+
+  move : (s z v b k : ℕ)
+      → Good s z
+      → Good s v
+      → ordinal g z ≡ ordinal g v
+      → Valid b
+      → k ≤ last
+      → g ∣ k
+      → price (cell s z) b ≤ k
+      → price (cell s v) b ≤ k
+  move s z v b k a d same real cap multiple passed =
+      let eq = band s z v a d same in
+      let table = cell s z in
+      let ref = value s z in
+      let t = certified s z a in
+      let u = calibrate true table ref t (local s z a) in
+      let p = bin z in
+      let l = units s z a in
+      let x = point p b in
+      let ok : Aligned x = rw l at (lattice table ref t u b (omega only (passed, cap))) in
+      let first = plus s p x.0 in
+      let second = minus s x.0 in
+      let ax : first % 4096 ≡ 0 = grind_qf only ok.1 in
+      let by : second % 4096 ≡ 0 = grind_qf only ok.1 in
+      let tail : (z ≤ end) ⊎ (2 * first ≤ 2 * second + end) =
+        let part : (z ≤ end) ⊎ (end < z) = omega in
+        elim part [
+          | inl inside ↦ inl inside
+          | inr high ↦
+              let hi : bin z ≡ 2045 = omega only (a, high) in
+              let c = rw hi at ok in inr (rw hi (grind_qf only (bounded b real, c)))
+        ] in
+      let test = rw (l, data_of s z a) at passed in
+      let i : 2 * first ≤ 2 * (second + k) + z = grind_qf only (test, ok, a, cap) in
+      let j : z + 2 * second ≤ 2 * (first + k) = grind_qf only (test, ok, a, cap) in
+      let moved = transfer z v first second k same ax by multiple tail i j in
+      rw (units s v d, data_of s v d, ← eq) (grind_qf only (d, eq, moved, ok, test, cap))
+
+abbrev pub Agree : ℕ → ℕ → Window → ℝ → Window → ℝ → Type 0
+Agree g m a y b x =
+    (w : ℕ)
+    → w ≤ last
+    → IsFinite (bits w)
+    → (k : ℕ) → k ≤ m
+    → g ∣ k
+    → (error y w ≤r tick (level a) k) ↔ (error x w ≤r tick (level b) k)
+
+mod _ (g : ℕ) (h : Grid g) where
+  pub all_budgets : (a b : Window) (y x : ℝ)
+      → Target a y
+      → Target b x
+      → Binade (level a) y
+      → Binade (level b) x
+      → class_of g a ≡ class_of g b
+      → Agree g last a y b x
+  all_budgets a b y x ta tb ua ub same w fit f k cap d =
+      let s = side_of a in
+      let z = index a in
+      let v = index b in
+      let t = side_of b in
+      let l = shape a y ta (recognize a y ta ua) in
+      let r = shape b x tb (recognize b x tb ub) in
+      let eq = orientation g h s z t v l.0 r.0 same in
+      let u : Good s v = rw eq.0 r.0 in
+      let m = decision a y ta w fit f k cap in
+      let n = decision b x tb w fit f k cap in
+      let left = move g h s z v w k l.0 u eq.1 (fit, f) cap d in
+      let right = move g h s v z w k u l.0 (sym eq.1) (fit, f) cap d in
+      let e : cell s v ≡ b = rw eq.0 r.1 in
+      let cost = λ (c : Window). price c w ≤ k in
+      (λ ok. n.0 (subst cost e (left (subst cost (sym l.1) (m.1 ok)))),
+        λ ok. m.0 (subst cost l.1 (right (subst cost (sym e) (n.1 ok)))))
+
+  pub decode_class : (w : Window) (y : ℝ)
+      → Target w y
+      → Binade (level w) y
+      → (b : ℕ) → b ≤ last
+      → IsFinite (bits b)
+      → (k : ℕ) → k ≤ last
+      → g ∣ k
+      → Fine.answer (g * class_of g w) b k ↔ (error y b ≤r tick (level w) k)
+  decode_class w y t unit b fit f k cap d =
+      let i = class_of g w in
+      let ok = class_bound g h w y t unit in
+      let a = Fine.admitted (g * i) (fine g h i ok) in
+      let p = all_budgets _ w _ y a.0 t a.2 unit (complete g h i ok) b fit f k cap d in
+      let q = decision _ _ a.0 b fit f k cap in (λ r. p.0 (q.0 r), λ r. q.1 (p.1 r))
+
+-- Equal one-ULP answers already locate the gap. Assign the largest
+-- finite word to the last gap, giving the same anchor as that pair.
+abbrev anchor : ℕ → ℕ
+anchor z = cond (leb (suc end) z) top (edge z - 1)
+
+location : (s z t v : ℕ) → Good s z → Good t v → One.rank z ≡ One.rank v → anchor z ≡ anchor v
+location s z t v a b same = grind_qf only (a, b, same)
+
+abbrev Queries : ℕ → ℕ → ℕ → ℕ → Type 0
+Queries g s z v = (w : ℕ) → Valid w → (k : ℕ) → k ≤ 8192 → g ∣ k → Pass s z w k ↔ Pass s v w k
+
+-- Probe the left endpoint at the first permitted budget reaching z.
+-- Unless the gap lies beyond the finite range, probe the right one too.
+mod _ (g : ℕ) (h : Grid g) (s z v : ℕ) (a : Good s z) (b : Good s v) (same : Queries g s z v)
+    (anchor_eq : anchor z ≡ anchor v) where
+  up : upper g v ≤ upper g z
+  up =
+      let m = anchor z in
+      let r = g * upper g z in
+      let k = r - 8192 * m in
+      let e = hi g h z in
+      let f = hi g h v in
+      let l : 8192 * m ≤ r = grind_qf only (a, e) in
+      let fit : m ≤ top = grind_qf only a in
+      let edge_index = 8192 * (m + 1) in
+      let multiple = mul-div_cancel' g (normal g h edge_index omega) in
+      let ceiling : upper g z ≤ edge_index / g =
+        compare g _ _ h.0 (grind_qf only (a, e, multiple)) in
+      let probe : k ≤ 8192 = omega only (multiple, mul-le-mul_left g ceiling) in
+      let d : g ∣ k = dvd-sub g (dvd-mul_right g (upper g z)) (normal g h _ omega) in
+      let cut = (geometry s z m k a fit (grind_qf only a) probe).1 (grind_qf only (a, e)) in
+      let lifted = (same _ (valid s m a.0 fit) k probe d).0 cut in
+      let right = (geometry s v m k b fit (grind_qf only (b, anchor_eq)) probe).0 lifted in
+      compare g _ _ h.0 (grind_qf only (a, b, anchor_eq, l, right, f))
+
+  down : lower g z ≤ lower g v
+  down =
+      let m = anchor z + 1 in
+      let r = g * lower g z in
+      let k = 8192 * m - r in
+      let e = lo g h z in
+      let f = lo g h v in
+      let part : (m ≤ top) ⊎ (top < m) = omega in
+      elim part [
+        | inr high ↦ compare g _ _ h.0 (grind_qf only (a, b, anchor_eq, high, e, f))
+        | inl fit ↦
+            let l : r ≤ 8192 * m = grind_qf only (a, e, fit) in
+            let floor_index = 8192 * anchor z in
+            let multiple = mul-div_cancel' g (normal g h floor_index omega) in
+            let floor : floor_index / g ≤ lower g z =
+              compare g _ _ h.0 (grind_qf only (a, e, multiple)) in
+            let probe : k ≤ 8192 = omega only (multiple, mul-le-mul_left g floor) in
+            let d : g ∣ k = dvd-sub g (normal g h _ omega) (dvd-mul_right g (lower g z)) in
+            let cut =
+              (geometry s z m k a fit (grind_qf only (a, fit)) probe).1
+                (grind_qf only (a, e, fit)) in
+            let lifted = (same _ (valid s m a.0 fit) k probe d).0 cut in
+            let right =
+              (geometry s v m k b fit (grind_qf only (b, anchor_eq, fit)) probe).0 lifted in
+            compare g _ _ h.0 (grind_qf only (a, b, anchor_eq, l, right, f, fit))
+      ]
+
+mod _ (g : ℕ) (h : Grid g) where
+  separate : (s z v : ℕ)
+      → Good s z
+      → Good s v
+      → Queries g s z v
+      → anchor z ≡ anchor v
+      → ordinal g z ≡ ordinal g v
+  separate s z v a b same eq =
+      let reverse : Queries g s v z = λ w f k m d. ((same w f k m d).1, (same w f k m d).0) in
+      let u = up g h s z v a b same eq in
+      let t = up g h s v z b a reverse (sym eq) in
+      let l = down g h s z v a b same eq in
+      let r = down g h s v z b a reverse (sym eq) in omega only (u, t, l, r)
+
+  pub classify : (a b : Window) (y x : ℝ)
+      → Target a y
+      → Target b x
+      → Binade (level a) y
+      → Binade (level b) x
+      → Agree g 8192 a y b x ↔ (class_of g a ≡ class_of g b)
+  classify a b y x ta tb ua ub =
+      let s = side_of a in
+      let z = index a in
+      let v = index b in
+      let t = side_of b in
+      let l = shape a y ta (recognize a y ta ua) in
+      let r = shape b x tb (recognize b x tb ub) in
+      (λ same.
+          let at_one =
+            One.distinct s (One.rank z) t (One.rank v) (One.bounded s z l.0) (One.bounded t v r.0)
+              λ w f.
+                let i = One.correct a y ta ua w f.0 f.1 in
+                let j = One.correct b x tb ub w f.0 f.1 in
+                let eq = same w f.0 f.1 8192 omega (normal g h 8192 refl) in
+                (λ ok. j.1 (eq.0 (i.0 ok)), λ ok. i.1 (eq.1 (j.0 ok))) in
+          let u : Good s v = rw at_one.0 r.0 in
+          let e : cell s v ≡ b = rw at_one.0 r.1 in
+          let loc = location s z s v l.0 u at_one.1 in
+          let queries : Queries g s z v = λ w f k m d.
+            let p = query s z w k l.0 f.0 f.1 omega in
+            let q = query s v w k u f.0 f.1 omega in
+            let i = decision a y ta w f.0 f.1 k omega in
+            let j = decision b x tb w f.0 f.1 k omega in
+            let eq = same w f.0 f.1 k m d in
+            let cost = λ (c : Window). price c w ≤ k in
+            (λ ok. q.0 (subst cost (sym e) (j.1 (eq.0 (i.0 (subst cost l.1 (p.1 ok)))))),
+              λ ok. p.0 (subst cost (sym l.1) (i.1 (eq.1 (j.0 (subst cost e (q.1 ok))))))) in
+          let pos = separate s z v l.0 u queries loc in grind_qf only (pos, at_one.0),
+        λ eq w fit f k bound d. all_budgets g h a b y x ta tb ua ub eq w fit f k omega d)
+
+  pub determine : (a b : Window) (y x : ℝ)
+      → Target a y
+      → Target b x
+      → Binade (level a) y
+      → Binade (level b) x
+      → Agree g 8192 a y b x
+      → Agree g last a y b x
+  determine a b y x ta tb ua ub same =
+      all_budgets g h a b y x ta tb ua ub ((classify a b y x ta tb ua ub).0 same)
+
+-- Restricting any correct decoder to the representatives forces
+-- injectivity. Even a decoder for just the first ULP needs all codes.
+abbrev pub Correct : ℕ → (ℕ → ℕ) → (ℕ → ℕ → ℕ → Type 0) → Type 0
+Correct g encode accept =
+    (i : ℕ)
+    → i < states g
+    → (w : ℕ) → w ≤ last
+    → IsFinite (bits w)
+    → (k : ℕ) → k ≤ 8192
+    → g ∣ k
+    → accept (encode i) w k ↔ (error (Fine.target (g * i)) w ≤r tick (level (Fine.entry (g * i))) k)
+
+mod _ (g : ℕ) (h : Grid g) where
+  pub injective : (encode : ℕ → ℕ) (accept : ℕ → ℕ → ℕ → Type 0)
+      → Correct g encode accept
+      → (i j : ℕ) → i < states g
+      → j < states g
+      → encode i ≡ encode j
+      → i ≡ j
+  injective encode accept good i j u v same =
+      let a = Fine.admitted (g * i) (fine g h i u) in
+      let b = Fine.admitted (g * j) (fine g h j v) in
+      let eq : Agree g 8192 (Fine.entry (g * i)) (Fine.target (g * i)) (Fine.entry (g * j))
+          (Fine.target (g * j)) =
+        λ w fit f k bound d.
+          let p = good i u w fit f k bound d in
+          let q = good j v w fit f k bound d in
+          (λ ok. q.0 (rw same at (p.1 ok)), λ ok. p.0 (rw (← same) at (q.1 ok))) in
+      sym (complete g h i u) ∙ (classify g h _ _ _ _ a.0 b.0 a.2 b.2).0 eq ∙ complete g h j v
+
+  pub required_codes : (encode : ℕ → ℕ) (accept : ℕ → ℕ → ℕ → Type 0)
+      → Correct g encode accept
+      → (m : ℕ) → Fits (states g) m encode
+      → states g ≤ m
+  required_codes encode accept good m fit =
+      cardinality (states g) m encode fit (injective encode accept good)
+
+-- At resolution 2^(-p) ULP, for p from 1 through 13, each additional
+-- fractional bit costs precisely one more bit of independent storage.
+abbrev pub step : ℕ → ℕ
+step p = 2 ^ (13 - p)
+
+abbrev pub width : ℕ → ℕ
+width p = 65 + p
+
+abbrev count : ℕ
+count = 2 ^ 64 - 2 ^ 53 - 1
+
+mod _ (p : ℕ) (small : 1 ≤ p) (large : p ≤ 13) where
+  pub grid : Grid (step p)
+  grid =
+      let pos = pow-le-pow_right {n = 2} omega {i = 0} {j = 13 - p} omega in
+      let eq : step p * 2 ^ (p - 1) ≡ 4096 =
+        sym (pow-add 2 (13 - p) (p - 1)) ∙ ap (λ e. 2 ^ e) {y = 12} (omega only (small, large)) in
+      (pos, subst (λ n. step p ∣ n) eq (dvd-mul_right (step p) _))
+
+  pub count_states : states (step p) ≡ 2 * (2 ^ p * count) + 1
+  count_states =
+      let eq : step p * 2 ^ p ≡ 8192 =
+        sym (pow-add 2 (13 - p) p) ∙ ap (λ e. 2 ^ e) {y = 13} (omega only large) in
+      let scaled : step p * (2 ^ p * count) ≡ mid =
+        rw (← mul_assoc (step p) (2 ^ p) count, eq) refl in
+      let center = eq_of_mul-eq-mul_left (step p) grid.0 _ _ (base (step p) grid ∙ sym scaled) in
+      ap (λ x. 2 * x + 1) center
+
+  pub limits : (2 ^ (64 + p) < states (step p)) × (states (step p) ≤ 2 ^ width p)
+  limits =
+      let a = pow-le-pow_right {n = 2} omega {i = 0} {j = p} omega in
+      let x : 2 ^ (64 + p) ≡ 2 ^ 64 * 2 ^ p = pow-add 2 64 p in
+      let y : 2 ^ width p ≡ 2 ^ 65 * 2 ^ p = pow-add 2 65 p in
+      let n = mul_comm (2 ^ p) count in
+      (omega only (count_states, a, x, n), omega only (count_states, a, y, n))
+
+  pub storage : (encode : ℕ → ℕ) (accept : ℕ → ℕ → ℕ → Type 0)
+      → Correct (step p) encode accept
+      → (bits : ℕ) → Fits (states (step p)) (2 ^ bits) encode
+      → width p ≤ bits
+  storage encode accept good bits fit =
+      let need = required_codes (step p) grid encode accept good _ fit in
+      let cases : (bits ≤ 64 + p) ⊎ (width p ≤ bits) = omega in
+      elim cases [
+        | inl tiny ↦ absurd (omega only (need, limits.0, pow-le-pow_right {n = 2} omega tiny))
+        | inr enough ↦ enough
+      ]
+
+  pub optimal :
+      Fits (states (step p)) (2 ^ width p) (λ i. i)
+      × Correct (step p) (λ i. i) λ i. Fine.answer (step p * i)
+  optimal = (λ i ok. omega only (ok, limits.1),
+      λ i ok b fit f k bound d.
+        decision _ _ (Fine.admitted _ (fine (step p) grid i ok)).0 b fit f k omega)

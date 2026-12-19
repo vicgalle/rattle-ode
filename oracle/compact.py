@@ -48,15 +48,21 @@ def expand_entry(code, mode):
 
 
 def pack(data, mode):
+    return pack_entries(data, WIDTH[mode], lambda cell: compact_entry(cell, mode))
+
+
+def pack_entries(data, width, encode):
     """Concatenate fixed-width codes low bit first. Only the last byte is padded."""
-    width = WIDTH[mode]
     if not data or len(data) % 16:
         raise ValueError("expected a nonempty array of 16-byte entries")
     output = bytearray()
     pending = bits = 0
     for pos in range(0, len(data), 16):
         cell = int.from_bytes(data[pos : pos + 16], "little")
-        pending |= compact_entry(cell, mode) << bits
+        code = encode(cell)
+        if not 0 <= code < 1 << width:
+            raise ValueError("entry outside code range")
+        pending |= code << bits
         whole, bits = divmod(bits + width, 8)
         output.extend((pending % (1 << (8 * whole))).to_bytes(whole, "little"))
         pending >>= 8 * whole
@@ -67,7 +73,11 @@ def pack(data, mode):
 
 def unpack(data, mode):
     """Recover the exact little-endian table, checking unused codes and padding."""
-    width = WIDTH[mode]
+    return expand_entries(data, WIDTH[mode], lambda code: expand_entry(code, mode))
+
+
+def expand_entries(data, width, expand):
+    """Build 16-byte entries from a stream of fixed-width codes."""
     count, unused = divmod(8 * len(data), width)
     if not count or unused >= 8 or data[-1] >> (8 - unused):
         raise ValueError("invalid length or padding")
@@ -75,7 +85,7 @@ def unpack(data, mode):
     for pos in range(0, count * width, width):
         word = int.from_bytes(data[pos // 8 : (pos + width + 7) // 8], "little")
         code = (word >> (pos % 8)) % (1 << width)
-        output.extend(expand_entry(code, mode).to_bytes(16, "little"))
+        output.extend(expand(code).to_bytes(16, "little"))
     return bytes(output)
 
 

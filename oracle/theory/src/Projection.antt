@@ -1,0 +1,177 @@
+-- Project a certified local-spacing table onto an exact set of budgets.
+-- The original Rattle meter runs on the representative entries. Its
+-- raw maximum is meaningful only in comparisons to allowed budgets.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌/◌, ◌<◌ as ◌<n◌, ◌∣◌, ◌≤◌ as ◌≤n◌
+from RattleFloats.Value use IsFinite
+from conformance.Compile use Benchmark, Oracle, target
+from conformance.Encoding use BytesOnly, Table, cell, pack, wide
+from conformance.Gauge use meter
+use conformance.LocalStorage as Fine
+from conformance.Meter use Meets, Reading, verified
+from conformance.Order use bits
+from conformance.Price use decide
+use conformance.Resolution as Dyadic
+from conformance.Segment use Solution
+from conformance.Spacing use Binade, Units
+from conformance.Target use Target
+from conformance.Ticks use tick
+from conformance.Verdict use sample
+use conformance.WholeUlps as Whole
+from conformance.Window use Window, error
+from native.List use length
+from native.Nat use mul-pos
+from oracle use Bytes, Measurement, last, level, malformed, nonfinite, overflow, price
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use not-≤_of_<
+from std.Bool use true
+from std.List use [], ◌∷◌
+from std.Logic use ◌↔◌, ◌≢◌
+from std.Path use refl, subst, sym, ◌≡◌
+
+pub record Profile : Type 1 where
+  pub allow : ℕ → Type 0
+  pub project : Window → Window
+  pub ref : Window → ℝ
+  pub valid : (w : Window) (y : ℝ) → Target w y → Binade (level w) y → Target (project w) (ref w)
+  pub exact : (w : Window) (y : ℝ)
+      → Target w y
+      → Binade (level w) y
+      → (b : ℕ) → b ≤n last
+      → IsFinite (bits b)
+      → (k : ℕ) → k ≤n last
+      → allow k
+      → (price (project w) b ≤n k) ↔ (error y b ≤ tick (level w) k)
+
+abbrev pub dyadic : (p : ℕ) → 1 ≤n p → p ≤n 13 → Profile
+dyadic p lower upper =
+    let g = Dyadic.step p in
+    let h = Dyadic.grid p lower upper in
+    let code = λ (w : Window). g * Dyadic.class_of g w in
+    record {
+      allow = λ k. g ∣ k;
+      project = λ w. Fine.entry (code w);
+      ref = λ w. Fine.target (code w);
+      valid = λ w y t unit.
+          (Fine.admitted (code w) (Dyadic.fine g h _ (Dyadic.class_bound g h w y t unit))).0;
+      exact = Dyadic.decode_class g h;
+    }
+
+abbrev pub integers : (m : ℕ) → Whole.Supported m → Profile
+integers m h = record {
+  allow = λ k. (k % 8192 ≡ 0) × (k ≤n 8192 * m);
+  project = λ w. Whole.entry m (Whole.class_of m w);
+  ref = λ w. Whole.target m (Whole.class_of m w);
+  valid = λ w y t unit. (Whole.admitted m _ h (Whole.class_bound m h w y t unit)).0;
+  exact = λ w y t unit b fit f k bound d.
+      let e : 8192 * (k / 8192) ≡ k = omega only d in
+      rw e at (Whole.decode_class m h w y t unit b fit f (k / 8192) (omega only d));
+}
+
+abbrev pub project : Profile → Table → Table
+project g [] = []
+project g (w ∷ l) = g.project w ∷ project g l
+
+pub layout : (g : Profile) (t : Table) → length (project g t) ≡ length t
+layout g [] = refl
+layout g (w ∷ t) = rw (layout g t) refl
+
+entry :
+    (g : Profile) (t : Table) (i : ℕ) → i <n length t → cell (project g t) i ≡ g.project (cell t i)
+entry g [] i h = absurd omega
+entry g (w ∷ t) zero h = refl
+entry g (w ∷ t) (suc i) h = entry g t i omega
+
+-- Results use the original table's scales. No conclusion about an
+-- unlisted budget, or the largest unrounded error, is needed.
+pub record Result (g : Profile) (t : Table) (ref : ℕ → ℝ) (x : Bytes) (out : ℕ × ℕ) : Type 0 where
+  pub code : out.0 ≤n malformed
+  pub bad_length : (out.0 ≡ malformed) ↔ (length x ≢ 8 * length t)
+  pub invalid : out.0 ≡ nonfinite → (out.1 <n length t) × (IsFinite (bits (sample x out.1)) → ⊥)
+  pub finite : out.0 ≤n overflow → (i : ℕ) → i <n length t → IsFinite (bits (sample x i))
+  pub answer : (k : ℕ) → k ≤n last → g.allow k → (out.0 ≤n k) ↔ Meets t (length t) ref x k
+  pub witness :
+      out.0 ≤n overflow
+      → (out.1 <n length t)
+        × ((k : ℕ)
+            → k ≤n last
+            → g.allow k
+            → k <n out.0
+            → tick (level (cell t out.1)) k < error (ref out.1) (sample x out.1))
+
+mod _ (g : Profile) (t : Table) (positive : 0 <n length t) (ref : ℕ → ℝ)
+    (cells : (i : ℕ) → i <n length t → Target (cell t i) (ref i))
+    (units : (i : ℕ) → i <n length t → Binade (level (cell t i)) (ref i)) (x : Bytes)
+    (b : BytesOnly x) (out : ℕ × ℕ) (report : Measurement (pack (project g t)) x out) where
+  abbrev u : Table
+  u = project g t
+
+  abbrev at_ref : ℕ → ℝ
+  at_ref i = g.ref (cell t i)
+
+  enclosed : (i : ℕ) → i <n length t → Target (cell u i) (at_ref i)
+  enclosed i h = rw (entry g t i h) (g.valid _ _ (cells i h) (units i h))
+
+  raw : Reading u (length t) at_ref x out
+  raw =
+      let n = layout g t in
+      rw n at (verified u (rw n positive) at_ref (λ i h. enclosed i (rw n at h)) x b out report)
+
+  exact : (i : ℕ)
+      → i <n length t
+      → IsFinite (bits (sample x i))
+      → (k : ℕ) → k ≤n last
+      → g.allow k
+      → (error (at_ref i) (sample x i) ≤ tick (level (cell u i)) k)
+        ↔ (error (ref i) (sample x i) ≤ tick (level (cell t i)) k)
+  exact i h f k cap d =
+      let q = wide x b (8 * i) in
+      let a = Fine.decision _ _ (enclosed i h) _ q f k cap in
+      let c = g.exact _ _ (cells i h) (units i h) _ q f k cap d in
+      let e = entry g t i h in
+      let cost = λ (w : Window). price w (sample x i) ≤n k in
+      (λ r. c.0 (subst cost e (a.1 r)), λ r. a.0 (subst cost (sym e) (c.1 r)))
+
+  bad :
+      out.0 ≤n overflow
+      → (k : ℕ) → k ≤n last
+      → g.allow k
+      → k <n out.0
+      → tick (level (cell t out.1)) k < error (ref out.1) (sample x out.1)
+  bad finite k cap d exceeded =
+      let i = out.1 in
+      let index = (raw.witness finite).0 in
+      let f = raw.finite finite i index in
+      let w = cell t i in
+      let test = decide w (ref i) (cells i index) _ (wide x b (8 * i)) in
+      let reject : price w (sample x i) ≤n k → ⊥ = λ pass.
+        not-≤_of_< _ _ ((raw.witness finite).1 k cap exceeded)
+          ((exact i index f k cap d).1 (test.accept k cap pass)) in
+      let ok : price w (sample x i) ≡ nonfinite → ⊥ = λ high. test.invalid high f in
+      test.reject k cap (grind_qf only reject) (grind_qf only (test.bound, ok))
+
+  pub read : Result g t ref x out
+  read = record {
+    code = raw.code;
+    bad_length = raw.bad_length;
+    invalid = raw.invalid;
+    finite = raw.finite;
+    answer = λ k cap d.
+        let a = raw.answer k cap in
+        (λ ok.
+            let r = a.0 ok in (r.0, λ i h. let v = r.1 i h in (v.0, (exact i h v.0 k cap d).0 v.1)),
+          λ pass. a.1 (pass.0, λ i h. let v = pass.1 i h in (v.0, (exact i h v.0 k cap d).1 v.1)));
+    witness = λ f. ((raw.witness f).0, bad f);
+  }
+
+pub specialize : {I : Type 0} (p : Benchmark I) (t : Table) (n : ℕ)
+    → Oracle p t meter n
+    → Units p t n true
+    → (g : Profile) (sol : Solution p.model n) (x : Bytes) → BytesOnly x
+    → (out : ℕ × ℕ) → Measurement (pack (project g t)) x out
+    → Result g t (target p t sol) x out
+specialize p t n cert spacing g sol x b out report =
+    let positive : 0 <n length t = rw cert.layout (mul-pos omega p.positive) in
+    read g t positive (target p t sol) (cert.cells sol) (λ i h. spacing sol i (rw cert.layout at h))
+      x b out report

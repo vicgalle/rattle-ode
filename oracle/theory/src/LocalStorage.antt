@@ -32,7 +32,7 @@ from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 abbrev origin : ℕ
 origin = 2 * bias
 
-abbrev block : ℕ
+abbrev pub block : ℕ
 block = 2 ^ 66
 
 abbrev side : ℕ
@@ -134,7 +134,7 @@ limit = 2047 * block
 abbrev pub end : ℕ
 end = 16384 * top
 
-abbrev mid : ℕ
+abbrev pub mid : ℕ
 mid = end +n 8192
 
 abbrev pub states : ℕ
@@ -262,7 +262,7 @@ aligned s z m h fit here =
 abbrev Near : ℕ → ℕ → ℕ → Type 0
 Near z m k = (z ≤n coord z m +n 2 * k) × (coord z m ≤n z +n 2 * k)
 
-geometry : (s z m k : ℕ)
+pub geometry : (s z m k : ℕ)
     → Good s z
     → m ≤n top
     → Around z m
@@ -405,10 +405,10 @@ anchor s z v h u same =
 -- Beyond the largest finite magnitude, all queries approach the
 -- target from one side. Collapse the open tick interval with its
 -- outer endpoint. Everywhere else keep both sorts of positions.
-abbrev collapse : ℕ → ℕ
+abbrev pub collapse : ℕ → ℕ
 collapse z = z -n (z -n end) / 2
 
-abbrev rank : ℕ → ℕ → ℕ
+abbrev pub rank : ℕ → ℕ → ℕ
 rank s z = cond (leb 1 s) (mid -n collapse z) (mid +n collapse z)
 
 abbrev inner : ℕ → ℕ
@@ -462,7 +462,7 @@ separate s z t v h u same =
 
 -- In the highest binade no finite word can lie beyond the last
 -- representable tick. Use the actual magnitude decoder to prove it.
-bounded : (b : ℕ)
+pub bounded : (b : ℕ)
     → Valid b
     → (bias -n (end -n 2045 * block) / 2 ≤n (point 2045 b).0)
       × ((point 2045 b).1 ≤n bias +n (end -n 2045 * block) / 2)

@@ -112,6 +112,8 @@ Use the same option with `install` or `build`.
 | --- | --- | --- |
 | Default | Absolute plus relative tolerance at each sample | Pass or first failure in time, then column order |
 | `--one-ulp` | One local binary64 spacing at each sample | Pass or first failure in the same order |
+| `--whole-ulps K` | All integer budgets from 0 to K ULP | Smallest passing budget or a sample exceeding K |
+| `--ulp-bits P` | Multiples of $2^{-P}$ ULP | Smallest passing budget or a sample exceeding the range |
 | `--ulp` | Maximum error in units of local binary64 spacing | One tick per 1/8192 of a spacing |
 | `--meter` | Maximum absolute error | One tick per $2^{-80}$ |
 
@@ -123,7 +125,7 @@ $$
 $$
 
 Here $y$ is the **exact solution**. The packaged tests use `atol=1e-9`
-and `rtol=0`. The other modes ignore those fields. In both ULP modes the spacing
+and `rtol=0`. The other modes ignore those fields. In all ULP tests the spacing
 at an exact nonzero $y$ is $2^{\max(-1074,\lfloor\log_2 |y|\rfloor-52)}$.
 At zero it is $2^{-1074}$. At a power of two this convention uses the
 spacing on the side of larger magnitude. If the true sample is zero,
@@ -131,13 +133,13 @@ even the smallest positive normal double exceeds the supported local
 budgets. A fixed tolerance with a positive absolute term can be more
 useful near zero.
 
-A meter returns the smallest whole number of ticks covering every
+The full meters (`--ulp` and `--meter`) return the smallest whole number of ticks covering every
 sample. A score $s>0$ bounds the maximum scaled error in $(s-1,s]$.
 The reported sample rules out **every smaller budget**. Other samples
 can tie it. The score need not identify the largest unrounded error.
 Zero means all samples are exact.
 
-The meter also supplies `best.f64` and proves the smallest possible
+Each full meter also supplies `best.f64` and proves the smallest possible
 budget over *all* binary64 files on this grid. You can use this to check
 whether a proposed tolerance is attainable. Other files may achieve
 the same score. To verify that the example also uses a nearest double
@@ -153,9 +155,45 @@ at each sample, run `audit --nearest`.
 
 The default and one-ULP tests stop at the first failure. A meter reads the whole
 file and reports a nonfinite value in preference to any finite error.
-The `--max-ulps` option accepts exact multiples of 1/8192, including
+With `--ulp` the `--max-ulps` option accepts exact multiples of 1/8192, including
 `1/2` and `1.5`. Budgets run from zero through $2^{64}-1$ ticks. Above that range a
 meter still supplies a sample that defeats every supported budget.
+
+## Choose the ULP budgets
+
+Suppose your test suite sets thresholds in whole ULPs. You can try
+different thresholds on the same small table. For the [Van der Pol
+run](#try-it), the smallest passing integer budget is 257 ULP.
+
+```sh
+python3 -B "$tool" install vdp "$work/whole" --whole-ulps 512
+python3 -B "$tool" check "$work/whole" "$work/run.f64" --max-ulps 257 --portable
+```
+
+The table takes 4,177 bytes for 514 samples. Checking with `--max-ulps 256`
+fails at the final velocity. A request for 256.5 or 513 ULP falls outside
+the chosen budgets and exits with status 4. To resolve fractions, try
+
+```sh
+python3 -B "$tool" install vdp "$work/fine" --ulp-bits 4
+python3 -B "$tool" check "$work/fine" "$work/run.f64" --portable
+```
+
+This table takes 4,434 bytes. It places the maximum error in
+$(256.25,256.3125]$ ULP. The reported sample rules out every smaller
+**allowed** budget. It can differ from the first failure.
+
+* Choose `--whole-ulps K` for $1\le K\lt 2^{51}$. Each entry takes 65
+  bits through `K=4404498413076` and 66 bits above that.
+* Choose `--ulp-bits P` for 1 to 13 fractional bits. Each entry takes
+  $65+P$ bits and supports all multiples of $2^{-P}$ below $2^{51}$ ULP.
+  In both modes `--max-ticks` still counts units of 1/8192 ULP.
+
+These widths are [optimal for independent entries](../THEOREMS.md#choosing-the-budget-grid).
+The command expands `budgets.bin` in memory before applying the meter.
+Run `audit` to prove that the expanded entries give the correct tests
+for the chosen budgets. For `attest`, `best.f64` or a score at the full
+resolution, install `--ulp`.
 
 ## Publish a checkable result
 
@@ -178,7 +216,7 @@ Share the entire proof directory. It contains the candidate, the
 table, a reference, the problem, a receipt and the generated theorem.
 A recipient can review `problem.json` and `src/Lib.antt` and run `audit`
 in a trusted checkout. This reconstructs the proof from the data in a
-fresh project. Attestation currently requires a meter, a complete finite
+fresh project. Attestation currently requires a full meter, a complete finite
 candidate and a successful nearest-value check on `best.f64`. The normal
 scan has none of these additional proof costs.
 
@@ -264,7 +302,7 @@ The compiler can refuse a problem. For an unresolved boundary, try
 test fails, but changes the reporting grid. Exact ties can remain
 unresolved. Both meters need a precise tick bracket. If a target is
 exactly on a tick and its enclosure still has positive radius, increasing
-the precision alone may never settle it. The one-ULP compiler uses the
+the precision alone may never settle it. All compact ULP tests use the
 same brackets as `--ulp`. The absolute meter supports targets up to $2^{34}$ in
 magnitude and requires targets below $2^{-15}$ in magnitude to be
 exact ticks. Use `--ulp` for small concentrations and variables crossing
@@ -287,7 +325,9 @@ solution class. The same theorem links sample values to a 16-byte
 table entry and the [Rattle reader's contract](specs/Lib.antt).
 
 For `--one-ulp` AnTT also proves that the [packed bytes](theory/src/OneBytes.antt)
-give the same one-ULP decisions. The verified [scan and meter](src/main.rt)
+give the same one-ULP decisions. For `--whole-ulps` and `--ulp-bits` it
+checks the [expanded entries](theory/src/Projection.antt). The Python
+conversion is outside the proof. The verified [scan and meter](src/main.rt)
 and [packed reader](one/src/main.rt) operate on byte slices. The
 proof assumes they receive the certified table. The
 command line, I/O, file identity, JSON translation and intended model

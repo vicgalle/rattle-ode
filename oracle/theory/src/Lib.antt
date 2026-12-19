@@ -33,3 +33,6 @@ pub mod OneBytes
 pub mod OneCheck
 pub mod HalfUlp
 pub mod Supplement
+pub mod Resolution
+pub mod WholeUlps
+pub mod Projection

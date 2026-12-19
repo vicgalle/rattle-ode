@@ -287,9 +287,32 @@ batches per grid and executable and input digests. Each batch visits
 over a million scalars by repeating an in-memory scan on one pinned
 CPU. The ranges above use the median batch on each grid.
 
+### What if the tolerance changes?
+
+We kept the 12 grids and chose [17 sets of budgets](results/resolutions.csv).
+Each table can answer all the queries in its set. We ran each of the
+795 files through each setting and checked the reported witness against
+the original meter. All 13,515 comparisons agreed at every allowed
+budget, including files that exceeded the maximum.
+
+| Allowed ULP budgets | Bits per scalar | Bytes across 12 grids |
+| --- | ---: | ---: |
+| Integers 0 through 512 | 65 | 99,498 |
+| Integers 0 through $2^{51}-1$ | 66 | 101,025 |
+| Half ULPs | 66 | 101,025 |
+| Sixteenths | 69 | 105,618 |
+| Multiples of 1/8192 | 78 | 119,394 |
+
+The [proof](../theory/src/Projection.antt) permits replacing each entry
+with a representative that preserves the requested comparisons. In
+11,808 scans the representative actually changed the raw fine score.
+The CLI reports only supported budgets. These are storage sizes. Each
+scan uses the 128-bit meter after expansion. The direct one-ULP scan
+above uses a separate reader and reports the first failure.
+
 ## Reproduce
 
-From `rattle/examples/ode` with Python 3.10 or later, the first six
+From `rattle/examples/ode` with Python 3.10 or later, the first eight
 commands only use the standard library. The last requires [both AnTT
 kernels on Linux](../../VERIFICATION.md#rechecking-the-mathematics).
 
@@ -300,12 +323,16 @@ python3 -B "$study/validate.py"
 python3 -B "$study/ranges.py"
 python3 -B "$study/residuals.py"
 python3 -B "$study/one_ulp.py"
+python3 -B "$study/resolutions.py"
+python3 -B "$study/toy.py"
 python3 -B "$study/pack.py"
 python3 -B "$study/recheck.py" --jobs 8 --compare "$study/results/statements.json"
 ```
 
-Both kernels checked 1,368 modules in this replay. The 1,415 selected
-statements include 1,095 individual [file attestations](../theory/src/Receipt.antt).
+Both kernels checked 1,371 modules in this replay. The 1,494 selected
+statements include 1,095 individual [file attestations](../theory/src/Receipt.antt)
+and verify the expanded entries and queries for integer budgets through
+512 ULP and sixteenths of a ULP on every grid.
 The [statement hashes](results/statements.json) identify each one by
 problem, mode and the first 16 hexadecimal digits of the input SHA-256.
 
@@ -316,6 +343,10 @@ the deduplicated analysis. `residuals.py` runs the correction experiment.
 `one_ulp.py` reconstructs the cutoffs, packed tables, supplements and
 timed inputs. Add `--binary ../../bazel-bin/examples/ode/oracle/one/oneulp`
 to check all 795 runs with the native packed reader.
+`resolutions.py` checks integer maxima of 1, 2, 512 and $2^{51}-1$
+and all 13 dyadic resolutions. Pass `--binary PATH` to run the native
+meter on the expanded tables too. `toy.py` independently enumerates
+the tests for a small format with 111 distinct finite values.
 `pack.py` regenerates the packaged bytes and tests the
 shorter encodings on all 21 meter tables.
 `recheck.py` rebuilds the formal projects in a temporary directory.
@@ -363,6 +394,7 @@ python3 -B "$study/ranges.py" --out "$out" --write
 python3 -B "$study/residuals.py" --out "$out" --write
 taskset -c "$cpu" python3 -B "$study/one_ulp.py" --out "$out" --binary "$one" --baseline "$binary" --timings "$out/one_ulp_timings.json"
 python3 -B "$study/one_ulp.py" --out "$out" --binary "$one" --write
+python3 -B "$study/resolutions.py" --out "$out" --binary "$binary" --write
 python3 -B "$study/recheck.py" --jobs 8 --out "$out" --hashes "$out/statements.json"
 ```
 

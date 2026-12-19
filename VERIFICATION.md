@@ -87,6 +87,15 @@ certified ranks and signs. The two-bit supplement and the shorter
 meter codes have mathematical decoding proofs. Their Python converters
 are outside the logic. Check the restored bytes before using them.
 
+For `--whole-ulps` and `--ulp-bits`, [Projection.specialize](oracle/theory/src/Projection.antt)
+proves that the meter on an expanded table answers every permitted
+query about the original IVP. The witness rules out every smaller
+permitted budget. A raw score on an expanded table can differ from
+the original. The Python front end restricts the queries, rounds the
+displayed budget up to the chosen grid and checks digests. The generated
+`reduced_entries` proof compares the literal expanded word pairs with
+the mathematical projection. It does not verify the Python decoder.
+
 The [optional attestation](oracle/theory/src/Receipt.antt) additionally
 proves an individual result on a particular list of candidate words.
 This proof constructs the meter postcondition directly and checks the
@@ -118,7 +127,7 @@ remove the closed-form top solution and also damage individual coefficients,
 states, radii, event windows and proofs. A damaged case must fail at the
 expected declaration. A parser error or timeout does not count.
 The oracle tests also damage the scores, spacing, table entries,
-packed ranks, signs and error bounds of individual generated proofs.
+packed ranks, signs, projected entries and error bounds of individual generated proofs.
 
 A second route uses [`antt-core`][core] on Linux. Build both binaries
 in the containing Rattle checkout. From this library directory run
@@ -132,7 +141,7 @@ python3 -B oracle/study/recheck.py --jobs 8 --compare oracle/study/results/state
 
 The first replay covers the analysis library. The second includes the
 recorded RK4 grids. The third covers the oracle study, including
-the packed tables, the reference error conditions and the
+the packed one-ULP tables, two budget grids per problem, the reference error conditions and the
 [per-file results](oracle/study/README.md#all-possible-budgets).
 Each starts with
 an empty temporary cache, elaborates from source and feeds the resulting

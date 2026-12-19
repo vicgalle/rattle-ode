@@ -16,6 +16,8 @@ import tempfile
 import time
 
 import fixed_ulp
+import resolution
+from resolution import Budgets
 from certificate import (
     HERE,
     digest,
@@ -42,7 +44,13 @@ FORMAT = "ode-oracle-v1"
 METER = "ode-meter-v1"
 ULP = "ode-ulp-v1"
 ONE = "ode-one-ulp-v1"
-MODES = {FORMAT: None, METER: "absolute", ULP: "ulp", ONE: None}
+MODES = {
+    FORMAT: None,
+    METER: "absolute",
+    ULP: "ulp",
+    ONE: None,
+    resolution.FORMAT: None,
+}
 TARGETS = "targets.bin"
 ONE_TABLE = "one-ulp.bin"
 EXAMPLE = "best.f64"
@@ -54,11 +62,29 @@ SPEC = "problem.json"
 
 
 def table_info(mode):
+    if isinstance(mode, Budgets):
+        return resolution.FORMAT, resolution.TABLE
     if mode == "one-ulp":
         return ONE, ONE_TABLE
     if mode == "ulp":
         return ULP, TARGETS
     return (METER, TARGETS) if mode else (FORMAT, TABLE)
+
+
+def specialized(mode):
+    return mode == "one-ulp" or isinstance(mode, Budgets)
+
+
+def specialize(blob, mode):
+    if isinstance(mode, Budgets):
+        return mode.pack(blob)
+    return fixed_ulp.pack(blob) if mode == "one-ulp" else blob
+
+
+def save_profile(record, mode, blob):
+    if isinstance(mode, Budgets):
+        record["budgets"] = {"kind": mode.kind, "parameter": mode.parameter}
+        record["expanded_sha256"] = digest(mode.expand(blob))
 
 
 def identify(p, k):
@@ -67,7 +93,7 @@ def identify(p, k):
 
 
 def encoding(meter):
-    if meter in ("ulp", "one-ulp"):
+    if specialized(meter) or meter == "ulp":
         return ulps
     return encode if meter else window
 
@@ -84,6 +110,15 @@ def summary_digest(record):
 
 
 def information(p, windows, meter=False, best=None):
+    if isinstance(meter, Budgets):
+        size = meter.size((p.steps + 1) * len(p.observe))
+        print(
+            f"{p.steps+1} times, {len(p.observe)} columns, {size} bytes at {meter.width} bits per sample."
+        )
+        print(
+            f"Budgets from zero to {in_ulps(meter.maximum)} ULP in increments of {in_ulps(meter.stride)} ULP."
+        )
+        return
     if meter == "one-ulp":
         size = fixed_ulp.size((p.steps + 1) * len(p.observe))
         print(
@@ -122,7 +157,7 @@ def list_cases():
         p = item["problem"]
         print(
             f"{name:15} {p['steps']+1:6} {len(p['variables']):8} {p['step']:>10}   {', '.join(item['tables'])}"
-            + (", one-ulp" if "ulp" in item["tables"] else "")
+            + (", one-ulp, whole-ulps, ulp-bits" if "ulp" in item["tables"] else "")
         )
 
 
@@ -131,7 +166,7 @@ def install(case, out, meter):
     cases = catalog()
     if case not in cases:
         raise ValueError(f"unknown benchmark {case}. Run list to see the choices")
-    mode = "ulp" if meter == "one-ulp" else (meter or "fixed")
+    mode = "ulp" if specialized(meter) else (meter or "fixed")
     entry = cases[case]
     if mode not in entry["tables"]:
         raise ValueError(
@@ -151,7 +186,7 @@ def install(case, out, meter):
         (folder / SPEC).write_text(json.dumps(entry["problem"], indent=2) + "\n")
         p = Model.load(folder / SPEC)
         kind, name = table_info(meter)
-        data = fixed_ulp.pack(blob) if kind == ONE else blob
+        data = specialize(blob, meter)
         (folder / name).write_bytes(data)
         files = [SPEC, name]
         record = {
@@ -160,6 +195,7 @@ def install(case, out, meter):
             "bits": meta["bits"],
             "source_sha256": meta["proof"],
         }
+        save_profile(record, meter, data)
         if MODES[kind]:
             example, best, _, _ = optimum(blob)
             if best != meta["minimum"] or digest(example) != meta["example"]:
@@ -195,12 +231,13 @@ def build(spec, out, order, bits, meter=False):
         proposal = propose(p, order, bits, encoding(meter))
         kind, name = table_info(meter)
         data = proposal.pack()
-        (folder / name).write_bytes(fixed_ulp.pack(data) if kind == ONE else data)
+        (folder / name).write_bytes(specialize(data, meter))
         blob = (folder / name).read_bytes()
         source = manifest(folder)
-        if kind == ONE:
+        if specialized(meter):
             base = render(p, proposal, data, bits, "ulp")
-            source.write_text(fixed_ulp.with_table(base, blob, p.steps))
+            prove = meter.proof if isinstance(meter, Budgets) else fixed_ulp.with_table
+            source.write_text(prove(base, blob, p.steps))
         else:
             source.write_text(render(p, proposal, blob, bits, meter))
         duration = time.perf_counter_ns() - start
@@ -216,6 +253,7 @@ def build(spec, out, order, bits, meter=False):
             "bits": bits,
             "files": {f: digest((folder / f).read_bytes()) for f in files},
         }
+        save_profile(record, meter, blob)
         if MODES[kind]:
             record["minimum"] = best
         if meter:
@@ -231,7 +269,7 @@ def build(spec, out, order, bits, meter=False):
     information(p, proposal.windows, meter, record.get("minimum"))
 
 
-def installed(folder, full=False):
+def installed(folder, full=False, *, expand=False):
     """Detect accidental changes. Audit before using a third-party installation."""
     record = json.loads((folder / "receipt.json").read_text())
     if record["format"] not in MODES:
@@ -239,8 +277,11 @@ def installed(folder, full=False):
     if record["format"] != FORMAT or "checksum" in record:
         if record.get("checksum") != summary_digest(record):
             raise ValueError("the installation receipt has changed")
-    one = record["format"] == ONE
-    name = ONE_TABLE if one else (TARGETS if MODES[record["format"]] else TABLE)
+    kind = record["format"]
+    mode = Budgets(**record["budgets"]) if kind == resolution.FORMAT else None
+    name = {ONE: ONE_TABLE, resolution.FORMAT: resolution.TABLE, FORMAT: TABLE}.get(
+        kind, TARGETS
+    )
     files = [SPEC, name]
     if full:
         if "claim" in record:
@@ -257,8 +298,15 @@ def installed(folder, full=False):
     p = Model.load(folder / SPEC)
     blob = (folder / name).read_bytes()
     n = (p.steps + 1) * len(p.observe)
-    if len(blob) != (fixed_ulp.size(n) if one else 16 * n):
+    size = mode.size(n) if mode else (fixed_ulp.size(n) if kind == ONE else 16 * n)
+    if len(blob) != size:
         raise ValueError("table shape disagrees with benchmark")
+    if mode:
+        expanded = mode.expand(blob)
+        if digest(expanded) != record["expanded_sha256"]:
+            raise ValueError("expanded table differs from the installation receipt")
+        if expand:
+            blob = expanded
     return p, blob, record
 
 
@@ -325,14 +373,21 @@ def attest(directory, trace, out):
 def audit(folder, nearest=False):
     """Check the proof rebuilt from the stored bytes in a fresh local project."""
     p, blob, record = installed(folder, full=True)
-    if record["format"] == ONE:
+    if record["format"] in (ONE, resolution.FORMAT):
         if nearest:
             raise ValueError("--nearest requires a meter and a reference file")
         # A compact table is not invertible. Rebuild the meter from the IVP
         # and make the kernel prove that it yields these literal bytes.
         proposal = propose(p, record["order"], record["bits"], ulps)
         base = render(p, proposal, proposal.pack(), record["bits"], "ulp")
-        source = fixed_ulp.with_table(base, blob, p.steps)
+        if record["format"] == ONE:
+            mode = "one-ulp"
+            source = fixed_ulp.with_table(base, blob, p.steps)
+            detail = "the packed bytes"
+        else:
+            mode = Budgets(**record["budgets"])
+            source = mode.proof(base, blob, p.steps)
+            detail = "all expanded entries and supported budgets"
         if "source_sha256" in record:
             if digest(base.encode()) != record["source_sha256"]:
                 raise ValueError(
@@ -346,10 +401,8 @@ def audit(folder, nearest=False):
             proof = manifest(Path(tmp))
             proof.write_text(source)
             elapsed = verify(proof)
-        print(
-            f"AnTT rechecked {folder} in {elapsed*1e-9:.3f} s, including the packed bytes."
-        )
-        information(p, None, "one-ulp")
+        print(f"AnTT rechecked {folder} in {elapsed*1e-9:.3f} s, including {detail}.")
+        information(p, None, mode)
         return
     meter = MODES[record["format"]]
     proposal = propose(p, record["order"], record["bits"], encoding(meter))
@@ -445,7 +498,7 @@ def ulp_budget(text):
     return int(n)
 
 
-def show_score(p, blob, trace, ticks, k, maximum, best, meter):
+def show_score(p, blob, trace, ticks, k, maximum, best, meter, profile=None):
     if ticks == MALFORMED:
         print(
             f"INVALID  Expected {len(blob)//2} trace bytes, found {trace.stat().st_size}."
@@ -457,6 +510,28 @@ def show_score(p, blob, trace, ticks, k, maximum, best, meter):
     if ticks == NONFINITE:
         print(f"NONFINITE  {where}.")
         return 2
+    if profile:
+        # The raw score is for a representative. We can only report
+        # its comparisons with this profile's allowed budgets.
+        ticks = profile.score(ticks)
+        if ticks == OVERFLOW:
+            print(
+                f"FAIL  Witness at {where} exceeds {in_ulps(profile.maximum)} ULP, the largest supported budget."
+            )
+            return 1
+        print(
+            f"SCORE  Smallest passing budget is {in_ulps(ticks)} ULP. Witness at {where}."
+        )
+        if ticks:
+            print(
+                f"Maximum error is in ({in_ulps(ticks - profile.stride)}, {in_ulps(ticks)}] ULP."
+            )
+        if maximum is not None:
+            if ticks > maximum:
+                print(f"FAIL  Witness exceeds {in_ulps(maximum)} ULP.")
+                return 1
+            print(f"PASS  All samples meet the budget of {in_ulps(maximum)} ULP.")
+        return 0
     if ticks == OVERFLOW:
         print(f"OUT OF RANGE  No supported tolerance passes. Witness at {where}.")
         return 1
@@ -480,19 +555,31 @@ def show_score(p, blob, trace, ticks, k, maximum, best, meter):
 
 
 def check(args):
-    p, blob, record = installed(args.directory)
+    p, blob, record = installed(args.directory, expand=True)
+    profile = (
+        Budgets(**record["budgets"]) if record["format"] == resolution.FORMAT else None
+    )
     if args.max_ulps is not None:
-        if record["format"] != ULP:
-            raise ValueError("--max-ulps requires an --ulp table")
+        if record["format"] != ULP and not profile:
+            raise ValueError("--max-ulps requires a local-spacing meter")
         args.max_ticks = ulp_budget(args.max_ulps)
     binary = args.binary or os.environ.get("ODE_ORACLE") or DEFAULT_BINARY
     if args.portable:
         print("Using the unverified Python reader.", file=sys.stderr)
-    if MODES[record["format"]]:
+    if profile and args.max_ticks is not None and not profile.supports(args.max_ticks):
+        raise ValueError(
+            f"this table requires multiples of {in_ulps(profile.stride)} ULP from zero to {in_ulps(profile.maximum)} ULP"
+        )
+    if MODES[record["format"]] or profile:
         if args.max_ticks is not None and not 0 <= args.max_ticks < OVERFLOW:
             raise ValueError("--max-ticks must fit in an unsigned 64-bit integer")
         if args.portable:
             result = portable_score(blob, args.trace.read_bytes())
+        elif profile:
+            with tempfile.TemporaryDirectory() as work:
+                table = Path(work) / TARGETS
+                table.write_bytes(blob)
+                result = measure(binary, table, args.trace)
         else:
             result = measure(binary, args.directory / TARGETS, args.trace)
         return show_score(
@@ -501,8 +588,9 @@ def check(args):
             args.trace,
             *result,
             args.max_ticks,
-            record["minimum"],
+            record.get("minimum"),
             MODES[record["format"]],
+            profile,
         )
     if args.max_ticks is not None:
         raise ValueError("--max-ticks needs a table built with --meter or --ulp")
@@ -544,6 +632,41 @@ def check(args):
     return state
 
 
+def options(group):
+    group.add_argument(
+        "--whole-ulps",
+        metavar="K",
+        type=int,
+        help="all integer ULP budgets from zero through K (1 to 2^51-1)",
+    )
+    group.add_argument(
+        "--ulp-bits",
+        metavar="P",
+        type=int,
+        help="budgets at increments of 2^-P ULP (1 to 13 fractional bits)",
+    )
+    group.add_argument(
+        "--one-ulp",
+        action="store_const",
+        const="one-ulp",
+        dest="meter",
+        help="use a 65-bit test for the first error exceeding one ULP",
+    )
+    group.add_argument(
+        "--ulp",
+        action="store_const",
+        dest="meter",
+        const="ulp",
+        help="measure maximum error in 1/8192 of a local binary64 ULP",
+    )
+    group.add_argument(
+        "--meter",
+        action="store_const",
+        const="absolute",
+        help="measure maximum absolute error instead of testing atol and rtol",
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -551,24 +674,7 @@ def main():
     fetch = commands.add_parser("install", help="unpack a benchmark without compiling")
     fetch.add_argument("name")
     fetch.add_argument("directory", type=Path)
-    choice = fetch.add_mutually_exclusive_group()
-    choice.add_argument(
-        "--one-ulp",
-        action="store_const",
-        const="one-ulp",
-        dest="meter",
-        help="use a 65-bit test for the first error exceeding one ULP",
-    )
-    choice.add_argument(
-        "--ulp",
-        action="store_const",
-        dest="meter",
-        const="ulp",
-        help="use local spacing",
-    )
-    choice.add_argument(
-        "--meter", action="store_const", const="absolute", help="use absolute ticks"
-    )
+    options(fetch.add_mutually_exclusive_group())
     new = commands.add_parser(
         "build", help="propose a table and prove it once with AnTT"
     )
@@ -579,27 +685,7 @@ def main():
         type=int,
         help="Taylor order, default 12 for windows or 16 for the meter",
     )
-    mode = new.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--one-ulp",
-        action="store_const",
-        const="one-ulp",
-        dest="meter",
-        help="use a 65-bit test for the first error exceeding one ULP",
-    )
-    mode.add_argument(
-        "--ulp",
-        action="store_const",
-        dest="meter",
-        const="ulp",
-        help="measure maximum error in 1/8192 of a local binary64 ulp",
-    )
-    mode.add_argument(
-        "--meter",
-        action="store_const",
-        const="absolute",
-        help="measure maximum absolute error instead of testing atol and rtol",
-    )
+    options(new.add_mutually_exclusive_group())
     new.add_argument(
         "--bits",
         type=int,
@@ -642,6 +728,11 @@ def main():
     )
     args = parser.parse_args()
     try:
+        if args.action in ("install", "build"):
+            if args.whole_ulps is not None:
+                args.meter = Budgets("whole", args.whole_ulps)
+            elif args.ulp_bits is not None:
+                args.meter = Budgets("dyadic", args.ulp_bits)
         if args.action == "list":
             list_cases()
         elif args.action == "install":

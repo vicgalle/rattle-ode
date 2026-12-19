@@ -6,11 +6,14 @@ import json
 import math
 from pathlib import Path
 import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 
 import compact
 import fixed_ulp
+from resolution import Budgets
 from certificate import HERE, manifest, render, verify
 from model import (
     Model,
@@ -541,6 +544,172 @@ class Tests(unittest.TestCase):
             bits = fixed_ulp.supplement(best, packed)
             self.assertEqual(len(bits), (n + 3) // 4)
             self.assertEqual(fixed_ulp.restore(best, bits), packed)
+
+    def test_budget_codes(self):
+        for kind, k in (
+            ("whole", 0),
+            ("whole", 2**51),
+            ("dyadic", 0),
+            ("dyadic", 14),
+            ("whole", True),
+            ("other", 1),
+        ):
+            with self.assertRaises(ValueError):
+                Budgets(kind, k)
+        threshold = (2**54 + 1) // 4090
+        self.assertEqual(threshold, 4404498413076)
+        D = 2**64 - 2**53 - 1
+        modes = []
+        for k in (1, 2, 512, threshold, threshold + 1, 2**51 - 1):
+            m = Budgets("whole", k)
+            self.assertEqual(2 * m.middle + 1, 2 * D + 1 + 4090 * k)
+            self.assertEqual(m.width, 65 + (k > threshold))
+            modes.append(m)
+        for bits in range(1, 14):
+            m = Budgets("dyadic", bits)
+            self.assertEqual(2 * m.middle + 1, (2 << bits) * D + 1)
+            self.assertEqual(m.width, 65 + bits)
+            modes.append(m)
+        tiny = Q(2) ** -1074
+        largest = Q(2) ** 1024 - Q(2) ** 971
+        points = [
+            Q(0),
+            tiny / 2,
+            tiny,
+            3 * tiny / 2,
+            largest,
+            largest + Q(2) ** 970,
+            Q(2) ** 1024 - Q(2) ** 957,
+        ]
+        for exponent in (-1022, -1021, 0, 11, 1023):
+            points.extend(
+                Q(2) ** exponent + (Q(2) ** (exponent - 52)) * j / 4
+                for j in range(-4, 9)
+            )
+        for mode in modes:
+            mid = mode.middle
+            for code in (
+                0,
+                1,
+                mid - 1,
+                mid,
+                mid + 1,
+                2 * mid - 1,
+                2 * mid,
+                mid - fixed_ulp.TOP * 2 - 2,
+                mid + fixed_ulp.TOP * 2 + 2,
+            ):
+                self.assertEqual(mode.code(mode.representative(code)), code)
+            with self.assertRaisesRegex(ValueError, "unused"):
+                mode.representative(2 * mid + 1)
+            with self.assertRaisesRegex(
+                ValueError, "padding" if mode.width % 8 else "unused"
+            ):
+                mode.expand(b"\xff" * mode.size(1))
+            for y in points + [-x for x in points]:
+                pair = ulps(None, y, Q(0))
+                step = split(*pair)[1] * mode.stride
+                source = struct.pack("<QQ", *pair)
+                expanded = mode.expand(mode.pack(source))
+                self.assertEqual(mode.pack(expanded), mode.pack(source))
+                c = float(max(-largest, min(largest, y)))
+                for x in (
+                    0.0,
+                    -0.0,
+                    c,
+                    math.nextafter(c, 0.0),
+                    math.nextafter(c, math.copysign(math.inf, c)),
+                ):
+                    if not math.isfinite(x):
+                        continue
+                    cost = math.ceil(abs(Q(x) - y) / step) * mode.stride
+                    expected = cost if cost <= mode.maximum else OVERFLOW
+                    actual, _ = portable_score(expanded, doubles(x))
+                    self.assertEqual(mode.score(actual), expected, (mode, y, x))
+
+    def test_whole_budget_separation(self):
+        u = Q(2) ** -52
+        x = doubles(math.nextafter(1.0, 0.0))
+        for k in (1, 2, 512, 4404498413076, 2**51 - 2):
+            a = Budgets("whole", k)
+            b = Budgets("whole", k + 1)
+            y = [1 + (k + Q(j, 4)) * u for j in (1, 3)]
+            source = [struct.pack("<QQ", *ulps(None, t, Q(0))) for t in y]
+            self.assertEqual(*map(a.pack, source))
+            self.assertNotEqual(*map(b.pack, source))
+            scores = [
+                b.score(portable_score(b.expand(b.pack(row)), x)[0]) for row in source
+            ]
+            self.assertEqual(scores, [(k + 1) * ULP_TICKS, OVERFLOW])
+
+    def test_restricted_cli(self):
+        trace = self.root / "trace"
+
+        def run(*args, expected=0):
+            proc = subprocess.run(
+                [sys.executable, "-B", HERE / "ode_oracle.py", *args],
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)
+            return proc.stdout + proc.stderr
+
+        subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                HERE / "study/extract.py",
+                "vdp",
+                "heyoka-f64-14-std",
+                trace,
+            ],
+            check=True,
+        )
+        for flag, param, low, high, off in (
+            ("--whole-ulps", "512", "256", "257", "256.5"),
+            ("--ulp-bits", "4", "256.25", "256.3125", "256.3"),
+        ):
+            folder = self.root / flag
+            run("install", "vdp", folder, flag, param)
+            args = ["check", folder, trace, "--portable"]
+            self.assertIn("FAIL", run(*args, "--max-ulps", low, expected=1))
+            self.assertIn("PASS", run(*args, "--max-ulps", high))
+            run(*args, "--max-ulps", off, expected=4)
+            self.assertIn("multiples", run(*args, "--max-ticks", "1", expected=4))
+        run(
+            "check",
+            self.root / "--whole-ulps",
+            trace,
+            "--max-ulps",
+            "513",
+            "--portable",
+            expected=4,
+        )
+        src = trace.read_bytes()
+        trace.write_bytes(src[:-8] + doubles(math.nan))
+        self.assertIn("NONFINITE", run(*args, expected=2))
+        trace.write_bytes(src[:-1])
+        self.assertIn("INVALID", run(*args, expected=3))
+        data = folder / "budgets.bin"
+        data.write_bytes(data.read_bytes()[:-1])
+        self.assertIn("receipt", run(*args, expected=4))
+
+    def test_restricted_proof(self):
+        data = json.loads(LOGISTIC.read_text())
+        self.spec.write_text(json.dumps({**data, "steps": 2}))
+        proof = manifest(self.root)
+        for mode in (Budgets("whole", 512), Budgets("dyadic", 4)):
+            folder = self.root / mode.kind
+            build(self.spec, folder, 16, 192, mode)
+            audit(folder)
+            p, blob, _ = installed(folder)
+            proposal = propose(p, 16, 192, ulps)
+            base = render(p, proposal, proposal.pack(), 192, "ulp")
+            altered = bytearray(blob)
+            altered[0] ^= 1
+            proof.write_text(mode.proof(base, altered, p.steps))
+            with self.assertRaisesRegex(ValueError, "in .reduced_entries."):
+                verify(proof)
 
     def test_literal_one_ulp_proof(self):
         data = json.loads(LOGISTIC.read_text())

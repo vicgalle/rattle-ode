@@ -9,6 +9,7 @@ import tempfile
 
 from cases import HERE, OUT
 import fixed_ulp
+from resolution import Budgets
 from ode_oracle import catalog, encoding
 from certificate import (
     LIMIT,
@@ -126,6 +127,37 @@ THEOREMS = [
     "Supplement.storage",
     "Supplement.four",
     "Supplement.symbols",
+    "Resolution.class_bound",
+    "Resolution.complete",
+    "Resolution.all_budgets",
+    "Resolution.decode_class",
+    "Resolution.classify",
+    "Resolution.determine",
+    "Resolution.injective",
+    "Resolution.required_codes",
+    "Resolution.grid",
+    "Resolution.count_states",
+    "Resolution.limits",
+    "Resolution.storage",
+    "Resolution.optimal",
+    "WholeUlps.midpoint",
+    "WholeUlps.count_states",
+    "WholeUlps.class_bound",
+    "WholeUlps.classify",
+    "WholeUlps.admitted",
+    "WholeUlps.complete",
+    "WholeUlps.decode_class",
+    "WholeUlps.injective",
+    "WholeUlps.required_codes",
+    "WholeUlps.limits",
+    "WholeUlps.storage",
+    "WholeUlps.optimal",
+    "WholeUlps.strict",
+    "Projection.dyadic",
+    "Projection.integers",
+    "Projection.layout",
+    "Projection.read",
+    "Projection.specialize",
 ]
 
 
@@ -169,6 +201,12 @@ boundary = Half.prove problem table {steps} example certified spacing tt
             if extra:
                 proof = fixed_ulp.with_table(proof, fixed_ulp.pack(data), steps)
                 tests += ["exact_bytes", "one_ulp"]
+                for tag, family in (
+                    ("whole", Budgets("whole", 512)),
+                    ("sixteenth", Budgets("dyadic", 4)),
+                ):
+                    proof = family.proof(proof, family.pack(data), steps, tag)
+                    tests.extend([tag + "_entries", tag + "_query"])
     else:
         tests.append(possible)
     (path / (module + ".antt")).write_text(proof)

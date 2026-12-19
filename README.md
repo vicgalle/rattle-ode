@@ -126,6 +126,11 @@ for independent entries in the worst case. In the [study](oracle/study/README.md
 testing against nearest doubles alone let 15 of 624 distinct files
 pass incorrectly and hid the first failure in 137 others.
 
+You can also [choose the ULP budgets](oracle/README.md#choose-the-ulp-budgets)
+you want to test. A 65-bit entry can handle every integer threshold
+from zero to 512 ULP. For sixteenths of a ULP, use 69 bits. Either
+way, the same table works for future runs of the solver.
+
 ## Try the proofs
 
 You can check the proofs and run the numerical examples with AnTT alone.
