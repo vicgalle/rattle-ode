@@ -1,0 +1,248 @@
+-- Long-time phase error for the same binary64 orbit as the energy proof.
+-- A nearby orbit rotates with angle theta per step, slightly ahead of h.
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Proofs.Real use rat-add, rat-mul
+from RattleFloats.Solve.Real use alike, atom, follows, lin, of_≡, ring, square, ◌&◌, ◌✕◌
+from RattleFloats.Value use val
+from convergence use scalar
+from convergence.Binary64 use initial
+from convergence.Oscillator use exact
+from convergence.RoundedRun use lift_near, value
+use convergence.RoundedVerlet as FP
+from convergence.TrigBounds use lower6, lower7, upper5, upper8
+from convergence.Verlet use Phase, modified, run, step
+from reals.Analysis.Trig use
+    cos, cos-add, cos-neg, cos-zero, cos_lipschitz, cos_lower, cos_size, cos_upper, pythagoras, sin,
+    sin-add, sin-neg, sin-zero, sin_lipschitz, sin_size
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, neg, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use zero-mul
+from reals.Field.Size use
+    abs-≤, whole-suc, whole_mono, whole_nonneg, zero-≤-one, ≤±-mul, ≤±_of_abs-≤
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+from std.Path use refl, subst, ◌∙◌, ◌≡◌
+
+abbrev pub h : ℝ
+h = rat (1 // 64)
+
+-- theta = h + h^3/24 + 3 h^5/640, b = 1 - h^2/8 - h^4/128.
+abbrev pub theta : ℝ
+theta = rat (32212582409 // 2061584302080)
+
+abbrev pub b : ℝ
+b = rat (2147418111 // 2147483648)
+
+abbrev eps : ℝ
+eps = rat FP.radius
+
+abbrev pub reference : ℝ → Phase
+reference t = (cos t, neg (b * sin t))
+
+abbrev pub sample : ℕ → Phase
+sample k = (value (FP.run k).0, value (FP.run k).1)
+
+abbrev advance : Phase → Phase
+advance = step neg h
+
+abbrev pub Close : Phase → Phase → ℝ → Type 0
+Close x y r = (abs (x.0 - y.0) ≤ r) × (abs (x.1 - y.1) ≤ r)
+
+join : (x y z : Phase) (a b : ℝ) → Close x y a → Close y z b → Close x z (a + b)
+join x y z a b (p, q) (s, t) =
+    (lin (p & s & scalar.triangle x.0 y.0 z.0) (reify atom) unfold follows in tt,
+      lin (q & t & scalar.triangle x.1 y.1 z.1) (reify atom) unfold follows in tt)
+
+lift : (q v : Q.ℚ) → (rat (FP.ideal q v).0, rat (FP.ideal q v).1) ≡ advance (rat q, rat v)
+lift q v =
+    let x : rat (FP.ideal q v).0 ≡ (advance (rat q, rat v)).0 =
+      rw (rat-add _ _, rat-mul _ _, rat-add _ _, rat-mul _ _)
+        (ring (reify atom) unfold alike in tt) in
+    let y : rat (FP.ideal q v).1 ≡ (advance (rat q, rat v)).1 =
+      rw (rat-add _ _, rat-add _ _, rat-mul _ _, rat-mul _ _, x)
+        (ring (reify atom) unfold alike in tt) in
+    λ i. (x i, y i)
+
+roundoff : (k : ℕ) → k ≤ℕ 1048576 → Close (sample (suc k)) (advance (sample k)) eps
+roundoff k hk =
+    let (p, q) = FP.rounding k hk in
+    subst (λ z. Close (sample (suc k)) z eps) (lift (val (FP.run k).0) (val (FP.run k).1))
+      (lift_near _ _ _ p, lift_near _ _ _ q)
+
+-- The exact Verlet step rotates the nearby orbit up to less than one
+-- unit of the same error budget charged for binary64 roundoff.
+local : (t : ℝ) → Close (advance (reference t)) (reference (t + theta)) eps
+local t =
+    let ht : 𝟘 ≤ theta = lin (zero-≤-one ℝ) (reify atom) unfold follows in tt in
+    let cs = lower6 theta ht & upper8 theta ht in
+    let sn = lower7 theta ht & upper5 theta ht in
+    let a : cos theta - (𝟙 - ½ * h ^ 2) ≤± rat (1 // 100000000000000000) =
+      (lin cs (reify atom) unfold follows in tt, lin cs (reify atom) unfold follows in tt) in
+    let p : sin theta - h * b ≤± rat (1 // 2000000000000000) =
+      (lin sn (reify atom) unfold follows in tt, lin sn (reify atom) unfold follows in tt) in
+    let q : b * sin theta - h * (𝟙 - rat (1 // 4) * h ^ 2) ≤± rat (1 // 2000000000000000) =
+      (lin sn (reify atom) unfold follows in tt, lin sn (reify atom) unfold follows in tt) in
+    let ac = ≤±-mul _ _ _ _ (cos_size t) a in
+    let ps = ≤±-mul _ _ _ _ (sin_size t) p in
+    let av = ≤±-mul _ _ _ _ (sin_size t) a in
+    let qc = ≤±-mul _ _ _ _ (cos_size t) q in
+    let x = ac.0 & ac.1 & ps.0 & ps.1 in
+    let y = av.0 & av.1 & qc.0 & qc.1 in
+    rw (cos-add t theta, sin-add t theta)
+      (abs-≤ _ _ (lin x (reify atom) unfold follows in tt, lin x (reify atom) unfold follows in tt),
+        abs-≤ _ _
+          (lin y (reify atom) unfold follows in tt, lin y (reify atom) unfold follows in tt))
+
+-- Any one local discrepancy can be propagated through arbitrarily many
+-- *exact* Verlet steps at a cost independent of the number of such steps.
+abbrev sub : Phase → Phase → Phase
+sub x y = (x.0 - y.0, x.1 - y.1)
+
+abbrev forward : ℕ → Phase → Phase
+forward k x = run neg h x k
+
+preserve :
+    (x y : Phase) (j : ℕ) → modified h (sub (forward j x) (forward j y)) ≡ modified h (sub x y)
+preserve x y zero = refl
+preserve x y (suc j) =
+    let p = forward j x in
+    let q = forward j y in
+    let eq : modified h (sub (advance p) (advance q)) ≡ modified h (sub p q) =
+      ring (reify atom) unfold alike in tt in
+    eq ∙ preserve x y j
+
+bounded : (z : ℝ) → z * z ≤ (rat (3 // 2) * eps) ^ 2 → abs z ≤ rat (3 // 2) * eps
+bounded z bound =
+    abs-≤ _ _ (lin (bound & square (z + rat (3 // 2) * eps)) (reify atom) unfold follows in tt,
+      lin (bound & square (z - rat (3 // 2) * eps)) (reify atom) unfold follows in tt)
+
+transport :
+    (x y : Phase) (j : ℕ) → Close x y eps → Close (forward j x) (forward j y) (rat (3 // 2) * eps)
+transport x y j (p, q) =
+    let a = ≤±_of_abs-≤ _ _ p in
+    let b = ≤±_of_abs-≤ _ _ q in
+    let xs = sub (forward j x) (forward j y) in
+    let e = of_≡ (preserve x y j) & a.0 ✕ a.1 & b.0 ✕ b.1 in
+    (bounded _ (lin (e & square xs.1) (reify atom) unfold follows in tt),
+      bounded _ (lin (e & square xs.0) (reify atom) unfold follows in tt))
+
+commute : (j : ℕ) (x : Phase) → forward j (advance x) ≡ forward (suc j) x
+commute zero x = refl
+commute (suc j) x = λ i. advance (commute j x i)
+
+start : sample 0 ≡ reference (whole 0 * theta)
+start =
+    let z : val (FP.run 0).1 ≡ Q.𝟘 = unfold val in refl in
+    let a : (sample 0).0 ≡ cos (whole 0 * theta) = rw (zero-mul theta, cos-zero, initial) refl in
+    let v : (sample 0).1 ≡ neg (b * sin (whole 0 * theta)) =
+      rw (zero-mul theta, sin-zero, z) (ring (reify atom) unfold alike in tt) in
+    λ i. (a i, v i)
+
+abbrev pub budget : ℕ → ℝ
+budget k = whole k * (whole 3 * eps)
+
+-- Replace each computed step by an exact step starting at the same
+-- point, and charge its discrepancy against the nearby orbit once.
+telescope : (k : ℕ)
+    → k ≤ℕ 1048576
+    → (j : ℕ) → Close (forward j (sample k)) (forward j (reference (whole k * theta))) (budget k)
+telescope zero hk j =
+    let x = forward j (sample 0) in
+    rw (← start) (lin (scalar.self x.0) (reify atom) unfold follows in tt,
+      lin (scalar.self x.1) (reify atom) unfold follows in tt)
+telescope (suc n) hk j =
+    let t = whole n * theta in
+    let next : whole (suc n) * theta ≡ t + theta =
+      rw (whole-suc n) (ring (reify atom) unfold alike in tt) in
+    let a = transport (sample (suc n)) (advance (sample n)) j (roundoff n omega) in
+    let end = transport (advance (reference t)) (reference (t + theta)) j (local t) in
+    let prev = telescope n omega (suc j) in
+    let middle : Close (forward j (advance (sample n))) (forward j (advance (reference t)))
+        (budget n) =
+      rw (commute j (sample n), commute j (reference t)) prev in
+    let inc : budget (suc n) ≡ rat (3 // 2) * eps + (budget n + rat (3 // 2) * eps) =
+      rw (whole-suc n) (ring (reify atom) unfold alike in tt) in
+    rw (next, inc) (join _ _ _ _ _ a (join _ _ _ _ _ middle end))
+
+pub shifted : (n : ℕ) → n ≤ℕ 1048576 → Close (sample n) (reference (whole n * theta)) (budget n)
+shifted n hn = telescope n hn 0
+
+pub closer : (n : ℕ) → n ≤ℕ 1048576 → Close (sample n) (exact (whole n * theta)) (rat (1 // 32000))
+closer n hn =
+    let t = whole n * theta in
+    let (x, v) = shifted n hn in
+    let time = whole_mono ℝ n 1048576 hn in
+    let y = ≤±_of_abs-≤ _ _ v in
+    let facts = time & y.0 & y.1 & (sin_size t).0 & (sin_size t).1 in
+    (lin (time & x) (reify atom) unfold follows in tt,
+      abs-≤ _ _
+        (lin facts (reify atom) unfold follows in tt, lin facts (reify atom) unfold follows in tt))
+
+abbrev pub distance2 : Phase → Phase → ℝ
+distance2 x y = (x.0 - y.0) ^ 2 + (x.1 - y.1) ^ 2
+
+chord : (s t : ℝ) → distance2 (exact s) (exact t) ≡ whole 2 * (𝟙 - cos (s - t))
+chord s t =
+    let a = pythagoras s in
+    let b = pythagoras t in
+    let eq : distance2 (exact s) (exact t)
+        ≡ sin s * sin s + cos s * cos s + (sin t * sin t + cos t * cos t) - whole 2 * cos (s - t) =
+      rw (cos-add s (neg t), cos-neg t, sin-neg t) (ring (reify atom) unfold alike in tt) in
+    rw (eq, a, b) (ring (reify atom) unfold alike in tt)
+
+component : (x a b : ℝ)
+    → abs (x - a) ≤ rat (1 // 32000)
+    → a - b ≤± rat (1667 // 10000)
+    → (x - b) ^ 2 - (a - b) ^ 2 ≤± rat (1 // 90000)
+component x a b p q =
+    let near = ≤±_of_abs-≤ _ _ p in
+    let f = near.0 & near.1 & q.0 & q.1 in
+    let sum : x - b + (a - b) ≤± rat (17 // 50) =
+      (lin f (reify atom) unfold follows in tt, lin f (reify atom) unfold follows in tt) in
+    let product = ≤±-mul _ _ _ _ near sum in
+    (lin product.0 (reify atom) unfold follows in tt,
+      lin product.1 (reify atom) unfold follows in tt)
+
+abbrev pub error2 : ℕ → ℝ
+error2 k = distance2 (sample k) (exact (whole k * h))
+
+abbrev pub phase : ℕ → ℝ
+phase k = whole k * theta - whole k * h
+
+pub discrepancy :
+    (n : ℕ) → n ≤ℕ 1048576 → error2 n - whole 2 * (𝟙 - cos (phase n)) ≤± rat (1 // 45000)
+discrepancy n hn =
+    let s = whole n * theta in
+    let t = whole n * h in
+    let bounds = whole_nonneg ℝ n & whole_mono ℝ n 1048576 hn in
+    let diff : s - t ≤± rat (1667 // 10000) = (lin bounds (reify atom) unfold follows in tt,
+      lin bounds (reify atom) unfold follows in tt) in
+    let dy = sin_lipschitz _ _ _ diff in
+    let p = closer n hn in
+    let x = component (sample n).0 (cos s) (cos t) p.0 (cos_lipschitz _ _ _ diff) in
+    let v =
+      component (sample n).1 (neg (sin s)) (neg (sin t)) p.1
+        (lin dy.1 (reify atom) unfold follows in tt, lin dy.0 (reify atom) unfold follows in tt) in
+    let f = x.0 & x.1 & v.0 & v.1 & of_≡ (chord s t) in
+    (lin f (reify atom) unfold follows in tt, lin f (reify atom) unfold follows in tt)
+
+-- Euclidean error on the actual physical grid. Squaring both endpoints
+-- avoids introducing any approximate square root.
+pub upper : (n : ℕ) → n ≤ℕ 1048576 → error2 n ≤ rat (167 // 1000) ^ 2
+upper n hn =
+    let p = discrepancy n hn in
+    let time = whole_nonneg ℝ n & whole_mono ℝ n 1048576 hn in
+    let a : 𝟘 ≤ phase n = lin time (reify atom) unfold follows in tt in
+    let b : phase n ≤ rat (1667 // 10000) = lin time (reify atom) unfold follows in tt in
+    lin (p.1 & cos_lower (phase n) & a ✕ b & b) (reify atom) unfold follows in tt
+
+last_error : (e : ℝ)
+    → e - whole 2 * (𝟙 - cos (phase 1048576)) ≤± rat (1 // 45000)
+    → rat (166 // 1000) ^ 2 ≤ e
+last_error e p =
+    let h : 𝟘 ≤ phase 1048576 = lin (zero-≤-one ℝ) (reify atom) unfold follows in tt in
+    lin (p.0 & cos_upper _ h) (reify atom) unfold follows in tt
+
+pub final : (rat (166 // 1000) ^ 2 ≤ error2 1048576) × (error2 1048576 ≤ rat (167 // 1000) ^ 2)
+final = (last_error _ (discrepancy 1048576 omega), upper 1048576 omega)

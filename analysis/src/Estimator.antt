@@ -1,0 +1,148 @@
+-- For y' = y, establish what the adaptive tolerance means. This is a
+-- separate theorem from the controller's unconditional acceptance rule.
+from Prim.Native.Nat use ℕ, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Solve.Real use alike, atom, follows, lin, multiple, of_≡, ring, ◌&◌, ◌✕◌
+from convergence use scalar
+from convergence.Adaptive use adaptive_budget, elapsed
+use convergence.DormandPrince as DP
+from convergence.GrowthDP use indicator
+from convergence.Taylor use p2, quadratic_exp, tight3
+from ode use rk21
+from ode.Adaptive use passes, result_at
+from reals.Analysis.Exp use exp, exp-add, exp-zero, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, inv, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use
+    add-mul, algebra, mul-inv, mul-one, mul_comm, one-mul, zero-mul, ≤_of_<, ≤_trans
+from reals.Field.Size use abs-≤, mul_mono, whole-add, whole_mono
+from reals.Field.Strict use inv-pos, zero-lt-one
+from reals.Solver.Order use abs-mul, abs_nonneg, abs_of_nonneg, ≤-abs
+from std.Bool use Bool, true
+from std.Logic use inr
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
+
+abbrev pub Reliable : (ℝ → ℝ → ℝ × ℝ) → Type 1
+Reliable pair =
+    (h y : ℝ)
+    → 𝟘 ≤ h
+    → h ≤ 𝟙
+    → let both = pair h y in abs (both.0 - y * exp h) ≤ h * abs (both.0 - both.1)
+
+abbrev pub midpoint : ℝ → ℝ → ℝ × ℝ
+midpoint h y = rk21 (λ a b. a + b) (λ a. ½ * h * a) y
+
+abbrev pub dormand_prince : ℝ → ℝ → ℝ × ℝ
+dormand_prince = DP.pair scalar λ z. z
+
+scale : (h y a b : ℝ)
+    → abs (a - exp h) ≤ h * abs (a - b)
+    → abs (y * a - y * exp h) ≤ h * abs (y * a - y * b)
+scale h y a b bound =
+    let split : (u : ℝ) → y * a - y * u ≡ y * (a - u) = λ u. ring (reify atom) unfold alike in tt in
+    let pos = abs_nonneg (algebra ℝ) y in
+    rw (split (exp h), split b, abs-mul (algebra ℝ) y (a - exp h), abs-mul (algebra ℝ) y (a - b))
+      (lin (pos ✕ bound) (reify atom) unfold follows in tt)
+
+pub midpoint_reliable : Reliable midpoint
+midpoint_reliable h y hh small =
+    let first : (midpoint h y).0 ≡ y * p2 h = ring (reify atom) unfold alike in tt in
+    let second : (midpoint h y).1 ≡ y * (𝟙 + h) = ring (reify atom) unfold alike in tt in
+    let facts =
+      quadratic_exp h hh
+      & tight3 h hh small
+      & hh ✕ ≤-abs (algebra ℝ) (p2 h - (𝟙 + h))
+      & hh ✕ (hh ✕ hh) in
+    rw (first, second)
+      (scale h y (p2 h) (𝟙 + h) (
+        abs-≤ _ _ (lin facts (reify atom) unfold follows in tt,
+          lin facts (reify atom) unfold follows in tt)))
+
+pub dp_reliable : Reliable dormand_prince
+dp_reliable h y hh small =
+    let goal = λ (z : ℝ × ℝ). abs (z.0 - y * exp h) ≤ h * abs (z.0 - z.1) in
+    let eq : dormand_prince h y ≡ (y * DP.high h, y * DP.low h) =
+      λ i. (DP.growth_step h y i, DP.growth_low h y i) in
+    subst goal (sym eq) (scale h y (DP.high h) (DP.low h) (indicator h hh small))
+
+-- The two rounded outputs have separate errors. If the measured gap is
+-- at most tol, the exact gap is at most tol + u + v.
+pub one_trial : (h q i tol u v y high low a b r : ℝ)
+    → 𝟘 ≤ u
+    → 𝟘 ≤ i
+    → q ≤ h
+    → 𝟘 ≤ h
+    → q * i ≡ 𝟙
+    → abs (a - y * exp h) ≤ h * abs (a - b)
+    → abs (high - a) ≤ u
+    → abs (low - b) ≤ v
+    → abs (high - low) ≤ tol
+    → abs (high - r * exp h) ≤ exp h * abs (y - r) + h * (tol + u + v + u * i)
+one_trial h q i tol u v y high low a b r nonneg pos floor hh unit local ha hb gap =
+    let rev : abs (a - high) ≤ u =
+      abs-≤ _ _ (reals.Field.Size.≤±-sub_comm _ _ _ (reals.Field.Size.≤±_of_abs-≤ _ _ ha)) in
+    let sides = scalar.triangle a high b & scalar.triangle high low b & rev & gap & hb in
+    let inner : abs (a - b) ≤ tol + u + v = lin sides (reify atom) unfold follows in tt in
+    let exact : abs (y * exp h - r * exp h) ≡ exp h * abs (y - r) =
+      let eq : y * exp h - r * exp h ≡ exp h * (y - r) = ring (reify atom) unfold alike in tt in
+      rw (eq, abs-mul (algebra ℝ) (exp h) (y - r),
+        abs_of_nonneg (algebra ℝ) (exp h) (exp_nonneg h)) in
+    let final = scalar.triangle high a (r * exp h) & scalar.triangle a (y * exp h) (r * exp h) in
+    lin
+      (final
+        & ha
+        & local
+        & hh ✕ inner
+        & of_≡ exact
+        & nonneg ✕ (pos ✕ floor)
+        & multiple u (of_≡ unit))
+      (reify atom) unfold follows in tt
+
+-- Even with roundoff and rejections the error at the returned time
+-- is bounded by (exp(t)-1) (tol + u + v + u/q). Here q is one tick,
+-- u and v bound the numerical errors of the two branches. The tolerance
+-- is a bound on the actual gap between represented trial values.
+pub tolerance_bound {ℓ} : {X : Type ℓ} (ideal : ℝ → ℝ → ℝ × ℝ)
+    → Reliable ideal
+    → (pair : ℕ → X → X × X) (accept : X → X → Bool) (read : X → ℝ) (n first : ℕ) (x : X)
+      (q tol u v : ℝ) (qp : 𝟘 < q)
+    → 𝟘 ≤ tol
+    → 𝟘 ≤ u
+    → 𝟘 ≤ v
+    → read x ≡ 𝟙
+    → ((h : ℕ) (y : X)
+        → 0 <ℕ h
+        → h ≤ℕ n
+        → passes pair accept h y ≡ true
+        → let dt = elapsed h q in
+          let actual = pair h y in
+          let exact = ideal dt (read y) in
+          (dt ≤ 𝟙)
+          × (abs (read actual.0 - exact.0) ≤ u)
+          × (abs (read actual.1 - exact.1) ≤ v)
+          × (abs (read actual.0 - read actual.1) ≤ tol))
+    → let out = result_at pair accept n first x in
+      abs (read out.1 - exp (elapsed out.0 q))
+      ≤ (exp (elapsed out.0 q) - 𝟙) * (tol + u + v + u * inv q (inr qp))
+tolerance_bound ideal reliable pair accept read n first x q tol u v qp ht hu hv init local =
+    let hq = ≤_of_< _ _ qp in
+    let i = inv q (inr qp) in
+    let hi = ≤_of_< _ _ (inv-pos q (inr qp) qp) in
+    let cost = tol + u + v + u * i in
+    let hc : 𝟘 ≤ cost = lin (ht & hu & hv & hu ✕ hi) (reify atom) unfold follows in tt in
+    let pos = zero-lt-one ℝ in
+    let unit : inv 𝟙 (inr pos) ≡ 𝟙 = sym (one-mul _) ∙ mul-inv 𝟙 (inr pos) in
+    let bound =
+      adaptive_budget pair accept n first x q 𝟙 cost pos hc
+        (λ k y. abs (read y - exp (elapsed k q))) (rw (init, zero-mul q, exp-zero) (scalar.self 𝟙))
+        λ k h y hp fits ok.
+          let dt = elapsed h q in
+          let t = elapsed k q in
+          let (small, ha, hb, gap) = local h y hp omega ok in
+          let base = mul_mono q 𝟙 (whole h) hq (whole_mono ℝ 1 h hp) in
+          let floor : q ≤ dt = rw (mul-one q, mul_comm q (whole h)) at base in
+          let hh = ≤_trans _ _ _ hq floor in
+          rw (whole-add {R = ℝ} k h, add-mul (whole k) (whole h) q, exp-add t dt, one-mul dt)
+            (one_trial dt q i tol u v (read y) _ _ _ _ (exp t) hu hi floor hh (mul-inv q (inr qp))
+              (reliable dt (read y) hh small) ha hb gap) in
+    rw (unit, one-mul _, one-mul _) at bound

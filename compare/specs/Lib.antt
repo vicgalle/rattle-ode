@@ -1,0 +1,14 @@
+-- The operations used by the comparison driver, with IEEE rounding at each stage.
+from RattleIeee.Arithmetic use add, div, mul
+from RattleIeee.Float use Float, binary64, fin
+from RattleIntegers.Integer use pos
+from std.Bool use false
+
+abbrev pub plus : Float → Float → Float
+plus = add binary64
+
+abbrev pub increment : Float → Float → Float
+increment = mul binary64
+
+abbrev pub third : Float → Float
+third x = div binary64 x (fin false 3 (pos 0))

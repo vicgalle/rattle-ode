@@ -1,0 +1,6 @@
+-- Generic steps, fixed-length iteration and the adaptive controller.
+pub mod Adaptive
+pub mod Methods
+pub mod DormandPrince
+pub from DormandPrince use dp54
+pub from Methods use iterate, order_two, picard, rk2, rk21, rk4, verlet

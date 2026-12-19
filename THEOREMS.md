@@ -1,0 +1,270 @@
+# What the ODE proofs establish
+
+The [Rattle API](README.md) and the [AnTT steps](specs/Methods.antt)
+share a calling convention. A contract specifies the sequence and grouping
+of arithmetic operations. AnTT can run the same step on formal series,
+exact scalars, Rattle's IEEE 754 values, or values carrying error bounds.
+Each interpretation answers a different question.
+
+## Formal order
+
+These identities use arbitrary field and derivative symbols. They check
+the coefficients before the first omitted degree. A local error constant
+for a particular equation still needs a bound on the omitted terms.
+
+| Method | Entry point | Result |
+| --- | --- | --- |
+| Midpoint and Euler | [`order_two` and `embedded_high`](specs/Methods.antt), [`embedded_euler`](analysis/src/OrderOne.antt) | Midpoint gives `y + h f + h² Df[f]/2` through degree two. The companion gives `y + h f`. |
+| Classical RK4 | [`order_four`](analysis/src/OrderFour.antt) | All eight elementary differentials through degree four agree. |
+| Dormand–Prince | [`order_five` and `embedded_four`](analysis/src/OrderFive.antt) | All 17 coefficients through degree five agree for the high answer. All eight through degree four agree for the low answer. |
+| Velocity Verlet | [`order_two`](analysis/src/Verlet.antt) | For `q′ = v, v′ = a(q)`, the second-order terms are `a(q)/2` and `Da(q)[v]/2`. |
+| Backward Euler | [`first_order` and `further`](analysis/src/OrderOne.antt) | Any positive number of corrections matches the linear term. Two or more give `h² Df[f]`, twice the corresponding term in the exact flow. |
+
+For the Runge–Kutta order checks, the formal displacement δ starts at
+zero. Comparing the coefficients of `h δ′` and `h f(y+δ)` checks the
+nonlinear derivative terms as well as the linear ones. The midpoint and
+classical steps use half increments, so the final classical weights are
+`(1,2,2,1)/3` on those increments.
+
+The [Dormand–Prince tableau](tools/tableau.py) uses full increments.
+It generates the [Rattle stages](src/dormand_prince.rt) and the
+[AnTT model](specs/DormandPrince.antt) from the same rational coefficients.
+The method is [Dormand–Prince 5(4)](https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.RK45.html).
+The low weights correspond to adding the embedded error coefficients
+to the high weights in the [SciPy tableau](https://github.com/scipy/scipy/blob/main/scipy/integrate/_ivp/rk.py).
+From this repository, run `python3 tools/tableau.py --check` to check the
+generated files or omit `--check` to regenerate them.
+
+## Fixed-step error and convergence
+
+[`Space`](analysis/src/Lib.antt) supplies a distance and inequalities
+for addition and scaling. For order `p`, let Φ be an exact-arithmetic
+step. The [propagation theorem](analysis/src/Propagation.antt) and its
+[perturbation version](analysis/src/Perturbation.antt) assume matching
+initial values, `L > 0`, `C ≥ 0` and `n h ≤ T`.
+
+- Φ amplifies distances by at most `exp(L h)`.
+- Each reference sample satisfies `dist(Φ(rₖ), rₖ₊₁) ≤ C h^(p+1)`.
+- For a perturbed step, `dist(yₖ₊₁, Φ(yₖ)) ≤ ρ` at the **computed** input,
+  with `ρ ≥ 0` and `h > 0`.
+
+```text
+dist(yₙ, rₙ) ≤ ((exp(L T) − 1) / L) (C h^p + ρ / h)
+```
+
+The exact version drops the roundoff term and allows `h = 0`.
+Refining the step with fixed `ρ` can increase the roundoff contribution.
+
+The following modules derive amplification estimates from field
+Lipschitz constants. Each supplies `bound`, `perturbed` and
+`error_tends_to_zero`. The limit theorem assumes a uniform local
+estimate as the grid is refined.
+
+| Module | Lipschitz constant | L in the bound | p |
+| --- | --- | --- | ---: |
+| [Midpoint](analysis/src/Midpoint.antt) | K for the field | K | 2 |
+| [RK4](analysis/src/RK4.antt) | K for the field | K | 4 |
+| [Dormand–Prince](analysis/src/DormandPrince.antt) | K for the field, with the `Signed` scaling law | 6 K | 5 |
+| [Verlet](analysis/src/Verlet.antt) | K for the acceleration | 1 + K | 2 |
+
+For `y′ = y` from 1, the [midpoint and RK4 analysis](analysis/src/Growth.antt)
+proves the local hypotheses with `C = exp(T)` on `0 ≤ h ≤ 1`.
+[The DP5 analysis](analysis/src/GrowthDP.antt) uses the transfer polynomial
+`P₅(h) + h⁶/600`, where P₅ is the degree-five Taylor polynomial for
+the exponential. Its excess over `exp(h)` lies between 0 and `h⁶/3600`.
+The resulting global bound is
+`(exp(2T) − 1) exp(T) h⁵ / 7200`.
+The [Taylor estimates](analysis/src/Taylor.antt) use derivative inequalities.
+
+## Adaptive integration
+
+[`result_status`](specs/Adaptive.antt) works for **any** trial pair and
+acceptance predicate. The ranking function `2 × remaining + width`
+decreases on an accepted or rejected trial, starting at most at
+`3 × requested`. Rejections keep the time and state unchanged.
+The driver never overshoots. An early return certifies failure of a
+single tick at the returned state. `complete` gives completion when
+single ticks always pass. `preserve` lifts an invariant of accepted
+steps to the whole controller.
+
+[`adaptive_bound`](analysis/src/Adaptive.antt) uses the same stability,
+local error and perturbation assumptions for passing trials with
+duration in `[q,H]`, where `q > 0` is one tick. At the **returned** time t
+the bound is
+
+```text
+dist(y, r(t)) ≤ ((exp(L t) − 1) / L) (C H^p + ρ / q)
+```
+
+The [binary64 acceptance test](analysis/src/RoundedAcceptance.antt)
+ensures that accepted values and the tolerance are finite. The gap
+between the real values of the two stored numbers is at most
+`(1 + 2⁻⁵³) tol + 2⁻¹⁰⁷⁵`, accounting for rounding the subtraction.
+Starting from a finite value, the controller returns a finite state even
+if the field sometimes supplies NaNs or infinities.
+
+For exponential growth, [`Reliable`](analysis/src/Estimator.antt)
+holds for both exact pairs for steps up to one. The local solution
+error is bounded by the step size times the gap. If the true gap of
+the represented estimates is bounded by g and the two branches have
+errors u and v, the global error is at most
+`(exp(t) − 1) (g + u + v + u/q)`.
+[`Trials`](analysis/src/Trials.antt) checks all widths from 1 to 1024
+ticks of length 1/1024, including coefficient rounding and integer
+conversion. [`AdaptiveGrowth.certified`](analysis/src/AdaptiveGrowth.antt)
+closes the range argument and proves completion from 1 for any initial
+width and any target of at most 1024 ticks.
+
+### Why the estimator needs a hypothesis
+
+[`BlindSpot`](analysis/src/BlindSpot.antt) constructs a polynomial
+derivative that vanishes at every sampled time of midpoint/Euler, RK4
+and Dormand–Prince over a unit step. Its exact solution starts at zero
+and ends at any prescribed real m. All three exact-arithmetic schemes
+return zero. In the binary64 instance, a scaled clock gives integer
+stage times and `m = 17`. The checked `false_success` theorem shows
+that both embedded controllers complete the step at tolerance zero
+and return the wrong value. This is a failure of sampling even with
+a smooth right-hand side.
+
+## Using the binary64 proof library
+
+[`Enclosure.Ball`](analysis/src/Enclosure.antt) carries the actual
+float, an ideal rational value, an absolute size bound and an absolute
+error bound. Its proof gives finiteness and both inequalities when the
+range check succeeds. The constructors cover variables, rounded
+constants, addition, multiplication and division by a known nonzero
+constant. The product estimate includes the product of the two input
+errors. Rattle's rounding bound includes gradual underflow. The
+conservative magnitude cutoff of 2³⁰ belongs to this proof technique.
+
+For a new scalar equation with a rational exact field, instantiate
+[`ScalarStages.Field`](analysis/src/ScalarStages.antt). Give the exact
+field, the IEEE computation and four pieces of evidence on `[−R,R]`.
+
+1. The Lipschitz bound L is nonnegative.
+2. The exact field has absolute value at most M.
+3. Its variation between two arguments is at most L times their distance.
+4. At any finite machine input in range the callback returns a finite
+   result, with error at most η relative to the field at that input.
+
+`enclose` then charges `η + L e` at a stage whose argument has error e.
+The generic constructors `midpoint`, `classical`, `dormand` and `correct`
+accept other scales and error budgets. Discharge their `ready` and
+`err` conditions with [`certificate`](analysis/src/Enclosure.antt).
+
+The ready-to-use `Model` takes `R = 4`, `M = 16`, `L = 8` and `η = 2⁻⁴⁴`.
+For a finite state with magnitude at most 2 and a finite step of
+magnitude at most 1/256, `rk21_error`, `rk4_error` and `dp54_error`
+prove finiteness and **absolute one-step roundoff ≤ 2⁻⁴⁷** relative
+to the exact formulas at those represented inputs. Both estimates of
+each pair are covered. `correction_error` covers one Picard update
+when the guess also has magnitude at most 2. A global bound needs a
+range argument across steps and a comparison with the differential equation.
+
+### Quadratic decay and exponential growth
+
+- [`QuadraticField`](analysis/src/QuadraticField.antt) instantiates
+  the interface for the callback `−1 × (y × y)`.
+  [`Quadratic`](analysis/src/Quadratic.antt) differentiates `1/(1+t)`
+  and proves its initial value. It bounds the one-step residual
+  `(1+h x) RK4(x) − x` and propagates `(1+t) y − 1`. Its induction
+  proves each next input is in range, giving absolute solution error
+  ≤ 2⁻³⁵ for all steps through 256 at `h = 1/256`.
+- [`Stages`](analysis/src/Stages.antt) exploits the identity callback
+  for `y′ = y` to tighten the one-step constants. [`RoundedRun`](analysis/src/RoundedRun.antt)
+  compares the stage computations to the exact flow restarted at the
+  rounded input and closes the input bound by induction. This yields
+  the three fixed-step certificates in the [README](README.md).
+- [`growth`](growth/src/main.rt) uses an algebraic simplification specific
+  to midpoint on `y′ = y`. For `h = 1/65536` it multiplies by the exactly
+  representable `8590065665/8589934592` once per step.
+  [`Binary64`](analysis/src/Binary64.antt) bounds this rounding by 2⁻⁵⁰.
+  [`RoundedGrowth.certified`](analysis/src/RoundedGrowth.antt) proves
+  every result satisfying the [contract](growth/specs/Lib.antt) is finite
+  and within `13/2³³` of `exp(n h)` for `0 ≤ n ≤ 65536`.
+
+## Oscillator and populations
+
+[`Verlet.reversible`](analysis/src/Verlet.antt) proves that a step of
+size −h undoes a step of size h in exact arithmetic for any positional
+acceleration. For the unit oscillator, the update preserves phase area
+and the quadratic form `(1 − h²/4) q² + v²` for every iterate.
+[`Oscillator.trajectory`](analysis/src/Oscillator.antt) compares the real
+orbit from `(1,0)` to `(cos t, −sin t)` in sum distance for `0 ≤ h ≤ 1`.
+
+At `h = 1/64`, [`RoundedVerlet.certified`](analysis/src/RoundedVerlet.antt)
+proves that both coordinates stay finite, the modified form drifts by
+at most 2⁻²⁶ and the relative energy error is at most 1/16,000 for
+all steps through 2²⁰. [`PhaseError.shifted`](analysis/src/PhaseError.antt)
+compares the same stored coordinates with a nearby orbit advancing
+by `θ = h + h³/24 + 3h⁵/640` per step. The proof uses
+[trigonometric bounds](analysis/src/TrigBounds.antt) and conservation of
+the quadratic form to limit the amplification of each past discrepancy.
+`upper` bounds the Euclidean error at the physical time by 0.167 at
+every step. `final` also proves a lower bound of 0.166 at `t = 16384`.
+This shows why energy alone cannot establish trajectory accuracy.
+
+For `x′ = x(1−y)`, `y′ = y(x−1)`,
+[`PredatorPrey.conserved`](analysis/src/PredatorPrey.antt) differentiates
+the first integral `I = xy exp(−x−y)` along an exact solution.
+The binary64 RK4 experiment starts at `(2, 1/2)` with `h = 1/32`.
+[`Audit`](analysis/src/Audit.antt) joins checks on adjacent segments.
+[`PopulationCheck`](analysis/src/PopulationCheck.antt) uses rational
+polynomials and five squarings to enclose the exponential.
+[`PopulationInvariant.certified`](analysis/src/PopulationInvariant.antt)
+proves positivity, finiteness and relative drift of I at most 2⁻²⁴ for
+all 289 grid points through time 9. The distance from the true populations
+at a given time remains an open question.
+
+## Backward Euler
+
+[`Implicit`](analysis/src/Implicit.antt) distinguishes the iteration
+`z₀ = y, zₘ₊₁ = y + h f(zₘ)` from the exact root z of the implicit equation.
+
+- Given a fixed point and contraction factor `r = h L < 1`,
+  `picard_error` bounds the root error by `r^m dist(y,z)`.
+  `residual_error` bounds it by the fixed-point residual divided by
+  `1 − r`. `picard_rounded` adds `ρ (1 − r^m)/(1 − r)` if every
+  correction has error at most ρ.
+- For a nonincreasing scalar field, the inverse of `z ↦ z − h f(z)`
+  is nonexpansive wherever defined for any nonnegative h. With equal
+  initial values, computed residuals ≤ ρ and reference residuals ≤
+  `C h²`, `bound` gives error ≤ `n (C h² + ρ)`.
+- [`RoundedPicard`](analysis/src/RoundedPicard.antt) checks one
+  backward Euler step for `y′ = y` from 1 at `h = 1/128`. All iterates
+  are finite and within `h^m/127 + 2⁻⁴⁹` of 128/127. From the seventh
+  correction onward the bits remain unchanged, yet the exact equation
+  residual is 2⁻⁵⁶.
+- For `y′ = −λ y` with `z = λ h ≥ 0`, a direct solve uses the factor
+  `r = 1/(1+z)`. From 1, `decay_error` gives
+  `0 ≤ r^n − exp(−n z) ≤ (1 − r^n) z`.
+  [`RoundedDecay`](analysis/src/RoundedDecay.antt) proves that binary64
+  division by 10 has accumulated error ≤ `2⁻⁴⁵ (0.101)^n + 2⁻¹⁰⁷⁴`
+  against `(1/10)^n` for all n, including the transition to zero.
+  [`DecaySolution.at_eighth`](analysis/src/DecaySolution.antt) compares
+  directly with `exp(−144)` for `λ = 1152` at `t = 1/8`, giving absolute
+  error ≤ 2⁻⁵². At this scale an absolute bound says little about
+  relative accuracy.
+
+## Integer motion
+
+The [integer example](motion/src/main.rt) uses the [scaled midpoint model](analysis/src/Motion.antt)
+for `x′ = v, v′ = a, a′ = j`. With d ticks per second it stores
+`X = 24 d³ x`, `V = 4 d² v`, `A = 2 d a`. The half increment in tick
+units is `(3 V, A, j)`. For constant nonnegative jerk j,
+[`initial_value` and `satisfies_ode`](motion/specs/Lib.antt) check the reference cubics.
+`loop_step` relates the optimized arithmetic to midpoint.
+`global_error` proves that velocity and acceleration are exact after k
+steps while position is short by `4 k j` stored units, or `j t h²/6`
+in physical units. From rest with jerk 6, four steps give 15/16 at
+one second. [The loop invariant](motion/proofs/Invariants.antt) carries
+both this identity and word-size bounds.
+
+`accumulated_error` also holds for any field and any reference sequence
+on this grid. If Pᵢ is the result of restarting at reference point i
+and stepping to the final time, then the total error is at most the
+sum of the distances between consecutive Pᵢ. `no_uniform_bound` shows
+why the step size alone is insufficient. For any proposed bound B and
+any positive d, jerk `6 d² (B+1)` gives error `B+1` at one second in
+the unbounded natural-number model.

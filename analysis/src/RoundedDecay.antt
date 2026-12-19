@@ -1,0 +1,95 @@
+-- Backward Euler for y' = -1152 y at h = 1/128. In particular
+-- lambda*h = 9 and both 9 and 1+9 are represented exactly.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌ as ◌+ℕ◌
+from RattleFloats.Ieee use Float, binary64, fin
+from RattleFloats.Proofs.FloatOps use InRange, div_val
+from RattleFloats.Proofs.Rounding use fl_error, fl_nonneg
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Value use IsFinite, fl, underflow_error, val
+from RattleIntegers.Integer use negsuc, pos
+from convergence.Enclosure use Near
+from ode use iterate
+from ode64 use one
+use odefloat as F
+from reals.Rational.Rat use computes, inv, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌//◌, ◌^◌, ◌≤◌
+from reals.Rational.RatLaws use ℚ_algebra, ≡→is_zero, ≤_antisymm
+from reals.Solver.Order use abs_of_nonneg
+from std.Bool use false
+from std.Path use ap, refl, ◌≡◌
+
+abbrev pub step : Float → Float
+step = F.decay (F.integer 9)
+
+abbrev pub run : ℕ → Float
+run = iterate step one
+
+abbrev ten : Float
+ten = F.plus one (F.integer 9)
+
+nonzero : ¬ (val ten ≡ 𝟘)
+unfolding val computes
+nonzero eq = ≡→is_zero _ eq
+
+reciprocal : inv (val ten) ≡ 1 // 10
+unfolding val computes
+reciprocal = ≤_antisymm _ _ tt tt
+
+abbrev pub factor : ℚ
+factor = 101 // 1000
+
+abbrev pub tiny : ℚ
+tiny = nat 2 * underflow_error binary64
+
+abbrev pub envelope : ℕ → ℚ
+envelope n = factor ^ n + tiny
+
+abbrev pub radius : ℕ → ℚ
+radius n = (1 // 35184372088832) * factor ^ n + tiny
+
+abbrev pub Safe : ℕ → Float → Type 0
+Safe n x = IsFinite x × (𝟘 ≤ val x) × (val x ≤ envelope n) × Near (radius n) (val x) ((1 // 10) ^ n)
+
+power : (n : ℕ) → (𝟘 ≤ factor ^ n) × (factor ^ n ≤ 𝟙)
+power zero = (unfold computes in tt, unfold computes in tt)
+power (suc n) =
+    let (p, q) = power n in
+    (lin p (reify atom) unfold follows in tt, lin q (reify atom) unfold follows in tt)
+
+advance : (n : ℕ) (x : Float) → Safe n x → Safe (suc n) (step x)
+advance n x (f, lo, hi, (a, b)) =
+    let (p, q) = power n in
+    let raw = val x * (1 // 10) in
+    let pos : 𝟘 ≤ raw = lin lo (reify atom) unfold follows in tt in
+    let range : InRange binary64 raw =
+      (lin pos (reify atom) unfold follows in tt, lin (hi & q) (reify atom) unfold follows in tt) in
+    let (finite, eq) = div_val binary64 x ten f tt nonzero (rw reciprocal range) in
+    let exact = rw reciprocal at eq in
+    let (e1, e2) = rw (abs_of_nonneg ℚ_algebra raw pos) at (fl_error binary64 raw) in
+    let cap : fl binary64 raw ≤ envelope (suc n) =
+      lin (e1 & hi & p) (reify atom) unfold follows in tt in
+    let budget : Near (radius (suc n)) (fl binary64 raw) ((1 // 10) ^ suc n) =
+      (lin (e1 & hi & a & p) (reify atom) unfold follows in tt,
+        lin (e2 & hi & b & p) (reify atom) unfold follows in tt) in
+    (finite, rw exact (fl_nonneg binary64 raw pos), rw exact cap, rw exact budget)
+
+-- This bound includes gradual underflow and holds without a step limit.
+pub certified : (n : ℕ) → Safe n (run n)
+certified zero = (tt, unfold val computes in tt, unfold val computes in tt,
+    (unfold val computes in tt, unfold val computes in tt))
+certified (suc n) = advance n _ (certified n)
+
+-- Exactly two minimum subnormals, then positive zero.
+pub last_positive : run 323 ≡ fin false 1 (negsuc 1072)
+last_positive = refl
+
+pub underflow : run 324 ≡ fin false 0 (pos 0)
+underflow = ap step last_positive
+
+pub remains_zero : (n : ℕ) → run (324 +ℕ n) ≡ fin false 0 (pos 0)
+remains_zero zero = underflow
+remains_zero (suc n) =
+    let next : 324 +ℕ suc n ≡ suc (324 +ℕ n) = omega in rw next (ap step (remains_zero n))
+
+pub exact_cap : (n : ℕ) → (1 // 10) ^ n ≤ envelope n
+exact_cap zero = unfold computes in tt
+exact_cap (suc n) = lin (exact_cap n & (power n).0) (reify atom) unfold follows in tt

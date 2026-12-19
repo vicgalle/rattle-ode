@@ -1,0 +1,12 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.ode64.crate.given use growth-given
+from Rattle.ode64.specs use trajectory
+from std.Path use ◌≡◌
+
+abbrev pub growth {𝓁} : growth-given {𝓁, _}
+growth = record {
+  loop-k = λ now. (now.k ≤ now.args.steps) × (now.value ≡ trajectory now.k);
+  loop-k-measure = λ now. now.steps - now.k;
+}

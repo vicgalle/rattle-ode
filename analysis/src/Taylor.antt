@@ -1,0 +1,149 @@
+-- Polynomial bounds on the exponential used for stability and local error.
+from Prim.Native.Nat use suc, ℕ
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌
+from reals.Analysis.Deriv use
+    Deriv, antitone, constant, identity, minus, monotone, plus, power, same, scaled, times
+from reals.Analysis.Exp use exp, exp-zero, exp_deriv, exp_lower, exp_upper
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use zero-mul, ≤_refl, ≤_trans
+from reals.Field.Size use ^_nonneg, ≤±_more, ≤±_self
+from reals.Rational.Rat use ◌//◌
+from std.Path use refl, ◌≡◌
+
+abbrev pub p2 : ℝ → ℝ
+p2 x = 𝟙 + x + ½ * (x * x)
+
+abbrev pub p3 : ℝ → ℝ
+p3 x = p2 x + rat (1 // 6) * x ^ 3
+
+abbrev pub p4 : ℝ → ℝ
+p4 x = p3 x + rat (1 // 24) * x ^ 4
+
+-- The derivative of each Taylor polynomial is its predecessor.
+d2 : (x : ℝ) → Deriv 𝟘 x p2 λ t. 𝟙 + t
+d2 x =
+    let d = plus (plus (constant 𝟙) identity) (scaled ½ (times identity identity)) in
+    same p2 (λ t. 𝟙 + t) (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt) d
+
+d3 : (x : ℝ) → Deriv 𝟘 x p3 p2
+d3 x =
+    let d = plus (d2 x) (scaled (rat (1 // 6)) (power 2)) in
+    same p3 p2 (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt) d
+
+d4 : (x : ℝ) → Deriv 𝟘 x p4 p3
+d4 x =
+    let d = plus (d3 x) (scaled (rat (1 // 24)) (power 3)) in
+    same p4 p3 (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt) d
+
+lower : (x : ℝ) (P D : ℝ → ℝ)
+    → Deriv 𝟘 x P D
+    → 𝟘 ≤ x
+    → P 𝟘 ≡ 𝟙
+    → ((t : ℝ) → 𝟘 ≤ t → D t ≤ exp t)
+    → P x ≤ exp x
+lower x P D deriv hx init ih =
+    let d = plus (exp_deriv 𝟘 x) (minus deriv) in
+    let rise =
+      monotone d 𝟘 x (≤_refl _, hx) (hx, ≤_refl _) hx
+        λ t ht. lin (ih t ht.0) (reify atom) unfold follows in tt in
+    lin (rw (exp-zero, init) at rise) (reify atom) unfold follows in tt
+
+pub quadratic_exp : (x : ℝ) → 𝟘 ≤ x → p2 x ≤ exp x
+quadratic_exp x hx =
+    lower x p2 (λ t. 𝟙 + t) (d2 x) hx (ring (reify atom) unfold alike in tt) λ t _. exp_lower t
+
+pub quartic_exp : (x : ℝ) → 𝟘 ≤ x → p4 x ≤ exp x
+quartic_exp x hx =
+    lower x p4 p3 (d4 x) hx (ring (reify atom) unfold alike in tt)
+      λ t ht. lower t p3 p2 (d3 t) ht (ring (reify atom) unfold alike in tt) quadratic_exp
+
+abbrev pub p5 : ℝ → ℝ
+p5 x = p4 x + rat (1 // 120) * x ^ 5
+
+abbrev pub p6 : ℝ → ℝ
+p6 x = p5 x + rat (1 // 720) * x ^ 6
+
+abbrev pub p7 : ℝ → ℝ
+p7 x = p6 x + rat (1 // 5040) * x ^ 7
+
+d5 : (x : ℝ) → Deriv 𝟘 x p5 p4
+d5 x =
+    let d = plus (d4 x) (scaled (rat (1 // 120)) (power 4)) in
+    same p5 p4 (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt) d
+
+d6 : (x : ℝ) → Deriv 𝟘 x p6 p5
+d6 x =
+    let d = plus (d5 x) (scaled (rat (1 // 720)) (power 5)) in
+    same p6 p5 (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt) d
+
+d7 : (x : ℝ) → Deriv 𝟘 x p7 p6
+d7 x =
+    let d = plus (d6 x) (scaled (rat (1 // 5040)) (power 6)) in
+    same p7 p6 (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt) d
+
+pub fifth_exp : (x : ℝ) → 𝟘 ≤ x → p5 x ≤ exp x
+fifth_exp x hx = lower x p5 p4 (d5 x) hx (ring (reify atom) unfold alike in tt) quartic_exp
+
+pub sixth_exp : (x : ℝ) → 𝟘 ≤ x → p6 x ≤ exp x
+sixth_exp x hx = lower x p6 p5 (d6 x) hx (ring (reify atom) unfold alike in tt) fifth_exp
+
+pub seventh_exp : (x : ℝ) → 𝟘 ≤ x → p7 x ≤ exp x
+seventh_exp x hx = lower x p7 p6 (d7 x) hx (ring (reify atom) unfold alike in tt) sixth_exp
+
+-- Sharper remainder for the numerical certificates. Iterating the integral
+-- bound from exp(t) ≤ 1 + t + t² gains a factorial at every order.
+upper_scaled : (x : ℝ) (P D : ℝ → ℝ)
+    → Deriv 𝟘 x P D
+    → 𝟘 ≤ x
+    → P 𝟘 ≡ 𝟙
+    → (n : ℕ) (c : ℝ) → ((t : ℝ) → 𝟘 ≤ t → t ≤ x → exp t ≤ D t + c * (whole (suc n) * t ^ n))
+    → exp x ≤ P x + c * x ^ suc n
+upper_scaled x P D deriv hx init n c ih =
+    let d = plus (exp_deriv 𝟘 x) (minus (plus deriv (scaled c (power n)))) in
+    let drop =
+      antitone d 𝟘 x (≤_refl _, hx) (hx, ≤_refl _) hx
+        λ t ht. lin (ih t ht.0 ht.1) (reify atom) unfold follows in tt in
+    let at_zero : 𝟘 {R = ℝ} ^ suc n ≡ 𝟘 = zero-mul _ in
+    lin (rw (exp-zero, init, at_zero) at drop) (reify atom) unfold follows in tt
+
+pub tight3 : (x : ℝ) → 𝟘 ≤ x → x ≤ 𝟙 → exp x ≤ p2 x + rat (1 // 3) * x ^ 3
+tight3 x hx small =
+    upper_scaled x p2 (λ t. 𝟙 + t) (d2 x) hx (ring (reify atom) unfold alike in tt) 2 _
+      λ t ht tx.
+        lin (exp_upper t (≤±_more _ _ _ (≤±_self t ht) (≤_trans _ _ _ tx small))) (reify atom)
+          unfold follows in tt
+
+pub tight4 : (x : ℝ) → 𝟘 ≤ x → x ≤ 𝟙 → exp x ≤ p3 x + rat (1 // 12) * x ^ 4
+tight4 x hx small =
+    upper_scaled x p3 p2 (d3 x) hx (ring (reify atom) unfold alike in tt) 3 (rat (1 // 12))
+      λ t ht tx. lin (tight3 t ht (≤_trans _ _ _ tx small)) (reify atom) unfold follows in tt
+
+pub tight5 : (x : ℝ) → 𝟘 ≤ x → x ≤ 𝟙 → exp x ≤ p4 x + rat (1 // 60) * x ^ 5
+tight5 x hx small =
+    upper_scaled x p4 p3 (d4 x) hx (ring (reify atom) unfold alike in tt) 4 (rat (1 // 60))
+      λ t ht tx. lin (tight4 t ht (≤_trans _ _ _ tx small)) (reify atom) unfold follows in tt
+
+pub tight6 : (x : ℝ) → 𝟘 ≤ x → x ≤ 𝟙 → exp x ≤ p5 x + rat (1 // 360) * x ^ 6
+tight6 x hx small =
+    upper_scaled x p5 p4 (d5 x) hx (ring (reify atom) unfold alike in tt) 5 (rat (1 // 360))
+      λ t ht tx. lin (tight5 t ht (≤_trans _ _ _ tx small)) (reify atom) unfold follows in tt
+
+pub tight7 : (x : ℝ) → 𝟘 ≤ x → x ≤ 𝟙 → exp x ≤ p6 x + rat (1 // 2520) * x ^ 7
+tight7 x hx small =
+    upper_scaled x p6 p5 (d6 x) hx (ring (reify atom) unfold alike in tt) 6 (rat (1 // 2520))
+      λ t ht tx. lin (tight6 t ht (≤_trans _ _ _ tx small)) (reify atom) unfold follows in tt
+
+pub tight8 : (x : ℝ) → 𝟘 ≤ x → x ≤ 𝟙 → exp x ≤ p7 x + rat (1 // 20160) * x ^ 8
+tight8 x hx small =
+    upper_scaled x p7 p6 (d7 x) hx (ring (reify atom) unfold alike in tt) 7 (rat (1 // 20160))
+      λ t ht tx. lin (tight7 t ht (≤_trans _ _ _ tx small)) (reify atom) unfold follows in tt
+
+-- Looser unit-coefficient forms used by the basic growth estimates.
+pub cubic_upper : (x : ℝ) → 𝟘 ≤ x → x ≤ 𝟙 → exp x ≤ p2 x + x ^ 3
+cubic_upper x hx small = lin (tight3 x hx small & ^_nonneg x 3 hx) (reify atom) unfold follows in tt
+
+pub quintic_upper : (x : ℝ) → 𝟘 ≤ x → x ≤ 𝟙 → exp x ≤ p4 x + x ^ 5
+quintic_upper x hx small =
+    lin (tight5 x hx small & ^_nonneg x 5 hx) (reify atom) unfold follows in tt

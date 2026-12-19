@@ -1,0 +1,126 @@
+-- From a check on rational numbers to a rigorous bound on the drift of the
+-- conserved quantity. The real exponential never has to be approximated by libm.
+from Prim.Native.Nat use ℕ, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono, ℝ_algebra
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from RattleFloats.Value use val
+from convergence.PopulationCheck use Range, lower, polynomial, power, sampled, start, tol, upper
+from convergence.PredatorPrey use integral, run
+from convergence.RoundedRun use value
+from convergence.Taylor use p7, seventh_exp, tight8
+from reals.Analysis.Exp use exp, exp-neg, exp-pos, exp-whole-mul, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use mul-pos, mul_nonneg, not-≤_of_<
+from reals.Field.Size use ^_mono, ^_nonneg, abs-≤, mul_cancel, zero-≤-one
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ℚ, ◌//◌
+from reals.Solver.Order use abs-mul, abs_of_nonneg
+from std.Path use ◌≡◌
+
+squaring : (x : ℚ) → rat {R = ℝ} (power x) ≡ rat x ^ 32
+squaring x = simp rat-mul (ring (reify atom) unfold alike in tt)
+
+abbrev shrink : ℝ → ℝ
+shrink x = rat (1 // 32) * x
+
+poly_lower : (x : ℚ) → rat (polynomial (Q.nat 0) (Q.◌*◌ (1 // 32) x)) ≡ p7 (shrink (rat x))
+poly_lower x = simp (rat-mul, rat-add) (ring (reify atom) unfold alike in tt)
+
+poly_upper : (x : ℚ)
+    → rat (polynomial (1 // 4) (Q.◌*◌ (1 // 32) x))
+      ≡ p7 (shrink (rat x)) + rat (1 // 20160) * shrink (rat x) ^ 8
+poly_upper x = simp (rat-mul, rat-add) (ring (reify atom) unfold alike in tt)
+
+p7_nonneg : (x : ℝ) → 𝟘 ≤ x → 𝟘 ≤ p7 x
+p7_nonneg x h =
+    lin
+      (h
+        & ^_nonneg x 2 h
+        & ^_nonneg x 3 h
+        & ^_nonneg x 4 h
+        & ^_nonneg x 5 h
+        & ^_nonneg x 6 h
+        & ^_nonneg x 7 h)
+      (reify atom) unfold follows in tt
+
+pub enclosed : (s : ℚ)
+    → 𝟘 ≤ rat {R = ℝ} s
+    → rat {R = ℝ} s ≤ whole 32
+    → (rat (lower s) ≤ exp (rat {R = ℝ} s)) × (exp (rat {R = ℝ} s) ≤ rat (upper s))
+enclosed s lo hi =
+    let x = shrink (rat s) in
+    let hx : 𝟘 ≤ x = lin lo (reify atom) unfold follows in tt in
+    let small : x ≤ 𝟙 = lin hi (reify atom) unfold follows in tt in
+    let eq : whole 32 * x ≡ rat s = ring (reify atom) unfold alike in tt in
+    let identity = rw eq at (exp-whole-mul 32 x) in
+    (rw (squaring _, poly_lower s, identity) (^_mono _ _ 32 (p7_nonneg x hx) (seventh_exp x hx)),
+      rw (squaring _, poly_upper s, identity) (^_mono _ _ 32 (exp_nonneg x) (tight8 x hx small)))
+
+-- Cancel exp(s) exp(a) to recover the first integral with no division.
+relative : (u s a : ℝ)
+    → (𝟙 - rat tol) * exp s ≤ u * exp a
+    → u * exp a ≤ (𝟙 + rat tol) * exp s
+    → abs (u * exp (neg s) - exp (neg a)) ≤ rat tol * exp (neg a)
+relative u s a lo hi =
+    let c = exp s * exp a in
+    let pos = mul-pos _ _ (exp-pos s) (exp-pos a) in
+    let e : c * (u * exp (neg s) - exp (neg a))
+        ≡ u * exp a * (exp s * exp (neg s)) - exp s * (exp a * exp (neg a)) =
+      ring (reify atom) unfold alike in tt in
+    let f : c * (rat tol * exp (neg a)) ≡ rat tol * exp s * (exp a * exp (neg a)) =
+      ring (reify atom) unfold alike in tt in
+    let nn = mul_nonneg _ _ (exp_nonneg s) (exp_nonneg a) in
+    mul_cancel c _ _ (not-≤_of_< _ _ pos) (
+      rw (← abs_of_nonneg ℝ_algebra c nn, ← abs-mul ℝ_algebra _ _, abs_of_nonneg ℝ_algebra c nn, e,
+          f, exp-neg a, exp-neg s)
+        (abs-≤ _ _
+          (lin lo (reify atom) unfold follows in tt, lin hi (reify atom) unfold follows in tt)))
+
+abbrev pub reference : ℝ
+reference = exp (neg (rat start))
+
+pub initial_value : integral (whole 2) (rat (1 // 2)) ≡ reference
+initial_value =
+    let s : whole {R = ℝ} 2 + rat (1 // 2) ≡ rat start = ring (reify atom) unfold alike in tt in
+    rw s (ring (reify atom) unfold alike in tt)
+
+pub certified : (n : ℕ)
+    → n ≤ℕ 288
+    → let z = run n in
+      Range z.0
+      × Range z.1
+      × (abs (integral (value z.0) (value z.1) - reference) ≤ rat tol * reference)
+certified n hn =
+    let z = run n in
+    let x = val z.0 in
+    let y = val z.1 in
+    let s = Q.◌+◌ x y in
+    let (a, b, lo, hi) = sampled n hn in
+    let sizes = rat_mono _ _ a.1 & rat_mono _ _ a.2 & rat_mono _ _ b.1 & rat_mono _ _ b.2 in
+    let xy : 𝟘 ≤ value z.0 * value z.1 =
+      mul_nonneg _ _ (lin sizes (reify atom) unfold follows in tt)
+        (lin sizes (reify atom) unfold follows in tt) in
+    let p = zero-≤-one ℝ in
+    let (l0, h0) =
+      enclosed start (lin p (reify atom) unfold follows in tt)
+        (lin p (reify atom) unfold follows in tt) in
+    let (l1, h1) =
+      enclosed s (rw (rat-add x y) (lin sizes (reify atom) unfold follows in tt))
+        (rw (rat-add x y) (lin sizes (reify atom) unfold follows in tt)) in
+    let check_lo = rat_mono _ _ lo in
+    let check_hi = rat_mono _ _ hi in
+    let lower_ok =
+      rw (rat-mul (Q.◌-◌ Q.𝟙 tol) (upper s), rat-mul (Q.◌*◌ x y) (lower start), rat-sub Q.𝟙 tol,
+          rat-mul x y)
+        at check_lo in
+    let upper_ok =
+      rw (rat-mul (Q.◌*◌ x y) (upper start), rat-mul (Q.◌+◌ Q.𝟙 tol) (lower s), rat-mul x y,
+          rat-add Q.𝟙 tol)
+        at check_hi in
+    let bound =
+      relative (value z.0 * value z.1) (rat s) (rat start)
+        (lin (lower_ok & xy ✕ l0 & h1) (reify atom) unfold follows in tt)
+        (lin (upper_ok & xy ✕ h0 & l1) (reify atom) unfold follows in tt) in
+    (a, b, rw (rat-add x y) at bound)

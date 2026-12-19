@@ -1,0 +1,132 @@
+-- Error bounds at the time returned by the adaptive controller. The
+-- machine state X can be different from the mathematical state V.
+from Prim.Native.Nat use suc, ℕ, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Solve.Real use atom, follows, lin, multiple, of_≡, ◌&◌, ◌✕◌
+from convergence use Space, Stable
+from convergence.Propagation use propagate, start_bound
+from ode.Adaptive use initial, passes, preserve, result_at, start
+from reals.Analysis.Exp use exp, exp-add, exp-zero, exp_lower, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use inv, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use
+    add-mul, mul-add, mul-inv, mul-one, mul-zero, mul_assoc, mul_comm, mul_left_comm, mul_nonneg,
+    not-≤_of_<, one-mul, zero-mul, ≤_of_<, ≤_refl, ≤_trans
+from reals.Field.Size use
+    ^_mono, ^_nonneg, add-le-add, add_nonneg, mul_cancel, mul_mono, whole-add, whole_mono
+from reals.Field.Strict use inv-pos
+from std.Bool use Bool, true
+from std.Logic use inr
+from std.Path use ◌≡◌
+
+abbrev pub elapsed : ℕ → ℝ → ℝ
+elapsed k q = whole k * q
+
+time_add : (k h : ℕ) (q L : ℝ)
+    → exp (L * elapsed (k +ℕ h) q) ≡ exp (L * elapsed h q) * exp (L * elapsed k q)
+time_add k h q L = rw (whole-add {R = ℝ} k h, add-mul (whole k) (whole h) q,
+    mul-add L (elapsed k q) (elapsed h q), exp-add _ _, mul_comm (exp (L * elapsed k q)) _)
+
+-- An error recurrence only needs to hold on accepted transitions.
+pub adaptive_budget {ℓ} :
+    {X : Type ℓ} (pair : ℕ → X → X × X) (accept : X → X → Bool) (n first : ℕ) (x : X) (q L B : ℝ)
+    (lp : 𝟘 < L)
+    → 𝟘 ≤ B
+    → (err : ℕ → X → ℝ) → err 0 x ≤ 𝟘
+    → ((k h : ℕ) (y : X)
+        → 0 <ℕ h
+        → k +ℕ h ≤ℕ n
+        → passes pair accept h y ≡ true
+        → err (k +ℕ h) (pair h y).0 ≤ exp (L * elapsed h q) * err k y + elapsed h q * B)
+    → let out = result_at pair accept n first x in
+      err out.0 out.1 ≤ inv L (inr lp) * ((exp (L * elapsed out.0 q) - 𝟙) * B)
+adaptive_budget pair accept n first x q L B lp hb err init rec =
+    let hl = ≤_of_< _ _ lp in
+    let P = λ (k : ℕ) (y : _). L * err k y ≤ (exp (L * elapsed k q) - 𝟙) * B in
+    let I = λ (left : ℕ) (y : _). (left ≤ℕ n) × P (n -ℕ left) y in
+    let seed : P 0 x = rw (zero-mul q, mul-zero L, exp-zero) (start_bound L B _ hl init) in
+    let initial_ok : I n x = (omega, rw (diff_self n) seed) in
+    let step : (left h : ℕ) (y : _)
+        → 0 <ℕ h
+        → h ≤ℕ left
+        → I left y
+        → passes pair accept h y ≡ true
+        → I (left -ℕ h) (pair h y).0 =
+      λ left h y pos room ih ok.
+        let k = n -ℕ left in
+        let tick = elapsed h q in
+        let eq : n -ℕ (left -ℕ h) ≡ k +ℕ h = omega ih.0 in
+        let next =
+          propagate tick L B (err k y) (err (k +ℕ h) (pair h y).0) (exp (L * tick))
+            (exp (L * elapsed k q)) hl hb (exp_nonneg _) (exp_lower _)
+            (rec k h y pos (omega ih.0) ok) ih.1 in
+        (omega ih.0, rw (eq, time_add k h q L) next) in
+    let done =
+      preserve pair accept I step (3 *ℕ n) (initial n first x) (start pair accept n first x)
+        initial_ok in
+    let out = result_at pair accept n first x in
+    let rhs = (exp (L * elapsed out.0 q) - 𝟙) * B in
+    mul_cancel L (err out.0 out.1) (inv L (inr lp) * rhs) (not-≤_of_< _ _ lp)
+      (rw (← mul_assoc L (inv L (inr lp)) rhs, mul-inv L (inr lp), one-mul rhs) done.1)
+  where
+    diff_self : (m : ℕ) → m -ℕ m ≡ 0
+    diff_self m = omega
+
+-- Pay the roundoff cost once per accepted step, using one tick as
+-- the minimum step size. With nonuniform steps H is the maximum width.
+cost : (h q i C r P e a b c d : ℝ)
+    → 𝟘 ≤ r
+    → 𝟘 ≤ i
+    → q ≤ h
+    → q * i ≡ 𝟙
+    → a ≤ r
+    → b ≤ e
+    → c ≤ h * (C * P)
+    → d ≤ a + (b + c)
+    → d ≤ e + h * (C * P + r * i)
+cost h q i C r P e a b c d hr hi small unit ha hb hc hd =
+    lin (hr ✕ (hi ✕ small) & multiple r (of_≡ unit) & ha & hb & hc & hd) (reify atom)
+      unfold follows in tt
+
+pub adaptive_bound {ℓ} :
+    {X : Type ℓ} {V : Type 1} (s : Space V) (pair : ℕ → X → X × X) (accept : X → X → Bool)
+    (read : X → V) (advance : ℝ → V → V) (p n first : ℕ) (x : X) (q H L C r : ℝ) (qp : 𝟘 < q)
+    (lp : 𝟘 < L)
+    → 𝟘 ≤ H
+    → 𝟘 ≤ C
+    → 𝟘 ≤ r
+    → (ref : ℕ → V) → read x ≡ ref 0
+    → ((k h : ℕ) (y : X)
+        → 0 <ℕ h
+        → k +ℕ h ≤ℕ n
+        → passes pair accept h y ≡ true
+        → let dt = elapsed h q in
+          (dt ≤ H)
+          × Stable s (advance dt) dt L
+          × (s.dist (advance dt (ref k)) (ref (k +ℕ h)) ≤ C * dt ^ suc p)
+          × (s.dist (read (pair h y).0) (advance dt (read y)) ≤ r))
+    → let out = result_at pair accept n first x in
+      s.dist (read out.1) (ref out.0)
+      ≤ inv L (inr lp) * ((exp (L * elapsed out.0 q) - 𝟙) * (C * H ^ p + r * inv q (inr qp)))
+adaptive_bound s pair accept read advance p n first x q H L C r qp lp hH hc hr ref init local =
+    let hq = ≤_of_< _ _ qp in
+    let i = inv q (inr qp) in
+    let hi = ≤_of_< _ _ (inv-pos q (inr qp) qp) in
+    let hb = add_nonneg _ _ (mul_nonneg _ _ hc (^_nonneg H p hH)) (mul_nonneg _ _ hr hi) in
+    adaptive_budget pair accept n first x q L (C * H ^ p + r * i) lp hb
+      (λ k y. s.dist (read y) (ref k)) (rw init (s.self _))
+      λ k h y pos room ok.
+        let dt = elapsed h q in
+        let (width, stable, defect, drift) = local k h y pos room ok in
+        let at_least = mul_mono q 𝟙 (whole h) hq (whole_mono ℝ 1 h pos) in
+        let floor : q ≤ dt = rw (mul-one q, mul_comm q (whole h)) at at_least in
+        let dh = ≤_trans _ _ _ hq floor in
+        let d =
+          ≤_trans _ _ _ defect (mul_mono C _ _ hc (mul_mono dt _ _ dh (^_mono dt H p dh width))) in
+        let a = advance dt (read y) in
+        let b = advance dt (ref k) in
+        let z = ref (k +ℕ h) in
+        cost dt q i C r (H ^ p) _ _ _ _ _ hr hi floor (mul-inv q (inr qp)) drift
+          (stable (read y) (ref k)) (rw (mul_left_comm dt C (H ^ p)) d)
+          (≤_trans _ _ _ (s.triangle (read (pair h y).0) a z)
+            (add-le-add _ _ _ _ (≤_refl _) (s.triangle a b z)))

@@ -1,0 +1,51 @@
+-- A trace can come from rounded operations or any other approximate step.
+from Prim.Native.Nat use suc, ℕ, ◌<◌ as ◌<ℕ◌
+from convergence use Space, Stable
+from convergence.Propagation use budget_bound
+from reals.Analysis.Exp use exp
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use inv, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use mul-inv, mul_left_comm, mul_nonneg, ≤_of_<, ≤_refl, ≤_trans
+from reals.Field.Size use ^_nonneg, add-le-add, add_nonneg
+from reals.Field.Solve use algebra, fold-rat, follows, lin, multiple, of_≡, over, reify, var, ◌&◌
+from reals.Field.Strict use inv-pos
+from std.Logic use inr
+from std.Path use ◌≡◌
+
+join : (h i C r e a b c d : ℝ)
+    → h * i ≡ 𝟙
+    → a ≤ r
+    → b ≤ e
+    → c ≤ h * C
+    → d ≤ a + (b + c)
+    → d ≤ e + h * (C + r * i)
+join = over (algebra ℝ) 9 _ λ ρ.
+    simp (reify, fold-rat ρ)
+      λ hi ha hb hc hd. lin (multiple (var 3) (of_≡ hi) & ha & hb & hc & hd) unfold follows in tt
+
+pub perturbed_bound :
+    {V : Type 1} (s : Space V) (advance : V → V) (p : ℕ) (h L C ρ T : ℝ) (hp : 𝟘 < h) (lp : 𝟘 < L)
+    → 𝟘 ≤ C
+    → 𝟘 ≤ ρ
+    → Stable s advance h L
+    → (y ref : ℕ → V) → y 0 ≡ ref 0
+    → (n : ℕ) → whole n * h ≤ T
+    → ((k : ℕ) → k <ℕ n → s.dist (advance (ref k)) (ref (suc k)) ≤ C * h ^ suc p)
+    → ((k : ℕ) → k <ℕ n → s.dist (y (suc k)) (advance (y k)) ≤ ρ)
+    → s.dist (y n) (ref n) ≤ inv L (inr lp) * ((exp (L * T) - 𝟙) * (C * h ^ p + ρ * inv h (inr hp)))
+perturbed_bound s advance p h L C ρ T hp lp hc hr stable y ref init n ht local rounding =
+    let hh = ≤_of_< _ _ hp in
+    let i = inv h (inr hp) in
+    let err = λ (k : ℕ). s.dist (y k) (ref k) in
+    let hb =
+      add_nonneg _ _ (mul_nonneg _ _ hc (^_nonneg h p hh))
+        (mul_nonneg _ _ hr (≤_of_< _ _ (inv-pos h (inr hp) hp))) in
+    budget_bound h L T (C * h ^ p + ρ * i) lp hb err (rw init (s.self _)) n ht λ k lt.
+      let a = advance (y k) in
+      let b = advance (ref k) in
+      let z = ref (suc k) in
+      join h i (C * h ^ p) ρ (exp (L * h) * err k) _ _ _ _ (mul-inv h (inr hp)) (rounding k lt)
+        (stable (y k) (ref k)) (rw (mul_left_comm h C (h ^ p)) (local k lt))
+        (≤_trans _ _ _ (s.triangle (y (suc k)) a z)
+          (add-le-add _ _ _ _ (≤_refl _) (s.triangle a b z)))

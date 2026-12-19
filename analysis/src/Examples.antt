@@ -1,0 +1,126 @@
+-- Exact binary64 regression vectors. These instantiate the postconditions of
+-- the demo at the same constants as the executable. They also pin rounding
+-- order, since rearranging expressions can change the low bits.
+from Prim.Native.Nat use ℕ
+from RattleFloats.Ieee use Float, canonical_nan, fin, inf
+from RattleIntegers.Integer use negsuc, pos
+use convergence.AdaptiveGrowth
+use convergence.PredatorPrey
+use convergence.QuadraticField
+use convergence.RoundedDecay
+use convergence.RoundedPicard
+use convergence.RoundedRun
+use convergence.RoundedVerlet
+use convergence.Stages
+use lab
+from ode use dp54, iterate, picard, rk2, rk21, rk4, verlet
+from ode.Adaptive use attempt, result_at
+from ode64 use one
+use odefloat as F
+from std.Bool use Bool, false, true
+from std.Path use refl, ◌≡◌
+
+abbrev pub fixed_growth : ℕ → ℕ → Float × Float × Float
+fixed_growth n m =
+    let half = F.times (F.half lab.small_step) in
+    let a = rk2 F.plus half in
+    let b = rk4 F.plus half F.third in
+    let c = λ (y : Float). (dp54 (F.times lab.large_step) F.mix y).0 in
+    (iterate a one n, iterate b one n, iterate c one m)
+
+fixed_models : (n m : ℕ)
+    → fixed_growth n m ≡ (RoundedRun.run Stages.second n, RoundedRun.run Stages.fourth n,
+        RoundedRun.run Stages.fifth m)
+fixed_models n m = refl
+
+abbrev pub fixed : Float × Float × Float
+fixed = fixed_growth 256 128
+
+midpoint_at_one : fixed.0 ≡ fin false 3060505496923145 (negsuc 49)
+midpoint_at_one = refl
+
+classical_at_one : fixed.1 ≡ fin false 1530256628714057 (negsuc 48)
+classical_at_one = refl
+
+dp_at_one : fixed.2 ≡ fin false 6121026514868115 (negsuc 50)
+dp_at_one = refl
+
+abbrev pub automatic : Bool → ℕ → ℕ → ℕ × Float
+automatic fifth ticks first =
+    let pair = F.trials rk21 dp54 (λ y. y) lab.tick fifth in
+    result_at pair (F.accept (lab.tolerance fifth)) ticks first (F.integer 1)
+
+automatic_model : (b : Bool) (n k : ℕ) → automatic b n k ≡ AdaptiveGrowth.run b n k
+automatic_model b n k = refl
+
+abbrev pub adaptive : (ℕ × Float) × (ℕ × Float)
+adaptive = (automatic false 1024 1024, automatic true 1024 1024)
+
+adaptive_midpoint : adaptive.0 ≡ (1024, fin false 6121014538905973 (negsuc 50))
+adaptive_midpoint = refl
+
+adaptive_dp : adaptive.1 ≡ (1024, fin false 6121026514916083 (negsuc 50))
+adaptive_dp = refl
+
+oscillator_model : (n : ℕ)
+    → iterate
+        (verlet (F.kick lab.oscillator_step) (F.drift lab.oscillator_step))
+        (F.integer 1, F.integer 0)
+        n
+      ≡ RoundedVerlet.run n
+oscillator_model n = refl
+
+decay_model : (n : ℕ) → iterate (F.decay (F.integer 9)) (F.integer 1) n ≡ RoundedDecay.run n
+decay_model n = refl
+
+implicit_model :
+    (n : ℕ) → picard (F.correction (λ y. y) lab.large_step) (F.integer 1) n ≡ RoundedPicard.run n
+implicit_model n = refl
+
+reaction_model : (n : ℕ)
+    → let half = F.slope lab.quadratic (F.half lab.small_step) in
+      iterate (rk4 F.plus half F.third) (F.integer 1) n ≡ QuadraticField.run n
+reaction_model n = refl
+
+-- Short enough for interactive reduction. The million-step oscillator
+-- certificate is by induction and needs no million-step test vector.
+pub physical : Float × lab.Pair × lab.Pair
+physical = (QuadraticField.run 256, PredatorPrey.run 288, RoundedVerlet.run 64)
+
+pub implicit : Float × Float × Float × Float
+implicit = (RoundedPicard.run 8, RoundedDecay.run 16, RoundedDecay.run 323, RoundedDecay.run 324)
+
+-- Default, clipped, odd and zero widths. The time advances only on acceptance.
+abbrev test : ℕ → Float → Float × Float
+test = F.trials rk21 dp54 (λ y. y) one false
+
+abbrev pub refused : ℕ × Float
+refused = result_at test (F.accept (F.integer 0)) 1 1 one
+
+zero_interval : automatic true 0 42 ≡ (0, one)
+zero_interval = refl
+
+minimum_failure : refused ≡ (0, one)
+minimum_failure = refl
+
+-- The first step advances to 2.5. The second single tick now fails.
+partial : result_at test (F.accept one) 2 0 one ≡ (1, fin false 5 (negsuc 0))
+partial = refl
+
+clip : result_at test (F.accept one) 1 4294967295 one ≡ (1, fin false 5 (negsuc 0))
+clip = refl
+
+retry : attempt test (F.accept one) (7, 5, one) ≡ (7, 2, one)
+retry = refl
+
+nan : F.accept one canonical_nan one ≡ false
+nan = refl
+
+both_infinite : F.accept one (inf false) (inf false) ≡ false
+both_infinite = refl
+
+bad_tolerance : F.accept (inf false) one one ≡ false
+bad_tolerance = refl
+
+negative : F.accept (fin true 1 (pos 0)) one one ≡ false
+negative = refl

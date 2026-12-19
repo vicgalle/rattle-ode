@@ -1,0 +1,118 @@
+-- y' = y, y(0) = 1. Derive the local error for each method, then
+-- use the same grid and stability argument for both.
+from Prim.Native.Nat use suc, ℕ, ◌<◌ as ◌<ℕ◌
+from RattleFloats.Solve.Real use alike, atom, ring
+from convergence use Lipschitz, Stable, scalar
+use convergence.Midpoint
+from convergence.Propagation use exact_bound
+use convergence.RK4
+from convergence.Taylor use cubic_upper, p2, p4, quadratic_exp, quartic_exp, quintic_upper
+from ode use iterate
+from reals.Analysis.Exp use exp, exp-add, exp-zero, exp_mono, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, inv, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use add-mul, mul-inv, mul_comm, one-mul, zero-mul, ≤_refl, ≤_trans
+from reals.Field.Size use ^_nonneg, abs-≤, mul_mono, whole-suc, whole_mono, zero-≤-one
+from reals.Field.Solve use algebra, fold-rat, follows, lin, over, reify as reflect, ◌&◌, ◌✕◌
+from reals.Field.Strict use zero-lt-one
+from std.Logic use inr
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+-- y = exp(t), E = exp(h), M = exp(T), P = stability polynomial,
+-- r = h^(p+1). The comparison with exp(h) supplies the local defect.
+local_algebra : (y E M P r : ℝ) → 𝟘 ≤ r → 𝟘 ≤ y → y ≤ M → P ≤ E → E ≤ P + r → y * P - y * E ≤± M * r
+local_algebra = over (algebra ℝ) 5 _ λ ρ.
+    simp (reflect, fold-rat ρ)
+      λ a b c lo hi.
+        let facts = (b ✕ lo) & (b ✕ hi) & (c ✕ a) & (b ✕ a) in
+        (lin facts unfold follows in tt, lin facts unfold follows in tt)
+
+pub local_error : (h t T : ℝ)
+    → 𝟘 ≤ h
+    → h ≤ 𝟙
+    → t ≤ T
+    → abs (Midpoint.step scalar (λ z. z) h (exp t) - exp (t + h)) ≤ exp T * h ^ 3
+local_error h t T hh small ht =
+    let poly : Midpoint.step scalar (λ z. z) h (exp t) ≡ exp t * p2 h =
+      ring (reify atom) unfold alike in tt in
+    rw (poly, exp-add t h)
+      (abs-≤ _ _ (
+        local_algebra _ _ _ _ _ (^_nonneg h 3 hh) (exp_nonneg t) (exp_mono t T ht)
+          (quadratic_exp h hh) (cubic_upper h hh small)))
+
+pub local_error4 : (h t T : ℝ)
+    → 𝟘 ≤ h
+    → h ≤ 𝟙
+    → t ≤ T
+    → abs (RK4.step scalar (λ z. z) h (exp t) - exp (t + h)) ≤ exp T * h ^ 5
+local_error4 h t T hh small ht =
+    let poly : RK4.step scalar (λ z. z) h (exp t) ≡ exp t * p4 h =
+      ring (reify atom) unfold alike in tt in
+    rw (poly, exp-add t h)
+      (abs-≤ _ _ (
+        local_algebra _ _ _ _ _ (^_nonneg h 5 hh) (exp_nonneg t) (exp_mono t T ht)
+          (quartic_exp h hh) (quintic_upper h hh small)))
+
+pub grid : (advance : ℝ → ℝ) (h T r : ℝ) (n : ℕ)
+    → 𝟘 ≤ h
+    → whole n * h ≤ T
+    → ((t : ℝ) → t ≤ T → abs (advance (exp t) - exp (t + h)) ≤ r)
+    → (k : ℕ) → k <ℕ n
+    → abs (advance (exp (whole k * h)) - exp (whole (suc k) * h)) ≤ r
+grid advance h T r n hh ht local k lt =
+    let before : whole k * h ≤ whole n * h =
+      rw (mul_comm (whole k) h, mul_comm (whole n) h)
+        (mul_mono h _ _ hh (whole_mono ℝ k n omega)) in
+    rw (whole-suc {R = ℝ} k, add-mul (whole k) 𝟙 h, one-mul h)
+      (local (whole k * h) (≤_trans _ _ _ before ht))
+
+pub local_steps : (h T : ℝ) (n : ℕ)
+    → 𝟘 ≤ h
+    → h ≤ 𝟙
+    → whole n * h ≤ T
+    → (k : ℕ) → k <ℕ n
+    → abs (Midpoint.step scalar (λ z. z) h (exp (whole k * h)) - exp (whole (suc k) * h))
+      ≤ exp T * h ^ 3
+local_steps h T n hh small ht =
+    grid (Midpoint.step scalar (λ z. z) h) h T (exp T * h ^ 3) n hh ht
+      λ t. local_error h t T hh small
+
+global : (advance : ℝ → ℝ) (p : ℕ) (h T : ℝ) (n : ℕ)
+    → 𝟘 ≤ h
+    → whole n * h ≤ T
+    → Stable scalar advance h 𝟙
+    → ((t : ℝ) → t ≤ T → abs (advance (exp t) - exp (t + h)) ≤ exp T * h ^ suc p)
+    → abs (iterate advance 𝟙 n - exp (whole n * h)) ≤ (exp T - 𝟙) * (exp T * h ^ p)
+global advance p h T n hh ht stable local =
+    let reference = λ (k : ℕ). exp (whole k * h) in
+    let start : reference 0 ≡ 𝟙 = ap exp (zero-mul h) ∙ exp-zero in
+    let pos = zero-lt-one ℝ in
+    let unit : inv 𝟙 (inr pos) ≡ 𝟙 = sym (one-mul _) ∙ mul-inv 𝟙 (inr pos) in
+    let estimate =
+      exact_bound scalar advance p h 𝟙 (exp T) T hh pos (exp_nonneg T) stable reference n ht
+        (grid advance h T _ n hh ht local) in
+    rw (start, one-mul T, unit, one-mul _) at estimate
+
+lip : Lipschitz scalar (λ z. z) 𝟙
+lip x y = rw (one-mul (abs (x - y))) (≤_refl _)
+
+pub growth : (h T : ℝ) (n : ℕ)
+    → 𝟘 ≤ h
+    → h ≤ 𝟙
+    → whole n * h ≤ T
+    → abs (Midpoint.run scalar (λ z. z) h 𝟙 n - exp (whole n * h)) ≤ (exp T - 𝟙) * (exp T * h ^ 2)
+growth h T n hh small ht =
+    global (Midpoint.step scalar (λ z. z) h) 2 h T n hh ht
+      (Midpoint.exponential_stability scalar _ h 𝟙 hh (zero-≤-one ℝ) lip)
+      λ t. local_error h t T hh small
+
+pub growth4 : (h T : ℝ) (n : ℕ)
+    → 𝟘 ≤ h
+    → h ≤ 𝟙
+    → whole n * h ≤ T
+    → abs (RK4.run scalar (λ z. z) h 𝟙 n - exp (whole n * h)) ≤ (exp T - 𝟙) * (exp T * h ^ 4)
+growth4 h T n hh small ht =
+    global (RK4.step scalar (λ z. z) h) 4 h T n hh ht
+      (RK4.exponential_stability scalar _ h 𝟙 hh (zero-≤-one ℝ) lip)
+      λ t. local_error4 h t T hh small

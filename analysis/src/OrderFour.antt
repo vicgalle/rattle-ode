@@ -1,0 +1,54 @@
+-- Formal Taylor series of the displacement from y, through h^4.
+-- Each coordinate is the coefficient of a distinct elementary differential.
+-- Write F = f(y), J = Df(y), B = D²f(y), D = D³f(y).
+-- The first block corresponds to h F, h² JF, h³ J(JF), h³ B(F,F).
+-- The second corresponds to the four terms at degree four, in this order:
+-- J(J(JF)), J(B(F,F)), B(F,JF), D(F,F,F).
+from ode use rk4
+from reals.Rational.Rat use computes, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use ≤_antisymm
+from std.Path use ◌≡◌
+
+abbrev pub Block : Type 0
+Block = ℚ × ℚ × ℚ × ℚ
+
+abbrev pub Jet : Type 0
+Jet = Block × Block
+
+abbrev pub origin : Jet
+origin = ((𝟘, 𝟘, 𝟘, 𝟘), (𝟘, 𝟘, 𝟘, 𝟘))
+
+abbrev pub add4 : Block → Block → Block
+add4 (a, b, c, d) (e, f, g, j) = (a + e, b + f, c + g, d + j)
+
+abbrev pub add : Jet → Jet → Jet
+add x y = (add4 x.0 y.0, add4 x.1 y.1)
+
+abbrev pub scale4 : ℚ → Block → Block
+scale4 r (a, b, c, d) = (r * a, r * b, r * c, r * d)
+
+abbrev pub scale : ℚ → Jet → Jet
+scale r x = (scale4 r x.0, scale4 r x.1)
+
+-- h f(y + δ) = h (F + Jδ + B(δ,δ)/2 + D(δ,δ,δ)/6) modulo h^5.
+abbrev pub field : Jet → Jet
+field ((a, b, c, d), _) = ((𝟙, a, b, (1 // 2) * (a * a)), (c, d, a * b, (1 // 6) * (a * a * a)))
+
+-- h dδ/dh multiplies each coefficient by its degree.
+abbrev pub derivative : Jet → Jet
+derivative ((a, b, c, d), e) = ((a, nat 2 * b, nat 3 * c, nat 3 * d), scale4 (nat 4) e)
+
+abbrev pub expansion : Jet
+expansion = rk4 add (λ x. scale (1 // 2) (field x)) (scale (1 // 3)) origin
+
+-- All eight order conditions, checked by exact rational computation.
+pub order_four : derivative expansion ≡ field expansion
+unfolding computes
+order_four =
+    let eq : (x y : ℚ) → x ≤ y → y ≤ x → x ≡ y = ≤_antisymm in
+    let x = derivative expansion in
+    let y = field expansion in
+    λ i. ((eq x.0.0 y.0.0 tt tt i, eq x.0.1 y.0.1 tt tt i, eq x.0.2 y.0.2 tt tt i,
+        eq x.0.3 y.0.3 tt tt i),
+      (eq x.1.0 y.1.0 tt tt i, eq x.1.1 y.1.1 tt tt i, eq x.1.2 y.1.2 tt tt i,
+      eq x.1.3 y.1.3 tt tt i))

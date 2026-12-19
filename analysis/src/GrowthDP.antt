@@ -1,0 +1,91 @@
+-- Dormand–Prince on y' = y. Its leading extra term is h^6/600, so the
+-- principal polynomial lies slightly ABOVE exp(h) on the unit interval.
+from Prim.Native.Nat use ℕ
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from convergence use Stable, scalar
+from convergence.DormandPrince use growth_step, high, low, run, step
+from convergence.Growth use grid
+from convergence.Propagation use exact_bound
+from convergence.Taylor use sixth_exp, tight8
+from reals.Analysis.Exp use exp, exp-add, exp-zero, exp_mono, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, inv, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use algebra, mul_comm, mul_nonneg, zero-mul
+from reals.Field.Size use ^_nonneg, abs-≤, mul_mono, whole_nonneg
+from reals.Field.Strict use inv_unique, whole-suc-pos
+from reals.Rational.Rat use ◌//◌
+from reals.Solver.Order use abs-mul, abs_of_nonneg
+from std.Logic use inr
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+pub remainder :
+    (h : ℝ) → 𝟘 ≤ h → h ≤ 𝟙 → (exp h ≤ high h) × (high h - exp h ≤ rat (1 // 3600) * h ^ 6)
+remainder h hh small =
+    let h6 = ^_nonneg h 6 hh in
+    let h7 = ^_nonneg h 7 hh in
+    (lin (tight8 h hh small & h6 & h6 ✕ small & h7 ✕ small) (reify atom) unfold follows in tt,
+      lin (sixth_exp h hh) (reify atom) unfold follows in tt)
+
+-- In this example the difference of the embedded pair really does
+-- bound the local error after multiplication by the step size.
+pub indicator : (h : ℝ) → 𝟘 ≤ h → h ≤ 𝟙 → abs (high h - exp h) ≤ h * abs (high h - low h)
+indicator h hh small =
+    let bound = remainder h hh small in
+    let reverse = reals.Solver.Order.neg-≤-abs (algebra ℝ) (high h - low h) in
+    let h6 = ^_nonneg h 6 hh in
+    let facts = bound.0 & bound.1 & hh ✕ reverse & h6 & h6 ✕ small & ^_nonneg h 8 hh in
+    abs-≤ _ _
+      (lin facts (reify atom) unfold follows in tt, lin facts (reify atom) unfold follows in tt)
+
+pub growth_stable : (h : ℝ) → 𝟘 ≤ h → Stable scalar (step scalar (λ z. z) h) h (whole 2)
+growth_stable h hh x y =
+    let powers =
+      hh
+      & ^_nonneg h 2 hh
+      & ^_nonneg h 3 hh
+      & ^_nonneg h 4 hh
+      & ^_nonneg h 5 hh
+      & ^_nonneg h 6 hh in
+    let pos : 𝟘 ≤ high h = lin powers (reify atom) unfold follows in tt in
+    let coeff : high h ≤ exp (whole 2 * h) =
+      lin (powers & sixth_exp (whole 2 * h) (mul_nonneg _ _ (whole_nonneg ℝ 2) hh)) (reify atom)
+        unfold follows in tt in
+    let eq : x * high h - y * high h ≡ (x - y) * high h = ring (reify atom) unfold alike in tt in
+    rw (growth_step h x, growth_step h y, eq, abs-mul (algebra ℝ) (x - y) (high h),
+        abs_of_nonneg (algebra ℝ) (high h) pos, mul_comm (exp (whole 2 * h)) (abs (x - y)))
+      (mul_mono _ _ _ (scalar.nonneg x y) coeff)
+
+pub local_error5 : (h t T : ℝ)
+    → 𝟘 ≤ h
+    → h ≤ 𝟙
+    → t ≤ T
+    → abs (step scalar (λ z. z) h (exp t) - exp (t + h)) ≤ (rat (1 // 3600) * exp T) * h ^ 6
+local_error5 h t T hh small ht =
+    let (lo, hi) = remainder h hh small in
+    let e = exp_nonneg t in
+    let h6 = ^_nonneg h 6 hh in
+    let facts = (e ✕ lo) & (e ✕ hi) & (exp_mono t T ht ✕ h6) & (e ✕ h6) in
+    rw (growth_step h (exp t), exp-add t h)
+      (abs-≤ _ _
+        (lin facts (reify atom) unfold follows in tt, lin facts (reify atom) unfold follows in tt))
+
+pub growth5 : (h T : ℝ) (n : ℕ)
+    → 𝟘 ≤ h
+    → h ≤ 𝟙
+    → whole n * h ≤ T
+    → abs (run scalar (λ z. z) h 𝟙 n - exp (whole n * h))
+      ≤ ½ * ((exp (whole 2 * T) - 𝟙) * ((rat (1 // 3600) * exp T) * h ^ 5))
+growth5 h T n hh small ht =
+    let C = rat (1 // 3600) * exp T in
+    let hc : 𝟘 ≤ C = lin (exp_nonneg T) (reify atom) unfold follows in tt in
+    let ref = λ (k : ℕ). exp (whole k * h) in
+    let begin : ref 0 ≡ 𝟙 = ap exp (zero-mul h) ∙ exp-zero in
+    let pos = whole-suc-pos ℝ 1 in
+    let half : inv (whole 2) (inr pos) ≡ ½ =
+      inv_unique _ _ _ (ring (reify atom) unfold alike in tt) in
+    let advance = step scalar (λ z. z) h in
+    let local = grid advance h T (C * h ^ 6) n hh ht λ t. local_error5 h t T hh small in
+    let result =
+      exact_bound scalar advance 5 h (whole 2) C T hh pos hc (growth_stable h hh) ref n ht local in
+    rw (begin, half) at result

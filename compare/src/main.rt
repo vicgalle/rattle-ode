@@ -1,0 +1,59 @@
+//! Compare midpoint and RK4 on y' = y from 0 to 1 with the same step size.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use core::num::MaybeNan;
+use steppers::{System, Third};
+
+#[derive(Drop)]
+struct Growth {
+    half_step: MaybeNan<f64>,
+}
+
+impl System<MaybeNan<f64>> for Growth {
+    ghost plus = { λ _. specs.plus };
+    ghost increment = { λ s. specs.increment s.half_step };
+
+    fn add(&self, x: MaybeNan<f64>, y: MaybeNan<f64>) -> MaybeNan<f64> {
+        x + y
+    }
+
+    fn half(&self, y: MaybeNan<f64>) -> MaybeNan<f64> {
+        self.half_step * y
+    }
+}
+
+impl Third<MaybeNan<f64>> for Growth {
+    ghost divide = { λ _. specs.third };
+
+    fn third(&self, x: MaybeNan<f64>) -> MaybeNan<f64> {
+        x / MaybeNan::new(3.0)
+    }
+}
+
+#[unconfined]
+fn sample(steps: u32) {
+    let half_step = MaybeNan::new(0.5) / MaybeNan::new(f64::rounded_from(steps as i64));
+    let system = Growth { half_step };
+    let mut a = MaybeNan::new(1.0);
+    let mut b = a;
+    let mut k = 0;
+    while k < steps {
+        a = steppers::midpoint(&system, a);
+        b = steppers::rk4(&system, b);
+        k += 1;
+    }
+    let midpoint = f64::from_bits(a.to_bits());
+    let fourth = f64::from_bits(b.to_bits());
+    println!("n = {}   midpoint = {}   RK4 = {}", steps, midpoint, fourth);
+}
+
+#[unconfined]
+fn main() {
+    sample(1);
+    sample(2);
+    sample(4);
+    sample(8);
+    sample(16);
+}

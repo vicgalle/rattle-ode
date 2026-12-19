@@ -1,0 +1,74 @@
+//! Fixed-step adapters. Dormand–Prince advances with its high result.
+use crate::{Implicit, Separable, Step, System, Third, Weighted};
+
+#[derive(Clone, Copy, Drop)]
+pub struct Midpoint<S>(pub S);
+
+impl<T: Copy, S: System<T>> Step<T> for Midpoint<S> {
+    ghost advance = {
+        λ s. specs.rk2 (S-System.plus s.field-0) (S-System.increment s.field-0)
+    };
+
+    fn step(&self, y: T) -> T {
+        crate::midpoint(&self.0, y)
+    }
+}
+
+#[derive(Clone, Copy, Drop)]
+pub struct Classical<S>(pub S);
+
+impl<T: Copy, S: System<T> + Third<T>> Step<T> for Classical<S> {
+    ghost advance = {
+        λ s. specs.rk4 (S-System.plus s.field-0) (S-System.increment s.field-0)
+            (S-Third.divide s.field-0)
+    };
+
+    fn step(&self, y: T) -> T {
+        crate::rk4(&self.0, y)
+    }
+}
+
+#[derive(Clone, Copy, Drop)]
+pub struct DormandPrince<S>(pub S);
+
+impl<T: Copy, S: Weighted<T>> Step<T> for DormandPrince<S> {
+    ghost advance = {
+        λ s y. (specs.dp54 (S-Weighted.increment s.field-0) (S-Weighted.combine s.field-0) y).0
+    };
+
+    fn step(&self, y: T) -> T {
+        crate::dp54(&self.0, y).0
+    }
+}
+
+#[derive(Clone, Copy, Drop)]
+pub struct Verlet<S>(pub S);
+
+impl<Q: Copy, V: Copy, S: Separable<Q, V>> Step<(Q, V)> for Verlet<S> {
+    ghost advance = {
+        λ s. specs.verlet (S-Separable.change_v s.field-0) (S-Separable.change_q s.field-0)
+    };
+
+    fn step(&self, z: (Q, V)) -> (Q, V) {
+        crate::verlet(&self.0, z.0, z.1)
+    }
+}
+
+/// Approximate one backward Euler step with a bounded Picard iteration.
+/// The number of corrections is not an accuracy guarantee. Choose it from
+/// a contraction estimate or check the residual of the returned iterate.
+#[derive(Clone, Copy, Drop)]
+pub struct BackwardEuler<S> {
+    pub system: S,
+    pub corrections: u32,
+}
+
+impl<T: Copy, S: Implicit<T>> Step<T> for BackwardEuler<S> {
+    ghost advance = {
+        λ s y. specs.picard (S-Implicit.correction s.system) y s.corrections
+    };
+
+    fn step(&self, y: T) -> T {
+        crate::picard(&self.system, y, self.corrections)
+    }
+}

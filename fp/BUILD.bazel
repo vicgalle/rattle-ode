@@ -1,0 +1,6 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "odefloat",
+    deps = ["//examples/ode:steppers"],
+)

@@ -1,0 +1,11 @@
+{
+  "name": "ode64",
+  "src": "specs",
+  "mounts": {
+    "RattleIeee": "../../../logic/semantics/ieee",
+    "RattleIntegers": "../../../logic/semantics/integers",
+    "RattleSep": "../../../logic/sep",
+    "std": "../../../../antt/lib"
+  },
+  "native-extensions": ["nat"]
+}

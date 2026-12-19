@@ -1,0 +1,91 @@
+-- Exact rational semantics of the single rounded multiply in each step.
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Ieee use Float, binary64
+from RattleFloats.Ordered use Within
+from RattleFloats.Proofs.FloatOps use InRange, mul_val
+from RattleFloats.Proofs.Rounding use fl_error, fl_nonneg
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from RattleFloats.Value use IsFinite, fl, val
+from ode64 use advance, factor, one, trajectory
+from reals.Rational.Rat use nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use nat-add, nat_mono, ℚ_algebra
+from reals.Solver.Order use abs_of_nonneg
+from std.Path use refl, ◌≡◌
+
+abbrev pub h : ℚ
+h = 1 // 65536
+
+abbrev pub rho : ℚ
+rho = 1 // 1125899906842624
+
+abbrev pub multiplier : ℚ
+multiplier = 8590065665 // 8589934592
+
+pub factor_value : val factor ≡ multiplier
+unfolding val
+factor_value = refl
+
+pub initial : val one ≡ 𝟙
+unfolding val
+initial = refl
+
+abbrev time : ℕ → ℚ
+time k = nat k * h
+
+abbrev cap : ℚ → ℚ
+cap t = 𝟙 + nat 2 * t + nat 2 * (t * t)
+
+time_range : (k : ℕ) → k ≤ℕ 65536 → (𝟘 ≤ time k) × (time k ≤ 𝟙)
+time_range k hk = (lin (nat_mono 0 k omega) (reify atom) unfold follows in tt,
+    lin (nat_mono k 65536 hk) (reify atom) unfold follows in tt)
+
+product :
+    (t x : ℚ) → 𝟘 ≤ t → t ≤ 𝟙 → 𝟘 ≤ x → x ≤ cap t → (𝟘 ≤ x * multiplier) × (x * multiplier ≤ nat 6)
+product t x lo hi a b = (lin a (reify atom) unfold follows in tt,
+    lin (lo & hi & lo ✕ hi & b) (reify atom) unfold follows in tt)
+
+propagate : (t x : ℚ) → 𝟘 ≤ t → t ≤ 𝟙 → x ≤ cap t → x * multiplier + rho ≤ cap (t + h)
+propagate t x lo hi b = lin (lo & hi & lo ✕ hi & b) (reify atom) unfold follows in tt
+
+rounded : (q : ℚ) → 𝟘 ≤ q → q ≤ nat 6 → InRange binary64 q × Within ℚ_algebra rho (fl binary64 q) q
+rounded q a b =
+    let err = fl_error binary64 q in
+    let pair = rw (abs_of_nonneg ℚ_algebra q a) at err in
+    ((lin a (reify atom) unfold follows in tt, lin b (reify atom) unfold follows in tt),
+      (lin (pair.0 & b) (reify atom) unfold follows in tt,
+      lin (pair.1 & b) (reify atom) unfold follows in tt))
+
+time_step : (k : ℕ) → time (suc k) ≡ time k + h
+time_step k =
+    let eq : suc k ≡ Prim.Native.Nat.◌+◌ k 1 = omega in
+    rw (eq, nat-add k 1) (ring (reify atom) unfold alike in tt)
+
+abbrev Safe : ℕ → Float → Type 0
+Safe k x = IsFinite x × (𝟘 ≤ val x) × (val x ≤ cap (time k))
+
+advance_safe : (k : ℕ) (x : Float)
+    → k ≤ℕ 65536
+    → Safe k x
+    → Safe (suc k) (advance x) × Within ℚ_algebra rho (val (advance x)) (val x * multiplier)
+advance_safe k x hk (finite, a, b) =
+    let (lo, hi) = time_range k hk in
+    let (p, q) = product (time k) (val x) lo hi a b in
+    let (range, err) = rounded _ p q in
+    let (ok, eq) = mul_val binary64 x factor finite tt (rw factor_value range) in
+    let rounded_eq = rw factor_value at eq in
+    let ceiling = propagate (time k) (val x) lo hi b in
+    ((ok, rw rounded_eq (fl_nonneg binary64 _ p),
+        rw (rounded_eq, time_step k) (lin (err.0 & ceiling) (reify atom) unfold follows in tt)),
+      rw rounded_eq err)
+
+pub safe : (k : ℕ) → k ≤ℕ 65536 → Safe k (trajectory k)
+unfolding trajectory
+safe zero _ = (tt, rw initial (nat_mono 0 1 omega),
+    rw initial (lin (nat_mono 1 1 omega) (reify atom) unfold follows in tt))
+safe (suc k) hk = (advance_safe k _ omega (safe k omega)).0
+
+pub rounding : (k : ℕ)
+    → k <ℕ 65536
+    → Within ℚ_algebra rho (val (trajectory (suc k))) (val (trajectory k) * multiplier)
+unfolding trajectory
+rounding k hk = (advance_safe k _ omega (safe k omega)).1

@@ -1,0 +1,176 @@
+-- Fully staged binary64 growth. Bound the exact flow restarted at the
+-- computed input. This avoids charging for amplification by signed stages.
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Ieee use Float
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat_mono, rat_reflects, ℝ_algebra
+from RattleFloats.Proofs.Sizes use rat-abs
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from RattleFloats.Value use IsFinite, val
+from convergence use scalar
+from convergence.Binary64 use initial
+from convergence.Enclosure use Near
+from convergence.Stages use
+    Step, a2, a4, a5, fifth, fifth_error, fourth, fourth_error, second, second_error, u, v
+from convergence.Taylor use p7, seventh_exp, tight8
+from ode use iterate
+from ode64 use one
+from reals.Analysis.Exp use exp, exp-add, exp-zero, exp_lower, exp_mono, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use zero-mul, ≤_refl
+from reals.Field.Size use abs-≤, whole-suc, whole_mono, zero-≤-one, ≤±_of_abs-≤, ≤±_of_≤-add
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ℚ, ◌//◌
+from reals.Solver.Order use abs-mul, abs_nonneg, abs_of_nonneg
+from std.Path use ◌≡◌
+
+abbrev pub value : Float → ℝ
+value x = rat (val x)
+
+pub lift_near : (rho x y : ℚ) → Near rho x y → abs (rat {R = ℝ} x - rat y) ≤ rat rho
+lift_near rho x y (a, b) =
+    let upper = rat_mono _ _ a in
+    let lower = rat_mono _ _ b in
+    abs-≤ _ _ (≤±_of_≤-add _ _ _ (rw (rat-add _ _) at upper) (rw (rat-add _ _) at lower))
+
+pub exp_cap : (t : ℝ) → t ≤ 𝟙 → exp t ≤ rat (11 // 4)
+exp_cap t ht =
+    lin (exp_mono t 𝟙 ht & tight8 𝟙 (zero-≤-one ℝ) (≤_refl _)) (reify atom) unfold follows in tt
+
+-- Per unit time, B covers rounding and the difference between the transfer
+-- polynomial and exp(h) for any numerical input of magnitude at most three.
+abbrev pub Budget : ℝ → ℝ → ℝ → ℝ → Type 0
+Budget h a rho B = whole 3 * abs (a - exp h) + rho ≤ h * B
+
+abbrev pub allowance : ℝ → ℝ
+allowance tol = rat (4 // 7) * tol
+
+bound_size : (x t tol : ℝ)
+    → t ≤ 𝟙
+    → 𝟘 ≤ tol
+    → tol ≤ rat (1 // 4)
+    → abs (x - exp t) ≤ (exp t - 𝟙) * allowance tol
+    → (abs (x - exp t) ≤ tol) × (abs x ≤ whole 3)
+bound_size x t tol ht lo hi e =
+    let stop : abs (x - exp t) ≤ tol =
+      lin (e & exp_cap t ht ✕ lo) (reify atom) unfold follows in tt in
+    let (a, b) = ≤±_of_abs-≤ _ _ stop in
+    (stop,
+      abs-≤ _ _ (lin (a & hi & exp_nonneg t) (reify atom) unfold follows in tt,
+        lin (b & hi & exp_cap t ht) (reify atom) unfold follows in tt))
+
+advance : (x z h a rho B t : ℝ)
+    → 𝟘 ≤ B
+    → abs x ≤ whole 3
+    → abs (z - x * a) ≤ rho
+    → Budget h a rho B
+    → abs (x - exp t) ≤ (exp t - 𝟙) * B
+    → abs (z - exp (t + h)) ≤ (exp (t + h) - 𝟙) * B
+advance x z h a rho B t hb size err budget ih =
+    let discrepancy : abs (x * a - x * exp h) ≤ whole 3 * abs (a - exp h) =
+      let eq : x * a - x * exp h ≡ x * (a - exp h) = ring (reify atom) unfold alike in tt in
+      rw (eq, abs-mul ℝ_algebra x (a - exp h))
+        (lin (size ✕ abs_nonneg ℝ_algebra (a - exp h)) (reify atom) unfold follows in tt) in
+    let amplified : abs (x * exp h - exp t * exp h) ≤ (exp t - 𝟙) * B * exp h =
+      let eq : x * exp h - exp t * exp h ≡ (x - exp t) * exp h =
+        ring (reify atom) unfold alike in tt in
+      rw (eq, abs-mul ℝ_algebra _ (exp h), abs_of_nonneg ℝ_algebra _ (exp_nonneg h))
+        (lin (ih ✕ exp_nonneg h) (reify atom) unfold follows in tt) in
+    rw (exp-add t h) (
+      lin
+        (scalar.triangle z (x * a) (exp t * exp h)
+          & scalar.triangle (x * a) (x * exp h) (exp t * exp h)
+          & err
+          & discrepancy
+          & amplified
+          & budget
+          & (exp_lower h ✕ hb))
+        (reify atom) unfold follows in tt)
+
+abbrev pub run : (Float → Float) → ℕ → Float
+run step = iterate step one
+
+abbrev pub Certified : (Float → Float) → ℕ → ℝ → ℝ → Type 0
+Certified step n h tol =
+    IsFinite (run step n) × (abs (value (run step n) - exp (whole n * h)) ≤ tol)
+
+mod _ (step : Float → Float) (a rho : ℚ) (h tol : ℝ) (one_step : Step step a rho) (hh : 𝟘 ≤ h)
+    (lo : 𝟘 ≤ tol) (hi : tol ≤ rat (1 // 4))
+    (budget : Budget h (rat a) (rat rho) (allowance tol)) where
+  invariant : (n : ℕ)
+      → whole n * h ≤ 𝟙
+      → IsFinite (run step n)
+        × (abs (value (run step n) - exp (whole n * h)) ≤ (exp (whole n * h) - 𝟙) * allowance tol)
+  invariant zero _ = (tt,
+      rw (initial, zero-mul h, exp-zero) (lin (scalar.self 𝟙) (reify atom) unfold follows in tt))
+  invariant (suc n) ht =
+      let time : whole (suc n) * h ≡ whole n * h + h =
+        rw (whole-suc n) (ring (reify atom) unfold alike in tt) in
+      let prev : whole n * h ≤ 𝟙 = lin (hh & (rw time at ht)) (reify atom) unfold follows in tt in
+      let x = run step n in
+      let (f, ih) = invariant n prev in
+      let cap = (bound_size (value x) _ tol prev lo hi ih).1 in
+      let small = rat_reflects (Q.abs (val x)) (Q.nat 3) (rw (rat-abs ℝ_algebra _) cap) in
+      let (ok, r) = one_step x (f, small) in
+      let err = lift_near _ _ _ r in
+      let hb : 𝟘 ≤ allowance tol = lin lo (reify atom) unfold follows in tt in
+      (ok,
+        rw time (
+          advance (value x) (value (step x)) h (rat a) (rat rho) _ _ hb cap
+            (rw (rat-mul _ _) at err) budget ih))
+
+  pub certified : (n : ℕ) → whole n * h ≤ 𝟙 → Certified step n h tol
+  certified n ht = let (f, err) = invariant n ht in (f, (bound_size _ _ tol ht lo hi err).0)
+
+-- Check both sides using the rational enclosure for exp(h).
+
+budget_from_series : (h a rho B : ℝ)
+    → 𝟘 ≤ h
+    → h ≤ 𝟙
+    → whole 3 * (a - p7 h) + rho ≤ h * B
+    → whole 3 * (p7 h + rat (1 // 20160) * h ^ 8 - a) + rho ≤ h * B
+    → Budget h a rho B
+budget_from_series h a rho B hh small lo hi =
+    let size : abs (a - exp h) ≤ rat (1 // 3) * (h * B - rho) =
+      abs-≤ _ _ (lin (hi & tight8 h hh small) (reify atom) unfold follows in tt,
+        lin (lo & seventh_exp h hh) (reify atom) unfold follows in tt) in
+    lin size (reify atom) unfold follows in tt
+
+abbrev pub small : ℝ
+small = rat (1 // 256)
+
+abbrev pub large : ℝ
+large = rat (1 // 128)
+
+-- For each grid point, both finiteness and an absolute error bound relative
+-- to the real solution. The constants include discretization and roundoff.
+pub midpoint : (n : ℕ) → n ≤ℕ 256 → Certified second n small (rat (1 // 65536))
+midpoint n hn =
+    let p = zero-≤-one ℝ in
+    certified second a2 u small _ second_error (lin p (reify atom) unfold follows in tt)
+      (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
+      (budget_from_series _ _ _ _ (lin p (reify atom) unfold follows in tt)
+        (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
+        (lin p (reify atom) unfold follows in tt))
+      n (lin (whole_mono ℝ n 256 hn) (reify atom) unfold follows in tt)
+
+pub classical : (n : ℕ) → n ≤ℕ 256 → Certified fourth n small (rat (1 // 68719476736))
+classical n hn =
+    let p = zero-≤-one ℝ in
+    certified fourth a4 u small _ fourth_error (lin p (reify atom) unfold follows in tt)
+      (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
+      (budget_from_series _ _ _ _ (lin p (reify atom) unfold follows in tt)
+        (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
+        (lin p (reify atom) unfold follows in tt))
+      n (lin (whole_mono ℝ n 256 hn) (reify atom) unfold follows in tt)
+
+pub dormand_prince : (n : ℕ) → n ≤ℕ 128 → Certified fifth n large (rat (1 // 2199023255552))
+dormand_prince n hn =
+    let p = zero-≤-one ℝ in
+    certified fifth a5 v large _ fifth_error (lin p (reify atom) unfold follows in tt)
+      (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
+      (budget_from_series _ _ _ _ (lin p (reify atom) unfold follows in tt)
+        (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
+        (lin p (reify atom) unfold follows in tt))
+      n (lin (whole_mono ℝ n 128 hn) (reify atom) unfold follows in tt)

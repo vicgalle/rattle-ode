@@ -1,0 +1,200 @@
+-- A full nonlinear example of the scalar field interface. In the reaction
+-- y' = -y² the exact flow over h takes x to x/(1+h x). Its denominator
+-- lets us propagate a residual directly, without exponential amplification.
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Ieee use Float, fin
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat_reflects, ℝ_algebra
+from RattleFloats.Proofs.Sizes use rat-abs
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from RattleFloats.Value use IsFinite, val
+from RattleIntegers.Integer use negsuc
+from convergence.Binary64 use initial
+from convergence.Implicit use positive
+from convergence.QuadraticField use error, ideal, run, step
+from convergence.RoundedRun use lift_near, value
+from ode use rk4
+from reals.Analysis.Deriv use Deriv, after, constant, identity, plus, same
+from reals.Analysis.Inverse use Deriv-inv, IsInv-inv_from, inv_from
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use In, abs, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use mul-inv, not-≤_of_<, ≤_refl
+from reals.Field.Size use
+    ^_mono, ^_nonneg, abs-≤, mul_cancel, whole-suc, whole_mono, whole_nonneg, zero-≤-one,
+    ≤±_of_abs-≤
+from reals.Field.Strict use zero-lt-one
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+from reals.Solver.Order use abs-mul, abs_nonneg, abs_of_nonneg
+from std.Bool use false
+from std.Logic use inr
+from std.Path use refl, ◌≡◌
+
+abbrev pub curve : ℝ → ℝ
+curve t = inv_from 𝟙 (zero-lt-one ℝ) (𝟙 + t)
+
+into : (t : ℝ) → In 𝟘 𝟙 t → In 𝟙 (whole 2) (𝟙 + t)
+into t (a, b) = (lin a (reify atom) unfold follows in tt, lin b (reify atom) unfold follows in tt)
+
+pub solution : Deriv 𝟘 𝟙 curve λ t. neg (curve t * curve t)
+solution =
+    let p = zero-lt-one ℝ in
+    let d = Deriv-inv 𝟙 (whole 2) (inv_from 𝟙 p) p (IsInv-inv_from _ _ p) in
+    same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt)
+      (after d (plus (constant 𝟙) identity) into)
+
+pub identity_at : (t : ℝ) → In 𝟘 𝟙 t → (𝟙 + t) * curve t ≡ 𝟙
+identity_at t ht =
+    let k = inr (positive t ht.0) in
+    rw (← IsInv-inv_from 𝟙 (whole 2) (zero-lt-one ℝ) _ k (into t ht)) (mul-inv _ _)
+
+pub start : curve 𝟘 ≡ 𝟙
+start =
+    let e : (𝟙 + 𝟘) * curve 𝟘 ≡ curve 𝟘 = ring (reify atom) unfold alike in tt in
+    rw e at (identity_at 𝟘 (≤_refl _, zero-≤-one ℝ))
+
+abbrev pub h : ℝ
+h = rat (1 // 256)
+
+abbrev pub advance : ℝ → ℝ
+advance = rk4 (λ a b. a + b) (λ x. rat (1 // 512) * neg (x * x)) λ x. x * rat (1 // 3)
+
+lift : (q : Q.ℚ) → rat (ideal q) ≡ advance (rat q)
+lift q = simp (rat-mul, rat-add) (ring (reify atom) unfold alike in tt)
+
+abbrev pub cap : ℝ
+cap = rat (101 // 100)
+
+-- The polynomial (1+h x)*RK4(x)-x starts in degree six in x.
+-- Bound its positive and negative terms separately on [0,1.01].
+powers : (x : ℝ) (k : ℕ) → 𝟘 ≤ x → x ≤ cap → (𝟘 ≤ x ^ k) × (x ^ k ≤ cap ^ k)
+powers x k a b = (^_nonneg x k a, ^_mono _ _ k a b)
+
+pub local :
+    (x : ℝ) → 𝟘 ≤ x → x ≤ cap → abs ((𝟙 + h * x) * advance x - x) ≤ rat (1 // 21990232555520)
+local x a b =
+    let p6 = powers x 6 a b in
+    let p7 = powers x 7 a b in
+    let p8 = powers x 8 a b in
+    let p9 = powers x 9 a b in
+    let p10 = powers x 10 a b in
+    let p11 = powers x 11 a b in
+    let p12 = powers x 12 a b in
+    let p13 = powers x 13 a b in
+    let p14 = powers x 14 a b in
+    let p15 = powers x 15 a b in
+    let p16 = powers x 16 a b in
+    let p17 = powers x 17 a b in
+    let f =
+      p6.0 & p6.1 & p7.0 & p7.1 & p8.0 & p8.1 & p9.0 & p9.1 & p10.0 & p10.1 & p11.0 & p11.1 & p12.0
+      & p12.1 & p13.0 & p13.1 & p14.0 & p14.1 & p15.0 & p15.1 & p16.0 & p16.1 & p17.0 & p17.1 in
+    abs-≤ _ _ (lin f (reify atom) unfold follows in tt, lin f (reify atom) unfold follows in tt)
+
+pub step_error : (x : Float)
+    → IsFinite x
+    → 𝟘 ≤ value x
+    → value x ≤ cap
+    → IsFinite (step x)
+      × (abs ((𝟙 + h * value x) * value (step x) - value x) ≤ rat (1 // 17592186044416))
+step_error x finite a b =
+    let bound : abs (value x) ≤ whole 2 =
+      abs-≤ _ _
+        (lin a (reify atom) unfold follows in tt, lin b (reify atom) unfold follows in tt) in
+    let small = rat_reflects (Q.abs (val x)) (Q.nat 2) (rw (rat-abs ℝ_algebra _) bound) in
+    let (f, e) = error x (finite, small) in
+    let d = rw (lift (val x)) at (lift_near _ _ _ e) in
+    let (p, q) = ≤±_of_abs-≤ _ _ d in
+    let (r, s) = ≤±_of_abs-≤ _ _ (local (value x) a b) in
+    let facts = p & q & r & s & a ✕ p & a ✕ q & b in
+    (f,
+      abs-≤ _ _
+        (lin facts (reify atom) unfold follows in tt, lin facts (reify atom) unfold follows in tt))
+
+abbrev pub time : ℕ → ℝ
+time k = whole k * h
+
+abbrev residual : ℝ → ℝ → ℝ
+residual t x = (𝟙 + t) * x - 𝟙
+
+abbrev budget : ℕ → ℝ
+budget k = whole k * rat (1 // 8796093022208)
+
+-- Multiplication by 1+r cannot decrease a discrepancy when r ≥ 0.
+expand : (r x : ℝ) → 𝟘 ≤ r → abs x ≤ abs ((𝟙 + r) * x)
+expand r x hr =
+    let p : 𝟘 ≤ 𝟙 + r = lin hr (reify atom) unfold follows in tt in
+    rw (abs-mul ℝ_algebra _ _, abs_of_nonneg ℝ_algebra _ p)
+      (lin (hr ✕ abs_nonneg ℝ_algebra x) (reify atom) unfold follows in tt)
+
+grid : (k : ℕ) → k ≤ℕ 256 → In 𝟘 𝟙 (time k)
+grid k hk = (lin (whole_nonneg ℝ k) (reify atom) unfold follows in tt,
+    lin (whole_mono ℝ k 256 hk) (reify atom) unfold follows in tt)
+
+size : (k : ℕ) (x : ℝ) → k ≤ℕ 256 → abs (residual (time k) x) ≤ budget k → (𝟘 ≤ x) × (x ≤ cap)
+size k x hk p =
+    let t = time k in
+    let a = (grid k hk).0 in
+    let e = whole_mono ℝ k 256 hk in
+    let (l, r) = ≤±_of_abs-≤ _ _ p in
+    let bound : abs ((𝟙 + t) * x) ≤ cap = abs-≤ _ _ (lin (l & e) (reify atom) unfold follows in tt,
+      lin (r & e) (reify atom) unfold follows in tt) in
+    let (_, v) = ≤±_of_abs-≤ _ _ (expand t x a) in
+    let pos : 𝟘 ≤ (𝟙 + t) * x = lin (l & e) (reify atom) unfold follows in tt in
+    (mul_cancel (𝟙 + t) _ _ (not-≤_of_< _ _ (positive t a))
+        (lin pos (reify atom) unfold follows in tt),
+      lin (v & bound) (reify atom) unfold follows in tt)
+
+-- (1+h x) times the next residual equals the old residual plus
+-- (1+t + h) times the local discrepancy.
+accumulate : (t x y B : ℝ)
+    → 𝟘 ≤ x
+    → 𝟘 ≤ t
+    → t + h ≤ 𝟙
+    → abs (residual t x) ≤ B
+    → abs ((𝟙 + h * x) * y - x) ≤ rat (1 // 17592186044416)
+    → abs (residual (t + h) y) ≤ B + rat (1 // 8796093022208)
+accumulate t x y B hx ht end old d =
+    let (p, q) = ≤±_of_abs-≤ _ _ old in
+    let (a, b) = ≤±_of_abs-≤ _ _ d in
+    let facts = p & q & a & b & ht ✕ a & ht ✕ b & end in
+    let estimate : abs ((𝟙 + h * x) * residual (t + h) y) ≤ B + rat (1 // 8796093022208) =
+      abs-≤ _ _ (lin facts (reify atom) unfold follows in tt,
+        lin facts (reify atom) unfold follows in tt) in
+    lin (estimate & expand (h * x) (residual (t + h) y) (lin hx (reify atom) unfold follows in tt))
+      (reify atom) unfold follows in tt
+
+pub invariant :
+    (n : ℕ) → n ≤ℕ 256 → IsFinite (run n) × (abs (residual (time n) (value (run n))) ≤ budget n)
+invariant zero hn = (tt,
+    rw initial (
+      abs-≤ _ _ (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt,
+        lin (zero-≤-one ℝ) (reify atom) unfold follows in tt)))
+invariant (suc n) hn =
+    let x = value (run n) in
+    let (finite, ih) = invariant n omega in
+    let (lo, hi) = size n x omega ih in
+    let (f, e) = step_error _ finite lo hi in
+    let end : time n + h ≤ 𝟙 =
+      lin (rw (whole-suc n) at (grid (suc n) hn).1) (reify atom) unfold follows in tt in
+    let t : time (suc n) ≡ time n + h = rw (whole-suc n) (ring (reify atom) unfold alike in tt) in
+    let b : budget (suc n) ≡ budget n + rat (1 // 8796093022208) =
+      rw (whole-suc n) (ring (reify atom) unfold alike in tt) in
+    (f, rw (t, b) (accumulate _ x (value (step (run n))) _ lo (grid n omega).0 end ih e))
+
+pub certified : (n : ℕ)
+    → n ≤ℕ 256
+    → IsFinite (run n) × (abs (value (run n) - curve (time n)) ≤ rat (1 // 34359738368))
+certified n hn =
+    let (f, bound) = invariant n hn in
+    let x = value (run n) in
+    let t = time n in
+    let id = identity_at t (grid n hn) in
+    let eq : (𝟙 + t) * (x - curve t) ≡ residual t x =
+      let e : (𝟙 + t) * (x - curve t) ≡ (𝟙 + t) * x - (𝟙 + t) * curve t =
+        ring (reify atom) unfold alike in tt in
+      rw (e, id) refl in
+    let p = rw eq at (expand t (x - curve t) (grid n hn).0) in
+    (f, lin (p & bound & whole_mono ℝ n 256 hn) (reify atom) unfold follows in tt)
+
+pub endpoint : run 256 ≡ fin false 2251799813688433 (negsuc 51)
+endpoint = refl

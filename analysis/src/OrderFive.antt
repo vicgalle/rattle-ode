@@ -1,0 +1,69 @@
+-- All 17 formal autonomous order conditions for the high solution and
+-- all eight through degree four for its embedded companion.
+from Prim.Native.Nat use ℕ
+use convergence.OrderFour as J
+from convergence.OrderFour use Block, Jet, add4, scale4
+from ode use dp54
+from reals.Rational.Rat use computes, nat, neg, ℚ, 𝟘, ◌*◌, ◌+◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use ≤_antisymm
+from std.Bool use Bool, cond
+from std.Path use ◌≡◌
+
+-- Following the first eight coefficients, store
+--   J applied to the four terms of degree four,
+--   B(F,J(JF)), B(F,B(F,F)), B(JF,JF), D(F,F,JF),
+--   and the fourth derivative of f applied to four copies of F.
+abbrev pub Jet5 : Type 0
+Jet5 = Jet × Block × Block × ℚ
+
+abbrev origin : Jet5
+origin = (J.origin, (𝟘, 𝟘, 𝟘, 𝟘), (𝟘, 𝟘, 𝟘, 𝟘), 𝟘)
+
+abbrev mix : Jet5 → Bool → ℕ → ℕ → Jet5 → Jet5
+mix x minus n d y =
+    let c = cond minus (neg (n // d)) (n // d) in
+    (J.add x.0 (J.scale c y.0), add4 x.1 (scale4 c y.1), add4 x.2 (scale4 c y.2), x.3 + c * y.3)
+
+-- Taylor expansion of h f(y + δ) modulo h^6. Symmetry of the multilinear
+-- derivatives is reflected in the mixed-term multiplicities.
+abbrev field : Jet5 → Jet5
+field (p, _, _, _) =
+    let (a, b, c, d) = p.0 in
+    (J.field p, p.1, (a * c, a * d, (1 // 2) * b * b, (1 // 2) * a * a * b),
+      (1 // 24) * a * a * a * a)
+
+abbrev derivative : Jet5 → Jet5
+derivative (p, q, r, s) = (J.derivative p, scale4 (nat 5) q, scale4 (nat 5) r, nat 5 * s)
+
+abbrev pub expansion : Jet5 × Jet5
+expansion = dp54 field mix origin
+
+abbrev Same : ℚ → ℚ → Type 0
+Same x y = (x ≤ y) × (y ≤ x)
+
+abbrev Four : Block → Block → Type 0
+Four x y = Same x.0 y.0 × Same x.1 y.1 × Same x.2 y.2 × Same x.3 y.3
+
+equal : (x y : ℚ) → Same x y → x ≡ y
+equal x y (a, b) = ≤_antisymm x y a b
+
+block : (x y : Block) → Four x y → x ≡ y
+block x y p = λ i. (equal _ _ p.0 i, equal _ _ p.1 i, equal _ _ p.2 i, equal _ _ p.3 i)
+
+pub order_five : derivative expansion.0 ≡ field expansion.0
+unfolding computes
+order_five =
+    let x = derivative expansion.0 in
+    let y = field expansion.0 in
+    λ i. ((block x.0.0 y.0.0 ((tt, tt), (tt, tt), (tt, tt), (tt, tt)) i,
+        block x.0.1 y.0.1 ((tt, tt), (tt, tt), (tt, tt), (tt, tt)) i),
+      block x.1 y.1 ((tt, tt), (tt, tt), (tt, tt), (tt, tt)) i,
+      block x.2 y.2 ((tt, tt), (tt, tt), (tt, tt), (tt, tt)) i, equal x.3 y.3 (tt, tt) i)
+
+pub embedded_four : J.derivative expansion.1.0 ≡ J.field expansion.1.0
+unfolding computes
+embedded_four =
+    let x = J.derivative expansion.1.0 in
+    let y = J.field expansion.1.0 in
+    λ i. (block x.0 y.0 ((tt, tt), (tt, tt), (tt, tt), (tt, tt)) i,
+      block x.1 y.1 ((tt, tt), (tt, tt), (tt, tt), (tt, tt)) i)

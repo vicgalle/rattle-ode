@@ -1,0 +1,156 @@
+//! Binary64 adapters for scalar autonomous ODEs, with explicit IEEE arithmetic.
+
+#![total]
+
+use core::num::MaybeNan;
+use core::num::casts::FloatCast;
+use steppers::{Embedded, Implicit, Separable, System, Third, Weighted};
+
+ghost { from RattleIeee.Float use Float };
+ghost { use Rattle.steppers.specs as methods };
+
+pub type Real = MaybeNan<f64>;
+
+/// A right-hand side y' = f(y).
+pub trait Field {
+    ghost rhs: { Self → Float → Float };
+
+    fn eval(&self, y: Real) -> Real
+        ensures { result ≡ rhs self.now y };
+}
+
+#[derive(Clone, Copy)]
+pub struct Growth;
+
+impl Field for Growth {
+    ghost rhs = { λ _ y. y };
+
+    fn eval(&self, y: Real) -> Real {
+        y
+    }
+}
+
+/// A fixed step h. For the embedded pairs the high estimate is returned first.
+#[derive(Clone, Copy, Drop)]
+pub struct Scalar<F> {
+    pub field: F,
+    pub step: Real,
+}
+
+impl<F: Field> System<Real> for Scalar<F> {
+    ghost plus = { λ _. specs.plus };
+    ghost increment = { λ s. specs.slope (F-Field.rhs s.field) (specs.half s.step) };
+
+    fn add(&self, x: Real, y: Real) -> Real {
+        x + y
+    }
+
+    fn half(&self, y: Real) -> Real {
+        (MaybeNan::new(0.5) * self.step) * self.field.eval(y)
+    }
+}
+
+impl<F> Third<Real> for Scalar<F> {
+    ghost divide = { λ _. specs.third };
+
+    fn third(&self, x: Real) -> Real {
+        x / MaybeNan::new(3.0)
+    }
+}
+
+impl<F: Field> Weighted<Real> for Scalar<F> {
+    ghost increment = { λ s. specs.slope (F-Field.rhs s.field) s.step };
+    ghost combine = { λ _. specs.mix };
+
+    fn slope(&self, y: Real) -> Real {
+        self.step * self.field.eval(y)
+    }
+
+    fn mix(&self, x: Real, negative: bool, n: u32, d: u32, k: Real) -> Real {
+        let numerator: Real = n.cast();
+        let denominator: Real = d.cast();
+        let c = numerator / denominator;
+        let weight = if negative { -c } else { c };
+        x + weight * k
+    }
+}
+
+impl<F: Field> Implicit<Real> for Scalar<F> {
+    ghost correction = { λ s. specs.correction (F-Field.rhs s.field) s.step };
+
+    fn update(&self, y: Real, guess: Real) -> Real {
+        y + self.step * self.field.eval(guess)
+    }
+}
+
+/// A positive tick duration and an absolute tolerance on the rounded pair.
+/// Set fifth to select Dormand–Prince, or clear it for midpoint and Euler.
+#[derive(Clone, Copy, Drop)]
+pub struct Adaptive<F> {
+    pub field: F,
+    pub tick: Real,
+    pub tolerance: Real,
+    pub fifth: bool,
+}
+
+impl<F: Field + Copy> Embedded<Real> for Adaptive<F> {
+    ghost estimates = {
+        λ s. specs.trials methods.rk21 methods.dp54 (F-Field.rhs s.field) s.tick s.fifth
+    };
+    ghost within = { λ s. specs.accept s.tolerance };
+
+    fn trial(&self, ticks: u64, y: Real) -> (Real, Real) {
+        let count: Real = ticks.cast();
+        let s = Scalar { field: self.field, step: count * self.tick };
+        if self.fifth {
+            steppers::dp54(&s, y)
+        } else {
+            steppers::rk21(&s, y)
+        }
+    }
+
+    fn accept(&self, high: Real, low: Real) -> bool {
+        self.tolerance < MaybeNan::new(f64::INFINITY) && (high - low).abs() <= self.tolerance
+    }
+}
+
+/// The unit-frequency oscillator q' = v, v' = -q.
+#[derive(Clone, Copy)]
+pub struct Oscillator {
+    pub step: Real,
+}
+
+impl Separable<Real, Real> for Oscillator {
+    ghost change_v = { λ s. specs.kick s.step };
+    ghost change_q = { λ s. specs.drift s.step };
+
+    fn kick(&self, q: Real, v: Real) -> Real {
+        v + (MaybeNan::new(-0.5) * self.step) * q
+    }
+
+    fn drift(&self, v: Real, q: Real) -> Real {
+        q + self.step * v
+    }
+}
+
+/// Solve the linear backward Euler equation directly. Pass lambda*h as z.
+pub fn backward_euler_decay(z: Real, y: Real) -> Real
+    ensures { result ≡ specs.decay z y }
+{
+    y / (MaybeNan::new(1.0) + z)
+}
+
+/// An exact linear solve in real arithmetic, with one addition and one
+/// division in binary64. No fixed-point convergence condition is needed.
+#[derive(Clone, Copy)]
+pub struct Decay {
+    pub z: Real,
+}
+
+impl steppers::Step<Real> for Decay {
+    ghost advance = { λ s. specs.decay s.z };
+
+    fn step(&self, y: Real) -> Real {
+        backward_euler_decay(self.z, y)
+    }
+}

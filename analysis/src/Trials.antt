@@ -1,0 +1,181 @@
+-- Adaptive y' = y in binary64, one tick = 2⁻¹⁰. Bound every possible
+-- trial length in one proof, including steps rejected by the controller.
+from Prim.Native.Nat use ℕ, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Ieee use Float, binary64, fin, fits, inf, lt, sub, with_sign
+from RattleFloats.Proofs.Bounds use true_of_T
+from RattleFloats.Proofs.FloatOps use InRange, abs_val, le_iff, sub_val
+from RattleFloats.Proofs.Powers use mul_power_exact
+from RattleFloats.Proofs.Rounding use fl_error
+from RattleFloats.Proofs.Whole use of_int_exact
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Value use IsFinite, fl, least_normal, val
+from RattleIntegers.Integer use negsuc, pos
+use convergence.Enclosure as B
+from convergence.Enclosure use Ball, Near, certificate, constant, smaller, variable
+from convergence.Stages use Bounded, weight
+pub from lab use tick, tolerance
+from ode use dp54, rk21
+from ode.Adaptive use passes
+use odefloat as F
+from reals.Rational.Rat use abs, computes, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌^◌, ◌≤◌
+from reals.Rational.RatLaws use nat_mono, ℚ_algebra
+from reals.Solver.Order use abs-≤, abs_of_nonneg
+from std.Bool use Bool, cond, false, true
+from std.Path use refl, ◌≡◌
+
+abbrev pub time : ℕ → ℚ
+time k = nat k * (1 // 1024)
+
+abbrev pub pair : Bool → ℕ → Float → Float × Float
+pair fifth = F.trials rk21 dp54 (λ y. y) tick fifth
+
+abbrev pub epsilon : ℚ
+epsilon = 1 // 4398046511104
+
+abbrev pub Allowed : Float → Type 0
+Allowed h = IsFinite h × (abs (val h) ≤ 𝟙)
+
+tick_value : val tick ≡ 1 // 1024
+unfolding val
+tick_value = refl
+
+pub clock :
+    (k : ℕ) → 0 <ℕ k → k ≤ℕ 1024 → Allowed (F.duration tick k) × (val (F.duration tick k) ≡ time k)
+clock k pos_k last =
+    let (ok, v) = of_int_exact (pos k) omega in
+    let pos_t : 𝟘 ≤ time k = lin (nat_mono 0 k omega) (reify atom) unfold follows in tt in
+    let size : abs (val (F.integer k) * val tick) ≡ time k =
+      rw (v, tick_value) (abs_of_nonneg ℚ_algebra _ pos_t) in
+    let lo : least_normal binary64 ≤ abs (val (F.integer k) * val tick) =
+      rw size (lin (nat_mono 1 k pos_k) (reify atom) unfold follows in tt) in
+    let hi : time k ≤ 𝟙 = lin (nat_mono k 1024 last) (reify atom) unfold follows in tt in
+    let (good, exact) =
+      mul_power_exact (F.integer k) tick 10 0 ok (tt, unfold fits in tt) tick_value lo
+        (rw size (lin hi (reify atom) unfold follows in tt)) in
+    ((good.0, rw (exact, size) hi), rw (exact, v, tick_value) refl)
+
+abbrev pub p2 : ℚ → ℚ
+p2 h = 𝟙 + h + (1 // 2) * h ^ 2
+
+abbrev pub p4 : ℚ → ℚ
+p4 h = p2 h + (1 // 6) * h ^ 3 + (1 // 24) * h ^ 4
+
+abbrev pub high : Bool → ℚ → ℚ
+high false h = p2 h
+high true h = p4 h + (1 // 120) * h ^ 5 + (1 // 600) * h ^ 6
+
+abbrev pub low : Bool → ℚ → ℚ
+low false h = 𝟙 + h
+low true h = p4 h + (1097 // 120000) * h ^ 5 + (161 // 120000) * h ^ 6 + (1 // 24000) * h ^ 7
+
+abbrev Half : Ball → Ball
+Half h = B.times (constant (fin false 1 (negsuc 0)) (1 // 2)) h
+
+abbrev pub Close : Float → ℚ → Type 0
+Close x a = IsFinite x × Near epsilon (val x) a
+
+abbrev pub Model : Bool → Float → Float → Float × Float
+Model fifth h y = cond fifth (dp54 (F.times h) F.mix y) (rk21 F.plus (F.times (F.half h)) y)
+
+pub both : (fifth : Bool) (h x : Float)
+    → Allowed h
+    → Bounded x
+    → Close (Model fifth h x).0 (val x * high fifth (val h))
+      × Close (Model fifth h x).1 (val x * low fifth (val h))
+both false h x (fh, sh) (fx, sx) =
+    let t = variable h _ fh sh in
+    let y = variable x _ fx sx in
+    let c = rk21 B.plus (B.times (Half t)) y in
+    let a : c.0.ideal ≡ val x * high false (val h) = ring (reify atom) unfold alike in tt in
+    let b : c.1.ideal ≡ val x * low false (val h) = ring (reify atom) unfold alike in tt in
+    let p = certificate c.0 epsilon (unfold val computes in tt) unfold val computes in tt in
+    let q = certificate c.1 epsilon (unfold val computes in tt) unfold val computes in tt in
+    (rw a at p, rw b at q)
+both true h x (fh, sh) (fx, sx) =
+    let t = variable h _ fh sh in
+    let y = variable x _ fx sx in
+    let c = dp54 (B.times t) weight y in
+    let a : c.0.ideal ≡ val x * high true (val h) = ring (reify atom) unfold alike in tt in
+    let b : c.1.ideal ≡ val x * low true (val h) = ring (reify atom) unfold alike in tt in
+    let p = certificate c.0 epsilon (unfold val computes in tt) unfold val computes in tt in
+    let q = certificate c.1 epsilon (unfold val computes in tt) unfold val computes in tt in
+    (rw a at p, rw b at q)
+
+pub trial : (fifth : Bool) (k : ℕ) (x : Float)
+    → 0 <ℕ k
+    → k ≤ℕ 1024
+    → Bounded x
+    → Close (pair fifth k x).0 (val x * high fifth (time k))
+      × Close (pair fifth k x).1 (val x * low fifth (time k))
+trial fifth k x pos_k last bounded =
+    let (ok, v) = clock k pos_k last in rw v at (both fifth (F.duration tick k) x ok bounded)
+
+-- One tick is small enough to pass on the reachable range. Even the test
+-- itself rounds once, when subtracting the low estimate from the high one.
+abbrev pub threshold : Bool → ℚ
+threshold false = 1 // 65536
+threshold true = 1 // 4294967296
+
+pub threshold_value : (b : Bool) → val (tolerance b) ≡ threshold b
+unfolding val
+threshold_value false = refl
+threshold_value true = refl
+
+small_gap : (b : Bool) (x y z : ℚ)
+    → abs x ≤ nat 3
+    → Near epsilon y (x * high b (time 1))
+    → Near epsilon z (x * low b (time 1))
+    → nat 2 * abs (y - z) ≤ threshold b
+small_gap false x y z hx (a, c) (d, e) =
+    let (u, v) = smaller _ _ hx in
+    let gap : abs (y - z) ≤ 1 // 131072 =
+      abs-≤ ℚ_algebra _ _ (lin (u & a & e) (reify atom) unfold follows in tt)
+        (lin (v & c & d) (reify atom) unfold follows in tt) in
+    lin gap (reify atom) unfold follows in tt
+small_gap true x y z hx (a, c) (d, e) =
+    let (u, v) = smaller _ _ hx in
+    let gap : abs (y - z) ≤ 1 // 8589934592 =
+      abs-≤ ℚ_algebra _ _ (lin (u & v & a & e) (reify atom) unfold follows in tt)
+        (lin (u & v & c & d) (reify atom) unfold follows in tt) in
+    lin gap (reify atom) unfold follows in tt
+
+below_infinity : (x : Float) → IsFinite x → lt x (inf false) ≡ true
+below_infinity (fin _ _ _) f = refl
+below_infinity _ f = absurd f
+
+accept_small : (t x y : Float)
+    → IsFinite t
+    → IsFinite x
+    → IsFinite y
+    → 1 // 4294967296 ≤ val t
+    → val t ≤ 𝟙
+    → nat 2 * abs (val x - val y) ≤ val t
+    → F.accept t x y ≡ true
+accept_small t x y ft fx fy lo hi gap =
+    let raw = val x - val y in
+    let size : abs raw ≤ 𝟙 = lin (gap & hi) (reify atom) unfold follows in tt in
+    let (u, v) = smaller _ _ size in
+    let range : InRange binary64 raw =
+      (lin v (reify atom) unfold follows in tt, lin u (reify atom) unfold follows in tt) in
+    let (fd, exact) = sub_val binary64 x y fx fy range in
+    let (f, eq) = abs_val _ fd in
+    let d = sub binary64 x y in
+    let (a, b) = fl_error binary64 raw in
+    let (p, q) = smaller _ _ (B.refl_le (abs raw)) in
+    let small : abs (fl binary64 raw) ≤ val t =
+      abs-≤ ℚ_algebra _ _ (lin (a & p & gap & lo) (reify atom) unfold follows in tt)
+        (lin (b & q & gap & lo) (reify atom) unfold follows in tt) in
+    let test = (le_iff (with_sign false d) t f ft).1 (rw (eq, exact) small) in
+    rw (below_infinity t ft) (true_of_T _ test)
+
+pub minimum_passes :
+    (b : Bool) (x : Float) → Bounded x → passes (pair b) (F.accept (tolerance b)) 1 x ≡ true
+minimum_passes b x bounded =
+    let ((p, r), (q, s)) = trial b 1 x omega omega bounded in
+    let gap = small_gap b _ _ _ bounded.1 r s in
+    let (ft, lo, hi) = ok b in accept_small _ _ _ ft p q lo hi (rw (threshold_value b) gap)
+  where
+    ok : (b : Bool)
+        → IsFinite (tolerance b) × (1 // 4294967296 ≤ val (tolerance b)) × (val (tolerance b) ≤ 𝟙)
+    ok false = (tt, unfold val computes in tt, unfold val computes in tt)
+    ok true = (tt, unfold val computes in tt, unfold val computes in tt)

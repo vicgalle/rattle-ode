@@ -1,0 +1,79 @@
+-- Solving z = 1 + z/128. Rounded corrections eventually stop changing
+-- the bits even though a nonzero residual remains in exact arithmetic.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌ as ◌+ℕ◌
+from RattleFloats.Ieee use Float, fin
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Value use IsFinite, val
+from RattleIntegers.Integer use negsuc
+from convergence.Enclosure use Near, certificate, constant, plus, times, variable
+from convergence.Stages use large_step
+from ode use picard
+from ode64 use one
+use odefloat as F
+from reals.Rational.Rat use computes, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌//◌, ◌^◌, ◌≤◌
+from reals.Rational.RatLaws use ℚ_algebra, ≤_antisymm
+from reals.Solver.Order use abs-≤
+from std.Bool use false
+from std.Path use ap, refl, ◌≡◌
+
+abbrev pub update : Float → Float → Float
+update = F.correction (λ y. y) large_step
+
+abbrev pub run : ℕ → Float
+run = picard update one
+
+abbrev pub h : ℚ
+h = 1 // 128
+
+abbrev pub solution : ℚ
+solution = 128 // 127
+
+pub solves : 𝟙 + h * solution ≡ solution
+unfolding computes
+solves = ≤_antisymm _ _ tt tt
+
+abbrev radius : ℚ
+radius = 1 // 1125899906842624
+
+correction : (x : Float)
+    → IsFinite x
+    → 𝟘 ≤ val x
+    → val x ≤ nat 2
+    → IsFinite (update one x) × Near radius (val (update one x)) (𝟙 + h * val x)
+correction x fx lo hi =
+    let y =
+      variable x (nat 2) fx (abs-≤ ℚ_algebra _ _ hi (lin lo (reify atom) unfold follows in tt)) in
+    let c = plus (constant one 𝟙) (times (constant large_step h) y) in
+    certificate c radius (unfold val computes in tt) unfold val computes in tt
+
+abbrev pub error : ℕ → ℚ
+error n = h ^ n * (1 // 127) + nat 2 * radius
+
+pub certified : (n : ℕ)
+    → IsFinite (run n)
+      × (𝟘 ≤ val (run n))
+      × (val (run n) ≤ nat 2)
+      × Near (error n) (val (run n)) solution
+certified zero = (tt, unfold val computes in tt, unfold val computes in tt,
+    (unfold val computes in tt, unfold val computes in tt))
+certified (suc n) =
+    let (f, lo, hi, (a, b)) = certified n in
+    let (next, (p, q)) = correction (run n) f lo hi in
+    (next, lin (lo & q) (reify atom) unfold follows in tt,
+      lin (hi & p) (reify atom) unfold follows in tt,
+      (lin (a & p) (reify atom) unfold follows in tt,
+      lin (b & q) (reify atom) unfold follows in tt))
+
+abbrev pub limit : Float
+limit = fin false 567382630219905 (negsuc 48)
+
+pub stagnates : (k : ℕ) → run (7 +ℕ k) ≡ limit
+stagnates zero = refl
+stagnates (suc k) =
+    let next : 7 +ℕ suc k ≡ suc (7 +ℕ k) = omega in rw next (ap (update one) (stagnates k))
+
+pub residual : (k : ℕ) → let z = val (run (7 +ℕ k)) in 𝟙 + h * z ≡ z + (1 // 72057594037927936)
+residual k = rw (stagnates k) unfold val computes in ≤_antisymm _ _ tt tt
+
+pub remaining_error : (k : ℕ) → val (run (7 +ℕ k)) + (1 // 71494644084506624) ≡ solution
+remaining_error k = rw (stagnates k) unfold val computes in ≤_antisymm _ _ tt tt

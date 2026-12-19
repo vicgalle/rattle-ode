@@ -1,0 +1,93 @@
+-- What accepting a trial tells us about the *unrounded* distance
+-- between the represented high and low estimates.
+from Prim.Native.Nat use ℕ, ◌*◌ as ◌*ℕ◌
+from RattleFloats.Ieee use Float, binary64, fin, inf, le, lt, nan, sub, with_sign
+from RattleFloats.Proofs.Bounds use val_mono
+from RattleFloats.Proofs.FloatOps use abs_val, round_gives, sub_made
+from RattleFloats.Proofs.Rounding use fl_error_of_result
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Value use IsFinite, fl, underflow_error, unit_error, val
+from convergence.Enclosure use smaller
+from ode.Adaptive use initial, preserve, result_at, start
+from odefloat use accept
+from reals.Rational.Rat use abs, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Rational.RatLaws use ℚ_algebra
+from reals.Solver.Order use abs-≤, abs_nonneg
+from std.Bool use Bool, false, false≢true, true, ◌&&◌
+from std.Logic use inr
+from std.Path use subst, ◌≡◌
+
+abbrev test : Float → Float → Bool
+test tol d = lt tol (inf false) && le (with_sign false d) tol
+
+-- An accepted difference is finite, including in the case where
+-- both original operands were finite but their difference overflowed.
+finite : (tol d : Float) → test tol d ≡ true → IsFinite tol × IsFinite d
+finite (fin _ _ _) (fin _ _ _) _ = (tt, tt)
+finite (fin _ _ _) (inf _) h = absurd (false≢true h)
+finite (fin _ _ _) (nan _ _ _) h = absurd (false≢true h)
+finite (inf false) _ h = absurd (false≢true h)
+finite (inf true) (fin _ _ _) h = absurd (false≢true h)
+finite (inf true) (inf _) h = absurd (false≢true h)
+finite (inf true) (nan _ _ _) h = absurd (false≢true h)
+finite (nan _ _ _) _ h = absurd (false≢true h)
+
+inputs : (x y : Float) → IsFinite (sub binary64 x y) → IsFinite x × IsFinite y
+inputs (fin _ _ _) (fin _ _ _) _ = (tt, tt)
+inputs (fin _ _ _) (inf _) h = absurd h
+inputs (fin _ _ _) (nan _ _ _) h = absurd h
+inputs (inf _) (fin _ _ _) h = absurd h
+inputs (inf _) (nan _ _ _) h = absurd h
+inputs (inf true) (inf true) h = absurd h
+inputs (inf true) (inf false) h = absurd h
+inputs (inf false) (inf true) h = absurd h
+inputs (inf false) (inf false) h = absurd h
+inputs (nan _ _ _) _ h = absurd h
+
+pub accepted_finite : (tol x y : Float) → accept tol x y ≡ true → IsFinite x × IsFinite y
+accepted_finite tol x y ok = inputs x y (finite tol _ ok).1
+
+recover : (x y : Float)
+    → IsFinite x
+    → IsFinite y
+    → IsFinite (sub binary64 x y)
+    → val (sub binary64 x y) ≡ fl binary64 (val x - val y)
+recover x y fx fy fd =
+    let (s, a, c, p, out, ideal) = sub_made binary64 x y fx fy in
+    let eq = (round_gives binary64 s a c p (inr (subst IsFinite out fd))).1 in rw (out, ideal) eq
+
+measured : (tol d : Float) → test tol d ≡ true → abs (val d) ≤ val tol
+measured tol d ok =
+    let (ft, fd) = finite tol d ok in
+    let (f, eq) = abs_val d fd in
+    let yes : le (with_sign false d) tol ≡ true = grind in rw eq at (val_mono _ _ f ft yes)
+
+abbrev pub allowance : Float → ℚ
+allowance tol = (𝟙 + unit_error binary64) * val tol + underflow_error binary64
+
+-- Use a rounding theorem in terms of the result. A test on the rounded
+-- subtraction by itself is insufficient to infer an exact tolerance.
+pub accepted_gap : (tol x y : Float)
+    → accept tol x y ≡ true
+    → IsFinite tol × (𝟘 ≤ val tol) × (abs (val x - val y) ≤ allowance tol)
+accepted_gap tol x y ok =
+    let (ft, fd) = finite tol _ ok in
+    let (fx, fy) = inputs x y fd in
+    let eq = recover x y fx fy fd in
+    let bound = rw eq at (measured tol (sub binary64 x y) ok) in
+    let (u, v) = smaller _ _ bound in
+    let (p, q) = fl_error_of_result binary64 (val x - val y) in
+    (ft,
+      lin (bound & abs_nonneg ℚ_algebra (fl binary64 (val x - val y))) (reify atom)
+        unfold follows in tt,
+      abs-≤ ℚ_algebra _ _ (lin (bound & u & q) (reify atom) unfold follows in tt)
+        (lin (bound & v & p) (reify atom) unfold follows in tt))
+
+-- No range hypothesis on the equation, the attempted states, or the tick.
+pub result_finite : (pair : ℕ → Float → Float × Float) (tol : Float) (n first : ℕ) (x : Float)
+    → IsFinite x
+    → IsFinite (result_at pair (accept tol) n first x).1
+result_finite pair tol n first x fx =
+    preserve pair (accept tol) (λ _ y. IsFinite y)
+      (λ left h y pos fits prev ok. (accepted_finite tol _ _ ok).0) (3 *ℕ n) (initial n first x)
+      (start pair (accept tol) n first x) fx

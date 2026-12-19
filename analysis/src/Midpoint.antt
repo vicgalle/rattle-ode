@@ -1,0 +1,115 @@
+-- Explicit midpoint, its two-stage stability estimate and global bound.
+from Prim.Native.Nat use suc, ℕ, ◌<◌ as ◌<ℕ◌
+from convergence use Lipschitz, Space, half
+from convergence.Perturbation use perturbed_bound
+from convergence.Propagation use error_limit, exact_bound
+from convergence.Taylor use quadratic_exp
+from ode use iterate, rk2
+from reals.Analysis.Exp use exp
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use inv, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use mul_comm, mul_nonneg, ≤_of_<, ≤_refl, ≤_trans
+from reals.Field.Sequence use Converges
+from reals.Field.Size use add-le-add, mul_mono, ½_nonneg
+from reals.Field.Solve use algebra, fold-rat, follows, lin, over, reify, ◌✕◌
+from std.Logic use inr
+from std.Path use ◌≡◌
+
+-- Combine the two stage bounds. e is the input distance, m the distance
+-- between midpoint predictors. The two copies of the final slope are
+-- exactly the ones in ode.rk2.
+combine : (h L e m : ℝ)
+    → 𝟘 ≤ h
+    → 𝟘 ≤ L
+    → m ≤ e + ½ * h * (L * e)
+    → e + (½ * h * (L * m) + ½ * h * (L * m)) ≤ (𝟙 + L * h + ½ * (L * h * (L * h))) * e
+combine =
+    over (algebra ℝ) 4 _
+      λ ρ. simp (reify, fold-rat ρ) λ a b c. lin ((a ✕ b) ✕ c) unfold follows in tt
+
+mod _ {V : Type 1} (s : Space V) (f : V → V) where
+  abbrev pub step : ℝ → V → V
+  step h = rk2 s.add (half s f h)
+
+  abbrev pub run : ℝ → V → ℕ → V
+  run h = iterate (step h)
+
+  pub stability : (h L : ℝ)
+      → 𝟘 ≤ h
+      → 𝟘 ≤ L
+      → Lipschitz s f L
+      → (x y : V) → s.dist (step h x) (step h y) ≤ (𝟙 + L * h + ½ * (L * h * (L * h))) * s.dist x y
+  stability h L hh hl lip x y =
+      let q = ½ * h in
+      let hq : 𝟘 ≤ q = mul_nonneg _ _ (½_nonneg ℝ) hh in
+      let change : (a b : V) → s.dist (half s f h a) (half s f h b) ≤ q * (L * s.dist a b) =
+        λ a b. ≤_trans _ _ _ (s.scale_bound q (f a) (f b) hq) (mul_mono q _ _ hq (lip a b)) in
+      let u = s.add x (half s f h x) in
+      let v = s.add y (half s f h y) in
+      let mid : s.dist u v ≤ s.dist x y + q * (L * s.dist x y) =
+        ≤_trans _ _ _ (s.add_bound x y (half s f h x) (half s f h y))
+          (add-le-add _ _ _ _ (≤_refl _) (change x y)) in
+      let a = half s f h u in
+      let b = half s f h v in
+      let full =
+        ≤_trans _ _ _ (s.add_bound a b a b) (add-le-add _ _ _ _ (change u v) (change u v)) in
+      ≤_trans _ _ _ (s.add_bound x y (s.add a a) (s.add b b)) (
+        ≤_trans _ _ _ (add-le-add _ _ _ _ (≤_refl _) full)
+          (combine h L (s.dist x y) (s.dist u v) hh hl mid))
+
+  pub exponential_stability : (h L : ℝ)
+      → 𝟘 ≤ h
+      → 𝟘 ≤ L
+      → Lipschitz s f L
+      → (x y : V) → s.dist (step h x) (step h y) ≤ exp (L * h) * s.dist x y
+  exponential_stability h L hh hl lip x y =
+      let z = L * h in
+      let q = 𝟙 + z + ½ * (z * z) in
+      let d = s.dist x y in
+      ≤_trans _ _ _ (stability h L hh hl lip x y) (
+        rw (mul_comm q d, mul_comm (exp z) d)
+          (mul_mono d _ _ (s.nonneg x y) (quadratic_exp z (mul_nonneg L h hl hh))))
+
+-- The local error is measured from an exact restart at each reference
+-- point, only for k < n. The numerical and reference initial data agree.
+pub bound : {V : Type 1} (s : Space V) (f : V → V) (h L C T : ℝ)
+    → 𝟘 ≤ h
+    → (positive : 𝟘 < L) → 𝟘 ≤ C
+    → Lipschitz s f L
+    → (reference : ℕ → V) (n : ℕ) → whole n * h ≤ T
+    → ((k : ℕ) → k <ℕ n → s.dist (step s f h (reference k)) (reference (suc k)) ≤ C * h ^ 3)
+    → s.dist (run s f h (reference 0) n) (reference n)
+      ≤ inv L (inr positive) * ((exp (L * T) - 𝟙) * (C * h ^ 2))
+bound s f h L C T hh positive hc lip reference n ht local =
+    exact_bound s (step s f h) 2 h L C T hh positive hc
+      (exponential_stability s f h L hh (≤_of_< _ _ positive) lip) reference n ht local
+
+-- Refine the grid in any manner. The step count may vary with the grid,
+-- while the horizon, Lipschitz constant and local error constant stay fixed.
+pub error_tends_to_zero : {V : Type 1} (s : Space V) (f : V → V) (L C T : ℝ) (positive : 𝟘 < L)
+    → 𝟘 ≤ C
+    → Lipschitz s f L
+    → (h : ℕ → ℝ) (n : ℕ → ℕ) (ref : ℕ → ℕ → V) → Converges h 𝟘
+    → ((i : ℕ) → 𝟘 ≤ h i)
+    → ((i : ℕ) → whole (n i) * h i ≤ T)
+    → ((i k : ℕ) → k <ℕ n i → s.dist (step s f (h i) (ref i k)) (ref i (suc k)) ≤ C * h i ^ 3)
+    → Converges (λ i. s.dist (run s f (h i) (ref i 0) (n i)) (ref i (n i))) 𝟘
+error_tends_to_zero s f L C T positive hc lip h n ref lim hh ht local =
+    error_limit s (step s f) 1 L C T positive hc
+      (λ h hh. exponential_stability s f h L hh (≤_of_< _ _ positive) lip) h n ref lim hh ht local
+
+-- Midpoint specialization for the binary64 demo.
+pub perturbed : {V : Type 1} (s : Space V) (f : V → V) (h L C ρ T : ℝ) (hp : 𝟘 < h) (lp : 𝟘 < L)
+    → 𝟘 ≤ C
+    → 𝟘 ≤ ρ
+    → Lipschitz s f L
+    → (y ref : ℕ → V) → y 0 ≡ ref 0
+    → (n : ℕ) → whole n * h ≤ T
+    → ((k : ℕ) → k <ℕ n → s.dist (step s f h (ref k)) (ref (suc k)) ≤ C * h ^ 3)
+    → ((k : ℕ) → k <ℕ n → s.dist (y (suc k)) (step s f h (y k)) ≤ ρ)
+    → s.dist (y n) (ref n) ≤ inv L (inr lp) * ((exp (L * T) - 𝟙) * (C * h ^ 2 + ρ * inv h (inr hp)))
+perturbed s f h L C ρ T hp lp hc hr lip y ref init n ht local rounding =
+    perturbed_bound s (step s f h) 2 h L C ρ T hp lp hc hr
+      (exponential_stability s f h L (≤_of_< _ _ hp) (≤_of_< _ _ lp) lip) y ref init n ht local
+      rounding

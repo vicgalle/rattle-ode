@@ -1,0 +1,8 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.steppers.specs.Adaptive use result_status, step_bounds, stop, unroll
+from Rattle.steppers.specs.Methods use iterate_next, picard_next
+
+pub ruleset default_tactic =
+    (auto, iterate_next, picard_next, result_status, step_bounds, stop, unroll)

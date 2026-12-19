@@ -1,0 +1,10 @@
+{
+  "name": "comparison",
+  "src": "specs",
+  "mounts": {
+    "RattleIeee": "../../../logic/semantics/ieee",
+    "RattleIntegers": "../../../logic/semantics/integers",
+    "std": "../../../../antt/lib"
+  },
+  "native-extensions": ["nat"]
+}

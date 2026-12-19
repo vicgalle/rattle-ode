@@ -1,0 +1,204 @@
+//! Autonomous ODE solvers. A system holds the field and the step size.
+//! Time-dependent equations can include time as a state component.
+
+#![total]
+
+mod dormand_prince;
+mod fixed;
+pub use fixed::{BackwardEuler, Classical, DormandPrince, Midpoint, Verlet};
+pub use dormand_prince::dp54;
+
+/// A full increment h*f and the signed rational combinations needed by DP5(4).
+/// mix(x, negative, n, d, k) adds (±n/d) k to x. All tableau denominators are positive.
+pub trait Weighted<T: Copy> {
+    ghost increment: { Self → T → T };
+    ghost combine: { Self → T → Bool → ℕ → ℕ → T → T };
+
+    fn slope(&self, y: T) -> T
+        ensures { result ≡ increment self.now y };
+
+    fn mix(&self, x: T, negative: bool, n: u32, d: u32, k: T) -> T
+        requires { 0 < d }
+        ensures { result ≡ combine self.now x negative n d k };
+}
+
+/// Supply vector addition and the increment h f(y) / 2.
+pub trait System<T: Copy> {
+    ghost plus: { Self → T → T → T };
+    ghost increment: { Self → T → T };
+
+    fn add(&self, x: T, y: T) -> T
+        ensures { result ≡ plus self.now x y };
+
+    fn half(&self, y: T) -> T
+        ensures { result ≡ increment self.now y };
+}
+
+/// RK4 also needs to divide a sum of half-step increments by three.
+pub trait Third<T: Copy> {
+    ghost divide: { Self → T → T };
+
+    fn third(&self, x: T) -> T
+        ensures { result ≡ divide self.now x };
+}
+
+pub fn midpoint<T: Copy, S: System<T>>(s: &S, y: T) -> T
+    ensures { result ≡ specs.rk2 (S-System.plus s.now) (S-System.increment s.now) y }
+{
+    let k1 = s.half(y);
+    let k2 = s.half(s.add(y, k1));
+    s.add(y, s.add(k2, k2))
+}
+
+/// Embedded midpoint and Euler, in that order. Both use the same first slope.
+pub fn rk21<T: Copy, S: System<T>>(s: &S, y: T) -> (T, T)
+    ensures { result ≡ specs.rk21 (S-System.plus s.now) (S-System.increment s.now) y }
+{
+    let k1 = s.half(y);
+    let k2 = s.half(s.add(y, k1));
+    (s.add(y, s.add(k2, k2)), s.add(y, s.add(k1, k1)))
+}
+
+pub fn rk4<T: Copy, S: System<T> + Third<T>>(s: &S, y: T) -> T
+    ensures { result ≡ specs.rk4 (S-System.plus s.now) (S-System.increment s.now) (S-Third.divide s.now) y }
+{
+    let k1 = s.half(y);
+    let k2 = s.half(s.add(y, k1));
+    let k3 = s.half(s.add(y, k2));
+    let k4 = s.half(s.add(y, s.add(k3, k3)));
+    let middle = s.add(k2, k3);
+    let sum = s.add(s.add(k1, k4), s.add(middle, middle));
+    s.add(y, s.third(sum))
+}
+
+/// Separable dynamics. A kick updates velocity over h/2 at fixed position.
+/// A drift updates position over h at fixed velocity.
+pub trait Separable<Q: Copy, V: Copy> {
+    ghost change_v: { Self → Q → V → V };
+    ghost change_q: { Self → V → Q → Q };
+
+    fn kick(&self, q: Q, v: V) -> V
+        ensures { result ≡ change_v self.now q v };
+
+    fn drift(&self, v: V, q: Q) -> Q
+        ensures { result ≡ change_q self.now v q };
+}
+
+/// Velocity Verlet. The returned pair contains position and velocity at the same time.
+pub fn verlet<Q: Copy, V: Copy, S: Separable<Q, V>>(s: &S, q: Q, v: V) -> (Q, V)
+    ensures { result ≡ specs.verlet (S-Separable.change_v s.now) (S-Separable.change_q s.now) (q, v) }
+{
+    let mid = s.kick(q, v);
+    let next = s.drift(mid, q);
+    (next, s.kick(next, mid))
+}
+
+/// The right side of the implicit equation z = y + h f(z).
+pub trait Implicit<T: Copy> {
+    ghost correction: { Self → T → T → T };
+
+    fn update(&self, y: T, guess: T) -> T
+        ensures { result ≡ correction self.now y guess };
+}
+
+/// A bounded fixed-point solve starting at y. Check contractivity or a residual
+/// before treating the returned iterate as an approximation to backward Euler.
+pub fn picard<T: Copy, S: Implicit<T>>(s: &S, y: T, iterations: u32) -> T
+    ensures { result ≡ specs.picard (S-Implicit.correction s.now) y iterations }
+{
+    let mut guess = y;
+    let mut k = 0;
+    while k < iterations {
+        guess = s.update(y, guess);
+        k += 1;
+    }
+    guess
+}
+
+/// Supply a pair of trial solutions and the tolerance test for accepting the first.
+/// A tick has the physical duration chosen by the system. The first state
+/// is the high-order estimate, the second is the lower-order approximation.
+pub trait Embedded<T: Copy> {
+    ghost estimates: { Self → ℕ → T → T × T };
+    ghost within: { Self → T → T → Bool };
+
+    fn trial(&self, ticks: u64, y: T) -> (T, T)
+        requires { 0 < ticks }
+        ensures { result ≡ estimates self.now ticks y };
+
+    fn accept(&self, high: T, low: T) -> bool
+        ensures { result ≡ within self.now high low };
+}
+
+/// Advance the controller by one trial. A rejected trial halves the width,
+/// keeps the old value, and consumes no time.
+pub fn attempt<T: Copy, S: Embedded<T>>(s: &S, left: u64, width: u64, y: T) -> (u64, u64, T)
+    requires { (0 < width) × (width ≤ left) × (left ≤ 4294967295) }
+    ensures update {
+        result ≡ specs.Adaptive.attempt (S-Embedded.estimates s.now) (S-Embedded.within s.now)
+          (left, width, y)
+    }
+    ensures bounds { (result.1 ≤ result.0) × (result.0 ≤ left) }
+{
+    let (high, low) = s.trial(width, y);
+    if s.accept(high, low) {
+        let room = left - width;
+        let twice = width + width;
+        (room, if twice <= room { twice } else { room }, high)
+    } else {
+        (left, width / 2, y)
+    }
+}
+
+/// Return elapsed ticks and the last accepted state. Elapsed < ticks means
+/// even a single tick failed the tolerance test. A first width of 0 selects 1.
+pub fn adaptive<T: Copy, S: Embedded<T>>(s: &S, y: T, ticks: u32, first: u32) -> (u64, T)
+    ensures endpoint {
+        result ≡ specs.Adaptive.result_at (S-Embedded.estimates s.now) (S-Embedded.within s.now)
+          ticks first y
+    }
+    ensures status {
+        (result.0 ≤ ticks) × (result.0 < ticks →
+          specs.Adaptive.passes (S-Embedded.estimates s.now) (S-Embedded.within s.now)
+            1 result.1 ≡ false)
+    }
+{
+    let total = ticks as u64;
+    let requested = if first == 0 { 1 } else { first as u64 };
+    let mut width = if requested <= total { requested } else { total };
+    let mut left = total;
+    let mut state = y;
+    let mut fuel = 3 * total;
+    while fuel != 0 {
+        if width == 0 {
+            break;
+        }
+        let (remaining, next, value) = attempt(s, left, width, state);
+        left = remaining;
+        width = next;
+        state = value;
+        fuel -= 1;
+    }
+    (total - left, state)
+}
+
+/// A single, fixed one-step map. Use the same driver for every state type.
+pub trait Step<T: Copy> {
+    ghost advance: { Self → T → T };
+
+    fn step(&self, x: T) -> T
+        ensures { result ≡ advance self.now x };
+}
+
+/// Return exactly the requested iterate. Zero steps returns the input.
+pub fn integrate<T: Copy, S: Step<T>>(s: &S, initial: T, steps: u32) -> T
+    ensures { result ≡ specs.iterate (S-Step.advance s.now) initial steps }
+{
+    let mut value = initial;
+    let mut k = 0;
+    while k < steps {
+        value = s.step(value);
+        k += 1;
+    }
+    value
+}

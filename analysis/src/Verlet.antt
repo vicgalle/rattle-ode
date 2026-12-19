@@ -1,0 +1,238 @@
+-- Velocity Verlet for q' = v, v' = a(q). The implementation admits
+-- different types for positions and velocities. Here both are real.
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌ as ◌<ℕ◌
+from RattleFloats.Solve.Real use alike, atom, follows, lin, of_≡, ring, square, ◌&◌, ◌✕◌
+from convergence use Space, Stable, scalar
+from convergence.Perturbation use perturbed_bound
+from convergence.Propagation use error_limit, exact_bound
+from ode use iterate, verlet
+from reals.Analysis.Exp use exp, exp-add, exp_lower, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, inv, neg, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use mul_nonneg, ≤_of_<
+from reals.Field.Sequence use Converges
+from reals.Field.Size use add_nonneg, ½_nonneg
+from reals.Rational.Rat use ◌//◌
+from std.Logic use inr
+from std.Path use refl, ◌∙◌, ◌≡◌
+
+abbrev pub Phase : Type 1
+Phase = ℝ × ℝ
+
+abbrev pub step : (ℝ → ℝ) → ℝ → Phase → Phase
+step a h = verlet (λ x v. v + ½ * h * a x) λ v x. x + h * v
+
+abbrev pub run : (ℝ → ℝ) → ℝ → Phase → ℕ → Phase
+run a h = iterate (step a h)
+
+-- Formal expansion through degree two for arbitrary acceleration
+-- and directional derivative. Kick and drift both shift degree by one.
+abbrev Jet : Type 1
+Jet = ℝ × ℝ × ℝ
+
+abbrev kick : (ℝ → ℝ) → (ℝ → ℝ → ℝ) → Jet → Jet → Jet
+kick a da (x, dx, _) (v, dv, w) = (v, dv + ½ * a x, w + ½ * da x dx)
+
+abbrev drift : Jet → Jet → Jet
+drift (v, dv, _) (x, dx, r) = (x, dx + v, r + dv)
+
+pub order_two : (a : ℝ → ℝ) (da : ℝ → ℝ → ℝ)
+    → ((x : ℝ) → da x 𝟘 ≡ 𝟘)
+    → (x v : ℝ)
+    → verlet (kick a da) drift ((x, 𝟘, 𝟘), (v, 𝟘, 𝟘)) ≡ ((x, v, ½ * a x), (v, a x, ½ * da x v))
+order_two a da vanishes x v =
+    let zero : 𝟘 {R = ℝ} + v ≡ v = ring (reify atom) unfold alike in tt in
+    let pos : 𝟘 + (𝟘 + ½ * a x) ≡ ½ * a x = ring (reify atom) unfold alike in tt in
+    let acc : 𝟘 + ½ * a x + ½ * a x ≡ a x = ring (reify atom) unfold alike in tt in
+    let vel : 𝟘 + ½ * da x 𝟘 + ½ * da x (𝟘 + v) ≡ ½ * da x v =
+      rw (vanishes x, zero) (ring (reify atom) unfold alike in tt) in
+    λ i. ((x, zero i, pos i), (v, acc i, vel i))
+
+-- For a fixed position, the second kick at -h exactly undoes the
+-- previous kick at h. No smoothness assumption enters this proof.
+undo : (h v a : ℝ) → v + ½ * h * a + ½ * neg h * a ≡ v
+undo h v a = ring (reify atom) unfold alike in tt
+
+pub reversible : (a : ℝ → ℝ) (h : ℝ) (z : Phase) → step a (neg h) (step a h z) ≡ z
+reversible a h (x, v) =
+    let u = v + ½ * h * a x in
+    let y = x + h * u in
+    let back : x + h * u + neg h * u ≡ x = ring (reify atom) unfold alike in tt in
+    rw (undo h u (a y), back, undo h v (a x)) refl
+
+-- Harmonic oscillator. Work with twice the usual energy.
+abbrev pub energy : Phase → ℝ
+energy z = z.0 ^ 2 + z.1 ^ 2
+
+abbrev pub modified : ℝ → Phase → ℝ
+modified h z = (𝟙 - rat (1 // 4) * h ^ 2) * z.0 ^ 2 + z.1 ^ 2
+
+pub conserved : (h : ℝ) (z : Phase) → modified h (step neg h z) ≡ modified h z
+conserved h (x, v) = ring (reify atom) unfold alike in tt
+
+pub invariant : (h : ℝ) (z : Phase) (n : ℕ) → modified h (run neg h z n) ≡ modified h z
+invariant h z zero = refl
+invariant h z (suc n) = conserved h (run neg h z n) ∙ invariant h z n
+
+-- Phase-space area of any two vectors based at the origin.
+abbrev pub area : Phase → Phase → ℝ
+area x y = x.0 * y.1 - x.1 * y.0
+
+pub area_preserved : (h : ℝ) (x y : Phase) → area (step neg h x) (step neg h y) ≡ area x y
+area_preserved h (x, v) (y, w) = ring (reify atom) unfold alike in tt
+
+pub energy_bounds : (h : ℝ) (z : Phase)
+    → 𝟘 ≤ h
+    → h ≤ 𝟙
+    → (rat (3 // 4) * energy z ≤ modified h z) × (modified h z ≤ energy z)
+energy_bounds h (x, v) hh small =
+    let facts =
+      square x
+      & square v
+      & (square h ✕ square x)
+      & (hh ✕ (small ✕ square x))
+      & (small ✕ square x) in
+    (lin facts (reify atom) unfold follows in tt, lin facts (reify atom) unfold follows in tt)
+
+pub bounded_energy : (h : ℝ) (z : Phase)
+    → 𝟘 ≤ h
+    → h ≤ 𝟙
+    → (n : ℕ)
+    → (rat (3 // 4) * energy z ≤ energy (run neg h z n))
+      × (energy (run neg h z n) ≤ rat (4 // 3) * energy z)
+bounded_energy h z hh small n =
+    let a = energy_bounds h z hh small in
+    let b = energy_bounds h (run neg h z n) hh small in
+    let facts = a.0 & a.1 & b.0 & b.1 & of_≡ (invariant h z n) in
+    (lin facts (reify atom) unfold follows in tt, lin facts (reify atom) unfold follows in tt)
+
+-- The sum distance on phase space. Treat each kick and drift as a
+-- shear and multiply their three amplification factors.
+abbrev pub distance : Phase → Phase → ℝ
+distance x y = abs (x.0 - y.0) + abs (x.1 - y.1)
+
+pub self_dist : (x : Phase) → distance x x ≤ 𝟘
+self_dist x = lin (scalar.self x.0 & scalar.self x.1) (reify atom) unfold follows in tt
+
+pub triangle : (x y z : Phase) → distance x z ≤ distance x y + distance y z
+triangle x y z =
+    lin (scalar.triangle x.0 y.0 z.0 & scalar.triangle x.1 y.1 z.1) (reify atom)
+      unfold follows in tt
+
+pub sum_bound : (x y u v : Phase)
+    → distance (x.0 + u.0, x.1 + u.1) (y.0 + v.0, y.1 + v.1) ≤ distance x y + distance u v
+sum_bound x y u v =
+    lin (scalar.add_bound x.0 y.0 u.0 v.0 & scalar.add_bound x.1 y.1 u.1 v.1) (reify atom)
+      unfold follows in tt
+
+pub scaled : (r : ℝ) (x y : Phase)
+    → 𝟘 ≤ r
+    → distance (r * x.0, r * x.1) (r * y.0, r * y.1) ≤ r * distance x y
+scaled r x y hr =
+    lin (scalar.scale_bound r x.0 y.0 hr & scalar.scale_bound r x.1 y.1 hr) (reify atom)
+      unfold follows in tt
+
+abbrev pub phase : Space Phase
+phase = record {
+  add = λ x y. (x.0 + y.0, x.1 + y.1);
+  scale = λ r x. (r * x.0, r * x.1);
+  dist = distance;
+  nonneg = λ x y. add_nonneg _ _ (scalar.nonneg x.0 y.0) (scalar.nonneg x.1 y.1);
+  self = self_dist;
+  triangle = triangle;
+  add_bound = sum_bound;
+  scale_bound = scaled;
+}
+
+abbrev pub Force : (ℝ → ℝ) → ℝ → Type 1
+Force a L = (x y : ℝ) → abs (a x - a y) ≤ L * abs (x - y)
+
+abbrev impulse : (ℝ → ℝ) → ℝ → Phase → Phase
+impulse a q z = (z.0, z.1 + q * a z.0)
+
+abbrev move : ℝ → Phase → Phase
+move h z = (z.0 + h * z.1, z.1)
+
+kick_bound : (a : ℝ → ℝ) (q L : ℝ)
+    → 𝟘 ≤ q
+    → 𝟘 ≤ L
+    → Force a L
+    → (x y : Phase) → phase.dist (impulse a q x) (impulse a q y) ≤ exp (L * q) * phase.dist x y
+kick_bound a q L hq hl lip x y =
+    let v = scalar.add_bound x.1 y.1 (q * a x.0) (q * a y.0) in
+    let s = scalar.scale_bound q (a x.0) (a y.0) hq in
+    lin
+      (v
+        & s
+        & hq ✕ lip x.0 y.0
+        & (hq ✕ (hl ✕ scalar.nonneg x.1 y.1))
+        & (exp_lower (L * q) ✕ phase.nonneg x y))
+      (reify atom) unfold follows in tt
+
+move_bound :
+    (h : ℝ) → 𝟘 ≤ h → (x y : Phase) → phase.dist (move h x) (move h y) ≤ exp h * phase.dist x y
+move_bound h hh x y =
+    lin
+      (scalar.add_bound x.0 y.0 (h * x.1) (h * y.1)
+        & scalar.scale_bound h x.1 y.1 hh
+        & (hh ✕ scalar.nonneg x.0 y.0)
+        & (exp_lower h ✕ phase.nonneg x y))
+      (reify atom) unfold follows in tt
+
+pub stability :
+    (a : ℝ → ℝ) (h L : ℝ) → 𝟘 ≤ h → 𝟘 ≤ L → Force a L → Stable phase (step a h) h (𝟙 + L)
+stability a h L hh hl lip x y =
+    let q = ½ * h in
+    let k = impulse a q in
+    let m = move h in
+    let kick_lip = kick_bound a q L (mul_nonneg _ _ (½_nonneg ℝ) hh) hl lip in
+    let first = kick_lip x y in
+    let second = move_bound h hh (k x) (k y) in
+    let third = kick_lip (m (k x)) (m (k y)) in
+    let split : (𝟙 + L) * h ≡ L * q + (h + L * q) = ring (reify atom) unfold alike in tt in
+    rw (split, exp-add (L * q) (h + L * q), exp-add h (L * q))
+      (lin (third & exp_nonneg (L * q) ✕ second & exp_nonneg (L * q) ✕ (exp_nonneg h ✕ first))
+        (reify atom) unfold follows in tt)
+
+pub rate_pos : (L : ℝ) → 𝟘 ≤ L → 𝟘 < 𝟙 + L
+rate_pos L hl =
+    reals.Field.FieldLaws.<_of_<_of_≤ _ _ _ (reals.Field.Strict.zero-lt-one ℝ)
+      (lin hl (reify atom) unfold follows in tt)
+
+pub bound : (a : ℝ → ℝ) (h L C T : ℝ)
+    → 𝟘 ≤ h
+    → (hl : 𝟘 ≤ L) → 𝟘 ≤ C
+    → Force a L
+    → (ref : ℕ → Phase) (n : ℕ) → whole n * h ≤ T
+    → ((k : ℕ) → k <ℕ n → phase.dist (step a h (ref k)) (ref (suc k)) ≤ C * h ^ 3)
+    → phase.dist (run a h (ref 0) n) (ref n)
+      ≤ inv (𝟙 + L) (inr (rate_pos L hl)) * ((exp ((𝟙 + L) * T) - 𝟙) * (C * h ^ 2))
+bound a h L C T hh hl hc lip =
+    exact_bound phase (step a h) 2 h (𝟙 + L) C T hh (rate_pos L hl) hc (stability a h L hh hl lip)
+
+pub error_tends_to_zero : (a : ℝ → ℝ) (L C T : ℝ) (hl : 𝟘 ≤ L)
+    → 𝟘 ≤ C
+    → Force a L
+    → (h : ℕ → ℝ) (n : ℕ → ℕ) (ref : ℕ → ℕ → Phase) → Converges h 𝟘
+    → ((i : ℕ) → 𝟘 ≤ h i)
+    → ((i : ℕ) → whole (n i) * h i ≤ T)
+    → ((i k : ℕ) → k <ℕ n i → phase.dist (step a (h i) (ref i k)) (ref i (suc k)) ≤ C * h i ^ 3)
+    → Converges (λ i. phase.dist (run a (h i) (ref i 0) (n i)) (ref i (n i))) 𝟘
+error_tends_to_zero a L C T hl hc lip =
+    error_limit phase (step a) 1 (𝟙 + L) C T (rate_pos L hl) hc λ h hh. stability a h L hh hl lip
+
+pub perturbed : (a : ℝ → ℝ) (h L C r T : ℝ) (hp : 𝟘 < h) (hl : 𝟘 ≤ L)
+    → 𝟘 ≤ C
+    → 𝟘 ≤ r
+    → Force a L
+    → (y ref : ℕ → Phase) → y 0 ≡ ref 0
+    → (n : ℕ) → whole n * h ≤ T
+    → ((k : ℕ) → k <ℕ n → phase.dist (step a h (ref k)) (ref (suc k)) ≤ C * h ^ 3)
+    → ((k : ℕ) → k <ℕ n → phase.dist (y (suc k)) (step a h (y k)) ≤ r)
+    → phase.dist (y n) (ref n)
+      ≤ inv (𝟙 + L) (inr (rate_pos L hl))
+        * ((exp ((𝟙 + L) * T) - 𝟙) * (C * h ^ 2 + r * inv h (inr hp)))
+perturbed a h L C r T hp hl hc hr lip =
+    perturbed_bound phase (step a h) 2 h (𝟙 + L) C r T hp (rate_pos L hl) hc hr
+      (stability a h L (≤_of_< _ _ hp) hl lip)

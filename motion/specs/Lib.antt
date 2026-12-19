@@ -1,0 +1,57 @@
+-- Integer motion, with the exact reference measured in ticks.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub State : Type 0
+State = ℕ × ℕ × ℕ
+
+-- The reference trajectory is independent of the integrator.
+-- Coefficients in order of increasing degree, in the tick variable.
+abbrev pub Cubic : Type 0
+Cubic = ℕ × ℕ × ℕ × ℕ
+
+abbrev pub value : Cubic → ℕ → ℕ
+value p t = p.0 + t * (p.1 + t * (p.2 + t * p.3))
+
+abbrev pub derivative : Cubic → Cubic
+derivative p = (p.1, 2 * p.2, 3 * p.3, 0)
+
+abbrev pub position : State → ℕ → Cubic
+position s j = (s.0, 6 * s.1, 6 * s.2, 4 * j)
+
+abbrev pub velocity : State → ℕ → Cubic
+velocity s j = (s.1, 2 * s.2, 2 * j, 0)
+
+abbrev pub acceleration : State → ℕ → Cubic
+acceleration s j = (s.2, 2 * j, 0, 0)
+
+abbrev pub exact : State → ℕ → ℕ → State
+exact s j t = (value (position s j) t, value (velocity s j) t, value (acceleration s j) t)
+
+-- Check the initial conditions and the ODE by formal polynomial differentiation.
+pub initial_value : (s : State) (j : ℕ) → exact s j 0 ≡ s
+initial_value s j =
+    let x : (exact s j 0).0 ≡ s.0 = omega in
+    let v : (exact s j 0).1 ≡ s.1 = omega in
+    let a : (exact s j 0).2 ≡ s.2 = omega in λ i. (x i, v i, a i)
+
+pub satisfies_ode : (s : State) (j t : ℕ)
+    → (value (derivative (position s j)) t ≡ 6 * (exact s j t).1)
+      × (value (derivative (velocity s j)) t ≡ 2 * (exact s j t).2)
+      × (value (derivative (acceleration s j)) t ≡ 2 * j)
+satisfies_ode s j t = (omega, omega, omega)
+
+-- Exact signed error, including for nonzero initial conditions.
+abbrev pub Correct : State → ℕ → ℕ → State → Type 0
+Correct s j k y =
+    (y.0 + 4 * k * j ≡ (exact s j k).0) × (y.1 ≡ (exact s j k).1) × (y.2 ≡ (exact s j k).2)
+
+-- A linear envelope for the machine loop. At most 255 steps, with
+-- 16-bit initial coordinates and jerk, fit comfortably in 64 bits.
+abbrev pub Fits : ℕ → State → Type 0
+Fits k y =
+    (y.0 ≤ 65535 + 120000000000 * k) × (y.1 ≤ 65535 + 70000000 * k) × (y.2 ≤ 65535 + 131070 * k)
+
+pub fits_word :
+    (k : ℕ) (y : State) → k ≤ 255 → Fits k y → (y.0 < 2 ^ 64) × (y.1 < 2 ^ 64) × (y.2 < 2 ^ 64)
+fits_word k y room bounds = (omega, omega, omega)

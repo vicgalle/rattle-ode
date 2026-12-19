@@ -1,0 +1,191 @@
+-- Stability and convergence of Dormand–Prince 5(4).
+from Prim.Native.Nat use suc, ℕ, ◌<◌ as ◌<ℕ◌
+from RattleFloats.Proofs.Real use rat_nonneg
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from convergence use Lipschitz, Space, Stable, scalar
+from convergence.Perturbation use perturbed_bound
+from convergence.Propagation use error_limit, exact_bound
+from convergence.Taylor use p4, p5, p7, seventh_exp
+from ode use dp54, iterate
+from reals.Analysis.Exp use exp
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use inv, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use algebra, mul-pos, mul_comm, mul_nonneg, ≤_of_<, ≤_refl, ≤_trans
+from reals.Field.Sequence use Converges
+from reals.Field.Size use ^_nonneg, add-le-add, mul-sub, mul_mono, whole_nonneg
+from reals.Field.Strict use whole-suc-pos
+from reals.Rational.Rat use ◌//◌
+from reals.Rational.RatLaws use //_nonneg
+from reals.Solver.Order use abs-mul, abs-neg, abs_of_nonneg
+from std.Bool use Bool, cond, false, true
+from std.Logic use inr
+from std.Path use ◌≡◌
+
+abbrev coeff : Bool → ℕ → ℕ → ℝ
+coeff minus n d = let a = rat {R = ℝ} (n // d) in cond minus (neg a) a
+
+-- Some weights are negative. The midpoint and RK4 space laws alone
+-- only bound nonnegative scalar multiplication.
+abbrev pub Signed : {V : Type 1} → Space V → Type 1
+Signed s =
+    (r : ℝ) (x y : _) → 𝟘 ≤ r → s.dist (s.scale (neg r) x) (s.scale (neg r) y) ≤ r * s.dist x y
+
+pub scalar_signed : Signed scalar
+scalar_signed r x y hr =
+    rw (← mul-sub (neg r) x y, abs-mul (algebra ℝ) (neg r) (x - y), abs-neg (algebra ℝ) r,
+        abs_of_nonneg (algebra ℝ) r hr)
+      (≤_refl _)
+
+mod _ {V : Type 1} (s : Space V) where
+  abbrev mix : V → Bool → ℕ → ℕ → V → V
+  mix x b n d v = s.add x (s.scale (coeff b n d) v)
+
+  abbrev pub pair : (V → V) → ℝ → V → V × V
+  pair f h = dp54 (λ y. s.scale h (f y)) mix
+
+  abbrev pub step : (V → V) → ℝ → V → V
+  step f h y = (pair f h y).0
+
+  abbrev pub run : (V → V) → ℝ → V → ℕ → V
+  run f h = iterate (step f h)
+
+  -- Execute the same tableau on two states carrying a distance bound.
+  -- No cancellation of signed terms is assumed for a nonlinear field.
+  abbrev Track : Type 1
+  Track = (x y : V) × (r : ℝ) × (s.dist x y ≤ r)
+
+  factor :
+      Signed s
+      → (b : Bool) (n d : ℕ) (x y : V)
+      → s.dist (s.scale (coeff b n d) x) (s.scale (coeff b n d) y) ≤ rat (n // d) * s.dist x y
+  factor signed true n d x y = signed _ x y (rat_nonneg _ (//_nonneg n d))
+  factor signed false n d x y = s.scale_bound _ x y (rat_nonneg _ (//_nonneg n d))
+
+  abbrev blend : Signed s → Track → Bool → ℕ → ℕ → Track → Track
+  blend signed x b n d k =
+      let a = coeff b n d in
+      let c = rat {R = ℝ} (n // d) in
+      let scaled =
+        ≤_trans _ _ _ (factor signed b n d k.0 k.1)
+          (mul_mono c _ _ (rat_nonneg _ (//_nonneg n d)) k.3) in
+      (mix x.0 b n d k.0, mix x.1 b n d k.1, x.2 + c * k.2,
+        ≤_trans _ _ _ (s.add_bound x.0 x.1 (s.scale a k.0) (s.scale a k.1))
+          (add-le-add _ _ _ _ x.3 scaled))
+
+  abbrev slope : (f : V → V) (h L : ℝ) → 𝟘 ≤ h → 𝟘 ≤ L → Lipschitz s f L → Track → Track
+  slope f h L hh hl lip x = (s.scale h (f x.0), s.scale h (f x.1), h * (L * x.2),
+      ≤_trans _ _ _ (s.scale_bound h (f x.0) (f x.1) hh)
+        (mul_mono h _ _ hh (≤_trans _ _ _ (lip x.0 x.1) (mul_mono L _ _ hl x.3))))
+
+-- Both absolute-weight polynomials are dominated coefficient by
+-- coefficient by the degree-seven Taylor polynomial of exp(6 z).
+abbrev envelope : ℝ → ℝ → ℝ → ℝ × ℝ
+envelope h L e = dp54 (λ x. h * (L * x)) (λ x _ n d k. x + rat (n // d) * k) e
+
+majorize : (h L e : ℝ)
+    → 𝟘 ≤ h
+    → 𝟘 ≤ L
+    → 𝟘 ≤ e
+    → ((envelope h L e).0 ≤ p7 (whole 6 * L * h) * e)
+      × ((envelope h L e).1 ≤ p7 (whole 6 * L * h) * e)
+majorize h L e hh hl he =
+    let z = L * h in
+    let pos = mul_nonneg L h hl hh in
+    let facts =
+      (pos ✕ he)
+      & (^_nonneg z 2 pos ✕ he)
+      & (^_nonneg z 3 pos ✕ he)
+      & (^_nonneg z 4 pos ✕ he)
+      & (^_nonneg z 5 pos ✕ he)
+      & (^_nonneg z 6 pos ✕ he)
+      & (^_nonneg z 7 pos ✕ he) in
+    (lin facts (reify atom) unfold follows in tt, lin facts (reify atom) unfold follows in tt)
+
+pub stability : {V : Type 1} (s : Space V) (f : V → V) (h L : ℝ)
+    → Signed s
+    → 𝟘 ≤ h
+    → 𝟘 ≤ L
+    → Lipschitz s f L
+    → (x y : V)
+    → let a = pair s f h x in
+      let b = pair s f h y in
+      let bound = exp (whole 6 * L * h) * s.dist x y in
+      (s.dist a.0 b.0 ≤ bound) × (s.dist a.1 b.1 ≤ bound)
+stability s f h L signed hh hl lip x y =
+    let d = s.dist x y in
+    let both = dp54 (slope s f h L hh hl lip) (blend s signed) (x, y, d, ≤_refl d) in
+    let e = s.nonneg x y in
+    let poly = majorize h L d hh hl e in
+    let z = whole 6 * L * h in
+    let hz = mul_nonneg _ _ (mul_nonneg _ _ (whole_nonneg ℝ 6) hl) hh in
+    let lift : p7 z * d ≤ exp z * d =
+      rw (mul_comm (p7 z) d, mul_comm (exp z) d) (mul_mono d _ _ e (seventh_exp z hz)) in
+    (≤_trans _ _ _ both.0.3 (≤_trans _ _ _ poly.0 lift),
+      ≤_trans _ _ _ both.1.3 (≤_trans _ _ _ poly.1 lift))
+
+pub exponential_stability : {V : Type 1} (s : Space V) (f : V → V) (h L : ℝ)
+    → Signed s
+    → 𝟘 ≤ h
+    → 𝟘 ≤ L
+    → Lipschitz s f L
+    → Stable s (step s f h) h (whole 6 * L)
+exponential_stability s f h L signed hh hl lip x y = (stability s f h L signed hh hl lip x y).0
+
+pub rate_pos : (L : ℝ) → 𝟘 < L → 𝟘 < whole 6 * L
+rate_pos L lp = mul-pos _ _ (whole-suc-pos ℝ 5) lp
+
+pub bound : {V : Type 1} (s : Space V) (f : V → V) (h L C T : ℝ)
+    → Signed s
+    → 𝟘 ≤ h
+    → (lp : 𝟘 < L) → 𝟘 ≤ C
+    → Lipschitz s f L
+    → (ref : ℕ → V) (n : ℕ) → whole n * h ≤ T
+    → ((k : ℕ) → k <ℕ n → s.dist (step s f h (ref k)) (ref (suc k)) ≤ C * h ^ 6)
+    → s.dist (run s f h (ref 0) n) (ref n)
+      ≤ inv (whole 6 * L) (inr (rate_pos L lp)) * ((exp (whole 6 * L * T) - 𝟙) * (C * h ^ 5))
+bound s f h L C T signed hh lp hc lip =
+    exact_bound s (step s f h) 5 h (whole 6 * L) C T hh (rate_pos L lp) hc
+      (exponential_stability s f h L signed hh (≤_of_< _ _ lp) lip)
+
+pub error_tends_to_zero : {V : Type 1} (s : Space V) (f : V → V) (L C T : ℝ)
+    → Signed s
+    → (lp : 𝟘 < L) → 𝟘 ≤ C
+    → Lipschitz s f L
+    → (h : ℕ → ℝ) (n : ℕ → ℕ) (ref : ℕ → ℕ → V) → Converges h 𝟘
+    → ((i : ℕ) → 𝟘 ≤ h i)
+    → ((i : ℕ) → whole (n i) * h i ≤ T)
+    → ((i k : ℕ) → k <ℕ n i → s.dist (step s f (h i) (ref i k)) (ref i (suc k)) ≤ C * h i ^ 6)
+    → Converges (λ i. s.dist (run s f (h i) (ref i 0) (n i)) (ref i (n i))) 𝟘
+error_tends_to_zero s f L C T signed lp hc lip =
+    error_limit s (step s f) 4 (whole 6 * L) C T (rate_pos L lp) hc
+      λ h hh. exponential_stability s f h L signed hh (≤_of_< _ _ lp) lip
+
+pub perturbed : {V : Type 1} (s : Space V) (f : V → V) (h L C ρ T : ℝ) (hp : 𝟘 < h) (lp : 𝟘 < L)
+    → Signed s
+    → 𝟘 ≤ C
+    → 𝟘 ≤ ρ
+    → Lipschitz s f L
+    → (y ref : ℕ → V) → y 0 ≡ ref 0
+    → (n : ℕ) → whole n * h ≤ T
+    → ((k : ℕ) → k <ℕ n → s.dist (step s f h (ref k)) (ref (suc k)) ≤ C * h ^ 6)
+    → ((k : ℕ) → k <ℕ n → s.dist (y (suc k)) (step s f h (y k)) ≤ ρ)
+    → s.dist (y n) (ref n)
+      ≤ inv (whole 6 * L) (inr (rate_pos L lp))
+        * ((exp (whole 6 * L * T) - 𝟙) * (C * h ^ 5 + ρ * inv h (inr hp)))
+perturbed s f h L C ρ T hp lp signed hc hr lip =
+    perturbed_bound s (step s f h) 5 h (whole 6 * L) C ρ T hp (rate_pos L lp) hc hr
+      (exponential_stability s f h L signed (≤_of_< _ _ hp) (≤_of_< _ _ lp) lip)
+
+-- Exact transfer functions on y' = y, also useful in roundoff proofs.
+abbrev pub high : ℝ → ℝ
+high z = p5 z + rat (1 // 600) * z ^ 6
+
+abbrev pub low : ℝ → ℝ
+low z = p4 z + rat (1097 // 120000) * z ^ 5 + rat (161 // 120000) * z ^ 6 + rat (1 // 24000) * z ^ 7
+
+pub growth_step : (h y : ℝ) → step scalar (λ z. z) h y ≡ y * high h
+growth_step h y = ring (reify atom) unfold alike in tt
+
+pub growth_low : (h y : ℝ) → (pair scalar (λ z. z) h y).1 ≡ y * low h
+growth_low h y = ring (reify atom) unfold alike in tt

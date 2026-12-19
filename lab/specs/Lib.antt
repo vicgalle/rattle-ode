@@ -1,0 +1,44 @@
+-- Coupled Lotka–Volterra field at h = 1/32 in binary64.
+from RattleIeee.Arithmetic use add, div, mul, sub
+from RattleIeee.Float use Float, binary64, fin
+from RattleIntegers.Integer use negsuc, pos
+from std.Bool use Bool, false, true
+
+abbrev pub Pair : Type 0
+Pair = Float × Float
+
+abbrev pub initial : Pair
+initial = (fin false 1 (pos 1), fin false 1 (negsuc 0))
+
+abbrev pub plus : Pair → Pair → Pair
+plus x y = (add binary64 x.0 y.0, add binary64 x.1 y.1)
+
+abbrev pub half : Pair → Pair
+half p =
+    let one = fin false 1 (pos 0) in
+    let r = fin false 1 (negsuc 5) in
+    let dx = mul binary64 p.0 (sub binary64 one p.1) in
+    let dy = mul binary64 p.1 (sub binary64 p.0 one) in (mul binary64 r dx, mul binary64 r dy)
+
+abbrev pub third : Pair → Pair
+third p = let three = fin false 3 (pos 0) in (div binary64 p.0 three, div binary64 p.1 three)
+
+abbrev pub oscillator_step : Float
+oscillator_step = fin false 1 (negsuc 5)
+
+abbrev pub tick : Float
+tick = fin false 1 (negsuc 9)
+
+abbrev pub tolerance : Bool → Float
+tolerance false = fin false 1 (negsuc 15)
+tolerance true = fin false 1 (negsuc 31)
+
+abbrev pub small_step : Float
+small_step = fin false 1 (negsuc 7)
+
+abbrev pub large_step : Float
+large_step = fin false 1 (negsuc 6)
+
+-- Second-order reaction with unit rate, y' = -y².
+abbrev pub quadratic : Float → Float
+quadratic y = mul binary64 (fin true 1 (pos 0)) (mul binary64 y y)

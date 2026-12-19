@@ -1,0 +1,135 @@
+-- Apply the generic midpoint library to the integer motion contract.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from kinematics use Correct, Fits, State, exact
+from ode use iterate, rk2
+from std.Path use refl, ◌≡◌
+
+abbrev pub add : State → State → State
+add y d = (y.0 + d.0, y.1 + d.1, y.2 + d.2)
+
+abbrev pub midpoint : (State → State) → State → State
+midpoint = rk2 add
+
+abbrev pub solve : (State → State) → State → ℕ → State
+solve half = iterate (midpoint half)
+
+-- An unconditional error bound on the grid, in the sum of absolute
+-- coordinate differences. Natural subtraction saturates at zero.
+abbrev pub gap : ℕ → ℕ → ℕ
+gap x y = (x - y) + (y - x)
+
+abbrev pub distance : State → State → ℕ
+distance x y = gap x.0 y.0 + gap x.1 y.1 + gap x.2 y.2
+
+gap_triangle : (x y z : ℕ) → gap x z ≤ gap x y + gap y z
+gap_triangle x y z = omega
+
+triangle : (x y z : State) → distance x z ≤ distance x y + distance y z
+triangle x y z =
+    omega (gap_triangle x.0 y.0 z.0, gap_triangle x.1 y.1 z.1, gap_triangle x.2 y.2 z.2)
+
+-- Restart at reference point i and integrate the remaining n-i steps.
+-- Consecutive endpoints differ by the effect at time n of a single
+-- local error at step i, including all subsequent amplification.
+abbrev pub restart : (State → State) → (ℕ → State) → ℕ → ℕ → State
+restart half reference n i = solve half (reference i) (n - i)
+
+abbrev pub variation : (ℕ → State) → ℕ → ℕ
+variation path zero = 0
+variation path (suc i) = variation path i + distance (path i) (path (suc i))
+
+endpoint_bound : (path : ℕ → State) (i : ℕ) → distance (path 0) (path i) ≤ variation path i
+endpoint_bound path zero = omega
+endpoint_bound path (suc i) =
+    omega (endpoint_bound path i, triangle (path 0) (path i) (path (suc i)))
+
+pub accumulated_error : (half : State → State) (reference : ℕ → State) (n : ℕ)
+    → distance (solve half (reference 0) n) (reference n) ≤ variation (restart half reference n) n
+accumulated_error half reference n =
+    let start : n - 0 ≡ n = omega in
+    let finish : n - n ≡ 0 = omega in
+    let bound = endpoint_bound (restart half reference n) n in rw (start, finish) at bound
+
+-- Constant jerk. With d ticks per second the stored coordinates are
+-- X = 24 d³ x, V = 4 d² v and A = 2 d a. In ticks the ODE becomes
+-- X' = 6 V, V' = 2 A, A' = 2 j.
+abbrev pub motion : ℕ → State → State
+motion j y = (3 * y.1, y.2, j)
+
+-- The specialized loop can skip the midpoint position, since the field
+-- only reads velocity and acceleration.
+pub loop_step :
+    (x v a j : ℕ) → (x + 6 * (v + a), v + 2 * (a + j), a + 2 * j) ≡ midpoint (motion j) (x, v, a)
+loop_step x v a j =
+    let y = midpoint (motion j) (x, v, a) in
+    let px : x + 6 * (v + a) ≡ y.0 = omega in
+    let pv : v + 2 * (a + j) ≡ y.1 = omega in
+    let pa : a + 2 * j ≡ y.2 = omega in λ i. (px i, pv i, pa i)
+
+pub advance : (s : State) (j k : ℕ) (y : State)
+    → Correct s j k y
+    → Correct s j (suc k) (midpoint (motion j) y)
+advance s j k y ih = (omega, omega, omega)
+
+pub global_error : (s : State) (j k : ℕ) → Correct s j k (solve (motion j) s k)
+global_error s j zero = (omega, omega, omega)
+global_error s j (suc k) = advance s j k (solve (motion j) s k) (global_error s j k)
+
+-- At t = 1, any proposed absolute position bound B can be exceeded,
+-- even from rest with a smooth field. Positions use units of 1/(24 d³).
+pub no_uniform_bound : (d b : ℕ)
+    → 0 < d
+    → (j : ℕ) × ((solve (motion j) (0, 0, 0) d).0 + b * (24 * d * d * d) < (exact (0, 0, 0) j d).0)
+no_uniform_bound zero b positive = absurd omega
+no_uniform_bound (suc n) b positive =
+    let d = suc n in let j = 6 * d * d * (b + 1) in (j, omega (global_error (0, 0, 0) j d))
+
+-- Any implementation satisfying the contract agrees with explicit midpoint.
+pub agrees : (s : State) (j k : ℕ) (y : State) → Correct s j k y → y ≡ solve (motion j) s k
+agrees s j k y contract =
+    let z = solve (motion j) s k in
+    let proof = global_error s j k in
+    let x : y.0 ≡ z.0 = omega in
+    let v : y.1 ≡ z.1 = omega in let a : y.2 ≡ z.2 = omega in λ i. (x i, v i, a i)
+
+pub fits_step :
+    (j k : ℕ) (y : State) → j ≤ 65535 → k ≤ 254 → Fits k y → Fits (suc k) (midpoint (motion j) y)
+fits_step j k y small room bounds = (omega, omega, omega)
+
+pub fits_run :
+    (s : State) (j k : ℕ) → Fits 0 s → j ≤ 65535 → k ≤ 255 → Fits k (solve (motion j) s k)
+fits_run s j zero start small room = start
+fits_run s j (suc k) start small room =
+    fits_step j k (solve (motion j) s k) small omega (fits_run s j k start small omega)
+
+-- Start from rest, j = 6. At t = 1 the exact position is 1.
+-- Each row gives the tick count, position numerator and denominator.
+abbrev pub Row : Type 0
+Row = ℕ × ℕ × ℕ
+
+abbrev pub sample : ℕ → Row
+sample d = (d, (solve (motion 6) (0, 0, 0) d).0, 24 * d * d * d)
+
+pub one_second : (d : ℕ) → (sample d).1 + 24 * d ≡ (sample d).2
+one_second d = omega (global_error (0, 0, 0) 6 d)
+
+pub demo : Row × Row × Row × Row × Row
+demo = (sample 1, sample 2, sample 4, sample 8, sample 16)
+
+-- Small computations independent of the induction proof.
+zero_steps : solve (motion 7) (67, 19, 3) 0 ≡ (67, 19, 3)
+zero_steps = refl
+
+moving_start : solve (motion 7) (67, 19, 3) 3 ≡ (1243, 163, 45)
+moving_start = refl
+
+no_jerk : solve (motion 0) (67, 19, 3) 3 ≡ exact (67, 19, 3) 0 3
+no_jerk = refl
+
+-- In the four-step demo the general bound is sharp: all four errors
+-- point the same way, each contributing 24 position units.
+four_step_bound : variation (restart (motion 6) (exact (0, 0, 0) 6) 4) 4 ≡ 96
+four_step_bound = refl
+
+four_step_error : distance (solve (motion 6) (0, 0, 0) 4) (exact (0, 0, 0) 6 4) ≡ 96
+four_step_error = refl

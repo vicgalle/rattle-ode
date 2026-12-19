@@ -1,0 +1,42 @@
+-- The low branch of RK2(1) and the bounded backward Euler iteration.
+-- Work modulo degree three, so the first term that differs is visible.
+from Prim.Native.Nat use suc, zero, ℕ
+from ode use picard, rk21
+from ode.Methods use series_add, series_half
+from std.Path use refl, ◌∙◌, ◌≡◌
+
+mod _ {V : Type 0} (plus : V → V → V) (z : V) (left : (a : V) → plus z a ≡ a)
+    (right : (a : V) → plus a z ≡ a) (f : V → V) (df : V → V → V) (y : V)
+    (at_zero : df y z ≡ z) where
+  -- u = h/2. The Euler companion is y + 2u f(y), exactly.
+  pub embedded_euler :
+      (rk21 (series_add plus) (series_half z f df) (y, z, z)).1 ≡ (y, plus (f y) (f y), z)
+  embedded_euler = simp (at_zero, left, right)
+
+  -- Now u = h. A correction adds u f(guess) to the original y.
+  abbrev correction : V × V × V → V × V × V → V × V × V
+  correction base x = series_add plus base (series_half z f df x)
+
+  abbrev trial : ℕ → V × V × V
+  trial = picard correction (y, z, z)
+
+  pub first : trial 1 ≡ (y, f y, z)
+  first = simp (at_zero, left, right)
+
+  constant_term : (n : ℕ) → (trial n).0 ≡ y
+  constant_term zero = refl
+  constant_term (suc n) = right y
+
+  pub first_order : (n : ℕ) → ◌≡◌ {A = V × V} ((trial (suc n)).0, (trial (suc n)).1) (y, f y)
+  first_order n =
+      let c : (trial (suc n)).1 ≡ f y = rw (constant_term n, left) refl in
+      λ i. (constant_term (suc n) i, c i)
+
+  -- All further corrections agree through h², with coefficient Df(y)f(y).
+  -- The exact flow has coefficient Df(y)f(y)/2.
+  pub further : (n : ℕ) → trial (suc (suc n)) ≡ (y, f y, df y (f y))
+  further n =
+      let a : (trial (suc n)).1 ≡ f y = λ i. (first_order n i).1 in
+      let b : (trial (suc (suc n))).2 ≡ df y (f y) =
+        left (df (trial (suc n)).0 (trial (suc n)).1) ∙ λ i. df (constant_term (suc n) i) (a i) in
+      λ i. ((first_order (suc n) i).0, (first_order (suc n) i).1, b i)

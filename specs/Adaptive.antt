@@ -1,0 +1,168 @@
+-- An integer clock eliminates a floating-point time-stagnation case.
+-- A frame contains remaining ticks, the next trial width and the last
+-- accepted state. Zero width means the run stopped.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Bool use leb
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+abbrev pub Frame {ℓ} : Type ℓ → Type ℓ
+Frame V = ℕ × ℕ × V
+
+abbrev pub clip : ℕ → ℕ → ℕ
+clip left h = cond (leb h left) h left
+
+abbrev pub initial {ℓ} : {V : Type ℓ} → ℕ → ℕ → V → Frame V
+initial n first y = (n, clip n (cond (leb 1 first) first 1), y)
+
+abbrev pub rank {ℓ} : {V : Type ℓ} → Frame V → ℕ
+rank f = 2 * f.0 + f.1
+
+abbrev pub decide {ℓ} : {V : Type ℓ} → Frame V → V → Bool → Frame V
+decide (left, h, y) high true = (left - h, clip (left - h) (h + h), high)
+decide (left, h, y) _ false = (left, h / 2, y)
+
+mod _ {ℓ} {V : Type ℓ} (pair : ℕ → V → V × V) (accept : V → V → Bool) where
+  abbrev pub passes : ℕ → V → Bool
+  passes h y = let both = pair h y in accept both.0 both.1
+
+  abbrev pub attempt : Frame V → Frame V
+  attempt f = decide f (pair f.1 f.2).0 (passes f.1 f.2)
+
+  abbrev pub drive : ℕ → Frame V → Frame V
+  drive zero f = f
+  drive (suc fuel) f = cond (leb 1 f.1) (drive fuel (attempt f)) f
+
+  abbrev pub solve : ℕ → ℕ → V → Frame V
+  solve n first y = drive (3 * n) (initial n first y)
+
+  -- If the trial width has fallen to zero with work left, the estimator
+  -- rejected the smallest positive step at this same state.
+  abbrev pub Valid : Frame V → Type 0
+  Valid f = (f.1 ≤ f.0) × (f.1 ≡ 0 → (f.0 ≡ 0) ⊎ (passes 1 f.2 ≡ false))
+
+  pub start : (n first : ℕ) (y : V) → Valid (initial n first y)
+  start n first y = (grind, λ h. inl grind)
+
+  pub accepted : (f : Frame V)
+      → passes f.1 f.2 ≡ true
+      → attempt f ≡ (f.0 - f.1, clip (f.0 - f.1) (f.1 + f.1), (pair f.1 f.2).0)
+  accepted (left, h, y) ok = rw ok refl
+
+  pub rejected : (f : Frame V) → passes f.1 f.2 ≡ false → attempt f ≡ (f.0, f.1 / 2, f.2)
+  rejected (left, h, y) bad = rw bad refl
+
+  pub success_progress : (f : Frame V)
+      → Valid f
+      → 0 < f.1
+      → passes f.1 f.2 ≡ true
+      → Valid (attempt f) × (rank (attempt f) < rank f) × ((attempt f).0 < f.0)
+  success_progress f good pos ok =
+      rw (accepted f ok) ((grind good.0, λ h. inl (grind good.0)), grind good.0, omega good.0)
+
+  pub failure_progress : (f : Frame V)
+      → Valid f
+      → 0 < f.1
+      → passes f.1 f.2 ≡ false
+      → Valid (attempt f) × (rank (attempt f) < rank f)
+  failure_progress f good pos bad =
+      rw (rejected f bad)
+        ((omega good.0, λ h. inr let last : f.1 ≡ 1 = omega in rw last at bad), omega)
+
+  pub progress : (f : Frame V) → Valid f → 0 < f.1 → Valid (attempt f) × (rank (attempt f) < rank f)
+  progress f good pos = go (passes f.1 f.2) refl
+    where
+      go : (b : Bool) → passes f.1 f.2 ≡ b → Valid (attempt f) × (rank (attempt f) < rank f)
+      go true ok = let done = success_progress f good pos ok in (done.0, done.1)
+      go false bad = failure_progress f good pos bad
+
+  -- The factor 3 is a proven budget. A successful step removes h ticks
+  -- and can add at most h to the trial width. A rejection shrinks it.
+  pub finished : (fuel : ℕ) (f : Frame V)
+      → Valid f
+      → rank f ≤ fuel
+      → Valid (drive fuel f) × ((drive fuel f).1 ≡ 0)
+  finished zero f valid enough = (valid, omega)
+  finished (suc fuel) f valid enough =
+      let cases : (leb 1 f.1 ≡ false) ⊎ (leb 1 f.1 ≡ true) = grind in
+      elim cases [
+        | inl stop ↦ rw stop (valid, grind)
+        | inr more ↦
+            let (ok, decrease) = progress f valid grind in
+            rw more (finished fuel (attempt f) ok omega)
+      ]
+
+  pub outcome : (n first : ℕ) (y : V)
+      → let last = solve n first y in (last.1 ≡ 0) × ((last.0 ≡ 0) ⊎ (passes 1 last.2 ≡ false))
+  outcome n first y =
+      let valid = start n first y in
+      let (final, stop) = finished (3 * n) (initial n first y) valid (omega valid.0) in
+      (stop, final.1 stop)
+
+  -- An induction principle over accepted steps. Rejected trials cannot
+  -- change the current state or the number of unintegrated ticks.
+  pub preserve {m} : (I : ℕ → V → Type m)
+      → ((left h : ℕ) (y : V)
+          → 0 < h
+          → h ≤ left
+          → I left y
+          → passes h y ≡ true
+          → I (left - h) (pair h y).0)
+      → (fuel : ℕ) (f : Frame V) → Valid f
+      → I f.0 f.2
+      → I (drive fuel f).0 (drive fuel f).2
+  preserve I take zero f valid inv = inv
+  preserve I take (suc fuel) f valid inv =
+      let move : 0 < f.1 → I (attempt f).0 (attempt f).2 =
+        λ pos. update pos (passes f.1 f.2) refl in
+      let cases : (leb 1 f.1 ≡ false) ⊎ (leb 1 f.1 ≡ true) = grind in
+      elim cases [
+        | inl stop ↦ rw stop inv
+        | inr more ↦
+            rw more (preserve I take fuel (attempt f) (progress f valid grind).0 (move grind))
+      ]
+    where
+      update : 0 < f.1 → (b : Bool) → passes f.1 f.2 ≡ b → I (attempt f).0 (attempt f).2
+      update pos true ok = rw (accepted f ok) (take f.0 f.1 f.2 pos valid.0 inv ok)
+      update pos false bad = rw (rejected f bad) inv
+
+  pub no_overshoot : (n first : ℕ) (y : V) → (solve n first y).0 ≤ n
+  no_overshoot n first y =
+      preserve (λ left _. left ≤ n) (λ left h x pos room ih ok. omega) (3 * n) (initial n first y)
+        (start n first y) omega
+
+  -- A minimum step that always passes suffices to reach the endpoint.
+  pub complete : ((x : V) → passes 1 x ≡ true) → (n first : ℕ) (y : V) → (solve n first y).0 ≡ 0
+  complete always n first y = elim (outcome n first y).1 [
+    | inl done ↦ done
+    | inr refused ↦ absurd (grind (always (solve n first y).2))
+  ]
+
+  -- Equations used by the imperative implementation's loop invariant.
+  pub unroll :
+      (fuel : ℕ) (f : Frame V) → 0 < fuel → 0 < f.1 → drive fuel f ≡ drive (fuel - 1) (attempt f)
+  unroll zero f impossible _ = absurd omega
+  unroll (suc k) f _ pos =
+      let next : suc k - 1 ≡ k = omega in
+      let more : leb 1 f.1 ≡ true = grind in rw (more, next) refl
+
+  pub stop : (fuel : ℕ) (f : Frame V) → f.1 ≡ 0 → drive fuel f ≡ f
+  stop zero f done = refl
+  stop (suc k) f done = rw done refl
+
+  pub step_bounds :
+      (f : Frame V) → 0 < f.1 → f.1 ≤ f.0 → ((attempt f).1 ≤ (attempt f).0) × ((attempt f).0 ≤ f.0)
+  step_bounds f pos room =
+      let good : Valid f = (room, λ impossible. absurd omega) in
+      let cases : (passes f.1 f.2 ≡ true) ⊎ (passes f.1 f.2 ≡ false) = grind in
+      ((progress f good pos).0.0,
+        elim cases [ inl ok ↦ rw (accepted f ok) omega | inr bad ↦ rw (rejected f bad) omega ])
+
+  abbrev pub result_at : ℕ → ℕ → V → ℕ × V
+  result_at n first y = let last = solve n first y in (n - last.0, last.2)
+
+  pub result_status : (n first : ℕ) (y : V)
+      → let out = result_at n first y in (out.0 ≤ n) × (out.0 < n → passes 1 out.1 ≡ false)
+  result_status n first y =
+      (omega, λ early. elim (outcome n first y).1 [ inl done ↦ absurd omega | inr bad ↦ bad ])

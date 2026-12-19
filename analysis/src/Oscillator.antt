@@ -1,0 +1,80 @@
+-- Compare the kick-drift-kick orbit to (cos t, -sin t) in sum distance.
+from Prim.Native.Nat use suc, ℕ, ◌<◌ as ◌<ℕ◌
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from convergence.Verlet use Force, Phase, bound, phase, rate_pos, run, step
+from reals.Analysis.Exp use exp
+from reals.Analysis.Trig use
+    cos, cos-add, cos-zero, cos_lower, cos_size, cos_upper, sin, sin-add, sin-zero, sin_lower,
+    sin_size, sin_upper
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, inv, neg, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use add-mul, algebra, one-mul, zero-mul, ≤_refl
+from reals.Field.Size use ^_nonneg, abs-≤, whole-suc, zero-≤-one, ½_nonneg, ≤±-mul
+from reals.Field.Strict use inv_unique
+from reals.Rational.Rat use ◌//◌
+from reals.Solver.Order use abs-neg
+from std.Logic use inr
+from std.Path use refl, ◌≡◌
+
+abbrev pub exact : ℝ → Phase
+exact t = (cos t, neg (sin t))
+
+pub force : Force neg 𝟙
+force x y =
+    let eq : neg x - neg y ≡ neg (x - y) = ring (reify atom) unfold alike in tt in
+    rw (eq, abs-neg (algebra ℝ) (x - y), one-mul _) (≤_refl _)
+
+-- These three remainders give 5/24 and 7/24 for the two components.
+remainders : (h : ℝ)
+    → 𝟘 ≤ h
+    → h ≤ 𝟙
+    → (cos h - (𝟙 - ½ * (h * h)) ≤± rat (1 // 24) * h ^ 3)
+      × (h - sin h ≤± rat (1 // 6) * h ^ 3)
+      × (sin h - (h - rat (1 // 4) * h ^ 3) ≤± rat (1 // 4) * h ^ 3)
+remainders h hh small =
+    let cube = ^_nonneg h 3 hh in
+    let cf = cos_lower h & cos_upper h hh & cube & cube ✕ small in
+    let sf = sin_lower h hh & sin_upper h hh & cube in
+    ((lin cf (reify atom) unfold follows in tt, lin cf (reify atom) unfold follows in tt),
+      (lin sf (reify atom) unfold follows in tt, lin sf (reify atom) unfold follows in tt),
+      (lin sf (reify atom) unfold follows in tt, lin sf (reify atom) unfold follows in tt))
+
+pub local_error :
+    (h t : ℝ) → 𝟘 ≤ h → h ≤ 𝟙 → phase.dist (step neg h (exact t)) (exact (t + h)) ≤ ½ * h ^ 3
+local_error h t hh small =
+    let (a, b, c) = remainders h hh small in
+    let xa = ≤±-mul _ _ _ _ (cos_size t) a in
+    let vb = ≤±-mul _ _ _ _ (sin_size t) b in
+    let va = ≤±-mul _ _ _ _ (sin_size t) a in
+    let xc = ≤±-mul _ _ _ _ (cos_size t) c in
+    let fx = xa.0 & xa.1 & vb.0 & vb.1 in
+    let fv = va.0 & va.1 & xc.0 & xc.1 in
+    let z = step neg h (exact t) in
+    let dx : abs (z.0 - cos (t + h)) ≤ rat (5 // 24) * h ^ 3 = rw (cos-add t h) (
+      abs-≤ _ _
+        (lin fx (reify atom) unfold follows in tt, lin fx (reify atom) unfold follows in tt)) in
+    let dv : abs (z.1 - neg (sin (t + h))) ≤ rat (7 // 24) * h ^ 3 = rw (sin-add t h) (
+      abs-≤ _ _
+        (lin fv (reify atom) unfold follows in tt, lin fv (reify atom) unfold follows in tt)) in
+    lin (dx & dv) (reify atom) unfold follows in tt
+
+pub trajectory : (h T : ℝ) (n : ℕ)
+    → 𝟘 ≤ h
+    → h ≤ 𝟙
+    → whole n * h ≤ T
+    → phase.dist (run neg h (𝟙, 𝟘) n) (exact (whole n * h))
+      ≤ rat (1 // 4) * ((exp (whole 2 * T) - 𝟙) * h ^ 2)
+trajectory h T n hh small ht =
+    let ref = λ (k : ℕ). exact (whole k * h) in
+    let start : ref 0 ≡ (𝟙, 𝟘) =
+      let zv : neg (𝟘 {R = ℝ}) ≡ 𝟘 = ring (reify atom) unfold alike in tt in
+      rw (zero-mul h, cos-zero, sin-zero, zv) refl in
+    let grid : (k : ℕ) → k <ℕ n → phase.dist (step neg h (ref k)) (ref (suc k)) ≤ ½ * h ^ 3 = λ k _.
+      rw (whole-suc {R = ℝ} k, add-mul (whole k) 𝟙 h, one-mul h) (local_error h _ hh small) in
+    let hl = zero-≤-one ℝ in
+    let p : inv (𝟙 + 𝟙) (inr (rate_pos 𝟙 hl)) ≡ ½ =
+      inv_unique _ _ _ (ring (reify atom) unfold alike in tt) in
+    let eq : (𝟙 + 𝟙) * T ≡ whole 2 * T = ring (reify atom) unfold alike in tt in
+    let estimate = bound neg h 𝟙 ½ T hh hl (½_nonneg ℝ) force ref n ht grid in
+    lin (rw (start, p, eq) at estimate) (reify atom) unfold follows in tt

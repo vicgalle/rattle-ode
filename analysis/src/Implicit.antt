@@ -1,0 +1,221 @@
+-- Backward Euler. The contract for a bounded fixed-point solve is deliberately
+-- distinct from the equation defining an exact backward Euler step.
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌ as ◌<ℕ◌
+from RattleFloats.Solve.Real use alike, atom, follows, lin, of_≡, ring, ◌&◌, ◌✕◌
+from convergence use Lipschitz, Space, scalar
+from ode use iterate, picard
+from reals.Analysis.Exp use exp, exp-neg, exp-whole-mul, exp-zero, exp_lower, exp_mono, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, inv, neg, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use
+    <_of_<_of_≤, algebra, mul-inv, mul_nonneg, not-≤_of_<, zero-mul, ≤_of_<, ≤_refl, ≤_stable
+from reals.Field.Sequence use Converges, Converges-^, Converges-const, Converges-mul, squeeze
+from reals.Field.Size use abs-≤, mul_cancel, whole-suc, ≤_cases, ≤±-abs
+from reals.Field.Strict use inv-pos, zero-lt-one
+from reals.Solver.Order use abs_of_nonneg
+from std.Logic use inr
+from std.Path use refl, subst, ◌≡◌
+
+mod _ {V : Type 1} (s : Space V) (update : V → V → V) (y z : V) (r : ℝ) (fixed : update y z ≡ z)
+    (lip : (x w : V) → s.dist (update y x) (update y w) ≤ r * s.dist x w) where
+  -- Geometric decay when r < 1. No existence assumption is hidden in the solver.
+  pub picard_error : 𝟘 ≤ r → (m : ℕ) → s.dist (picard update y m) z ≤ r ^ m * s.dist y z
+  picard_error hr zero = lin (s.nonneg y z) (reify atom) unfold follows in tt
+  picard_error hr (suc m) =
+      let contraction = rw fixed at (lip (picard update y m) z) in
+      lin (contraction & hr ✕ picard_error hr m) (reify atom) unfold follows in tt
+
+  pub residual_error : (x : V) → (𝟙 - r) * s.dist x z ≤ s.dist x (update y x)
+  residual_error x =
+      let contraction = rw fixed at (lip x z) in
+      lin (s.triangle x (update y x) z & contraction) (reify atom) unfold follows in tt
+
+  -- The robustness estimate applies even when the corrections are rounded.
+  -- Unrolling geometric decay bounds the accumulated perturbation by
+  -- rho times the finite geometric sum. No division at r = 1 is needed.
+  pub picard_rounded :
+      𝟘 ≤ r
+      → r ≤ 𝟙
+      → (rho : ℝ) (actual : ℕ → V) → actual 0 ≡ y
+      → (n : ℕ) → ((k : ℕ) → k <ℕ n → s.dist (actual (suc k)) (update y (actual k)) ≤ rho)
+      → (𝟙 - r) * s.dist (actual n) z ≤ (𝟙 - r) * r ^ n * s.dist y z + (𝟙 - r ^ n) * rho
+  picard_rounded hr small rho actual init zero local =
+      rw init (lin hr (reify atom) unfold follows in tt)
+  picard_rounded hr small rho actual init (suc n) local =
+      let ih = picard_rounded hr small rho actual init n λ k lt. local k omega in
+      let close = rw fixed at (lip (actual n) z) in
+      let triangle = s.triangle (actual (suc n)) (update y (actual n)) z in
+      lin (hr ✕ ih & small ✕ close & small ✕ triangle & small ✕ local n omega) (reify atom)
+        unfold follows in tt
+
+-- Specialize the fixed-point theorem to a field with Lipschitz constant L.
+abbrev pub update : {V : Type 1} → Space V → (V → V) → ℝ → V → V → V
+update s f h y guess = s.add y (s.scale h (f guess))
+
+pub contraction : {V : Type 1} (s : Space V) (f : V → V) (h L : ℝ)
+    → 𝟘 ≤ h
+    → Lipschitz s f L
+    → (y x z : V) → s.dist (update s f h y x) (update s f h y z) ≤ h * L * s.dist x z
+contraction s f h L hh lip y x z =
+    lin
+      (s.add_bound y y (s.scale h (f x)) (s.scale h (f z))
+        & s.self y
+        & s.scale_bound h (f x) (f z) hh
+        & hh ✕ lip x z)
+      (reify atom) unfold follows in tt
+
+pub converges : {V : Type 1} (s : Space V) (f : V → V) (h L : ℝ)
+    → 𝟘 ≤ h
+    → 𝟘 ≤ L
+    → h * L < 𝟙
+    → Lipschitz s f L
+    → (y z : V) → update s f h y z ≡ z
+    → Converges (λ n. s.dist (picard (update s f h) y n) z) 𝟘
+converges s f h L hh hl small lip y z solve =
+    let r = h * L in
+    let hr = mul_nonneg _ _ hh hl in
+    let decay = Converges-^ r (rw (abs_of_nonneg (algebra ℝ) r hr) small) in
+    let limit = Converges-mul (λ n. r ^ n) (λ _. s.dist y z) 𝟘 _ decay (Converges-const _) in
+    squeeze (λ _. 𝟘) _ (λ n. r ^ n * s.dist y z) 𝟘 0
+      (λ n _. (s.nonneg _ _,
+        picard_error s (update s f h) y z r solve (contraction s f h L hh lip y) hr n))
+      (Converges-const 𝟘) (subst (Converges λ n. r ^ n * s.dist y z) (zero-mul _) limit)
+
+-- In one dimension an antitone field makes the implicit equation expansive
+-- in its argument. Its inverse, wherever defined, is nonexpansive at any h ≥ 0.
+abbrev pub Dissipative : (ℝ → ℝ) → Type 1
+Dissipative f = (x y : ℝ) → x ≤ y → f y ≤ f x
+
+abbrev pub lhs : (ℝ → ℝ) → ℝ → ℝ → ℝ
+lhs f h z = z - h * f z
+
+abbrev pub residual : (ℝ → ℝ) → ℝ → ℝ → ℝ → ℝ
+residual f h y z = lhs f h z - y
+
+pub expansive : (f : ℝ → ℝ) (h : ℝ)
+    → Dissipative f
+    → 𝟘 ≤ h
+    → (x y : ℝ) → abs (x - y) ≤ abs (lhs f h x - lhs f h y)
+expansive f h anti hh x y =
+    let (a, b) = ≤±-abs (lhs f h x - lhs f h y) in
+    ≤_cases x y (≤_stable _ _)
+      (λ p.
+        let facts = a & p & (hh ✕ anti x y p) in
+        abs-≤ _ _ (lin facts (reify atom) unfold follows in tt,
+          lin facts (reify atom) unfold follows in tt))
+      λ p.
+        let facts = b & p & (hh ✕ anti y x p) in
+        abs-≤ _ _
+          (lin facts (reify atom) unfold follows in tt, lin facts (reify atom) unfold follows in tt)
+
+pub nonexpansive : (f : ℝ → ℝ) (h : ℝ)
+    → Dissipative f
+    → 𝟘 ≤ h
+    → (x y u v : ℝ) → lhs f h u ≡ x
+    → lhs f h v ≡ y
+    → abs (u - v) ≤ abs (x - y)
+nonexpansive f h anti hh x y u v p q = rw (p, q) at (expansive f h anti hh u v)
+
+pub step_bound : (f : ℝ → ℝ) (h : ℝ)
+    → Dissipative f
+    → 𝟘 ≤ h
+    → (x y u v : ℝ) → abs (u - v) ≤ abs (x - y) + abs (residual f h x u) + abs (residual f h y v)
+step_bound f h anti hh x y u v =
+    let rev : abs (y - lhs f h v) ≤ abs (lhs f h v - y) =
+      let (a, b) = ≤±-abs (lhs f h v - y) in
+      abs-≤ _ _
+        (lin b (reify atom) unfold follows in tt, lin a (reify atom) unfold follows in tt) in
+    lin
+      (expansive f h anti hh u v
+        & scalar.triangle (lhs f h u) x (lhs f h v)
+        & scalar.triangle x y (lhs f h v)
+        & rev)
+      (reify atom) unfold follows in tt
+
+-- Include the algebraic solve and rounding in rho, and bound the residual
+-- of the reference samples by C h². There is no exponential amplification.
+pub bound : (f : ℝ → ℝ) (h C rho : ℝ)
+    → Dissipative f
+    → 𝟘 ≤ h
+    → (actual ref : ℕ → ℝ) → actual 0 ≡ ref 0
+    → (n : ℕ) → ((k : ℕ) → k <ℕ n → abs (residual f h (actual k) (actual (suc k))) ≤ rho)
+    → ((k : ℕ) → k <ℕ n → abs (residual f h (ref k) (ref (suc k))) ≤ C * h ^ 2)
+    → abs (actual n - ref n) ≤ whole n * (C * h ^ 2 + rho)
+bound f h C rho anti hh actual ref init zero solve local =
+    rw init (lin (scalar.self (ref 0)) (reify atom) unfold follows in tt)
+bound f h C rho anti hh actual ref init (suc n) solve local =
+    let ih =
+      bound f h C rho anti hh actual ref init n (λ k lt. solve k omega) λ k lt. local k omega in
+    let rec = step_bound f h anti hh (actual n) (ref n) (actual (suc n)) (ref (suc n)) in
+    rw (whole-suc n)
+      (lin (rec & ih & solve n omega & local n omega) (reify atom) unfold follows in tt)
+
+-- y' = -lambda y, z = lambda h. A direct solve handles z ≥ 1 as well,
+-- where plain Picard iteration is no longer a contraction.
+pub positive : (z : ℝ) → 𝟘 ≤ z → 𝟘 < 𝟙 + z
+positive z hz = <_of_<_of_≤ 𝟘 𝟙 _ (zero-lt-one ℝ) (lin hz (reify atom) unfold follows in tt)
+
+abbrev pub factor : (z : ℝ) → 𝟘 ≤ z → ℝ
+factor z hz = inv (𝟙 + z) (inr (positive z hz))
+
+pub solves : (rate h : ℝ) (hz : 𝟘 ≤ rate * h) (x : ℝ)
+    → lhs (λ v. neg (rate * v)) h (factor (rate * h) hz * x) ≡ x
+solves rate h hz x =
+    let law = mul-inv (𝟙 + rate * h) (inr (positive _ hz)) in
+    let eq : lhs (λ v. neg (rate * v)) h (factor (rate * h) hz * x)
+        ≡ (𝟙 + rate * h) * factor (rate * h) hz * x =
+      ring (reify atom) unfold alike in tt in
+    rw (eq, law) (ring (reify atom) unfold alike in tt)
+
+pub damping : (z : ℝ) (hz : 𝟘 ≤ z) → (𝟘 ≤ factor z hz) × (factor z hz ≤ 𝟙)
+damping z hz =
+    let p = positive z hz in
+    let pos = ≤_of_< _ _ (inv-pos _ (inr p) p) in
+    (pos, lin (of_≡ (mul-inv _ (inr p)) & hz ✕ pos) (reify atom) unfold follows in tt)
+
+pub local_decay : (z : ℝ) (hz : 𝟘 ≤ z)
+    → (exp (neg z) ≤ factor z hz) × (factor z hz - exp (neg z) ≤ (𝟙 - factor z hz) * z)
+local_decay z hz =
+    let p = positive z hz in
+    let law = of_≡ (mul-inv _ (inr p)) in
+    (mul_cancel _ _ _ (not-≤_of_< _ _ p) (
+        lin (exp_lower z ✕ exp_nonneg (neg z) & of_≡ (exp-neg z) & law) (reify atom)
+          unfold follows in tt),
+      lin (law & exp_lower (neg z)) (reify atom) unfold follows in tt)
+
+decay_power : (z r E : ℝ)
+    → 𝟘 ≤ z
+    → 𝟘 ≤ r
+    → r ≤ 𝟙
+    → 𝟘 ≤ E
+    → E ≤ 𝟙
+    → E ≤ r
+    → r - E ≤ (𝟙 - r) * z
+    → (n : ℕ) → (𝟘 ≤ E ^ n) × (E ^ n ≤ 𝟙) × (E ^ n ≤ r ^ n) × (r ^ n - E ^ n ≤ (𝟙 - r ^ n) * z)
+decay_power z r E hz hr small he unit lo hi zero = (lin hz (reify atom) unfold follows in tt,
+    ≤_refl _, ≤_refl _, lin hz (reify atom) unfold follows in tt)
+decay_power z r E hz hr small he unit lo hi (suc n) =
+    let (a, b, c, d) = decay_power z r E hz hr small he unit lo hi n in
+    (lin (a ✕ he) (reify atom) unfold follows in tt,
+      lin (unit & he ✕ b) (reify atom) unfold follows in tt,
+      lin (hr ✕ c & a ✕ lo) (reify atom) unfold follows in tt,
+      lin (hr ✕ d & a ✕ hi & (b ✕ (hz ✕ small))) (reify atom) unfold follows in tt)
+
+abbrev pub decay : (z : ℝ) → 𝟘 ≤ z → ℕ → ℝ
+decay z hz = iterate (λ x. factor z hz * x) 𝟙
+
+power : (z : ℝ) (hz : 𝟘 ≤ z) (n : ℕ) → decay z hz n ≡ factor z hz ^ n
+power z hz zero = refl
+power z hz (suc n) = rw (power z hz n) refl
+
+-- Uniform first-order bound for all step counts, including long-time runs.
+pub decay_error : (z : ℝ) (hz : 𝟘 ≤ z) (n : ℕ)
+    → (exp (whole n * neg z) ≤ decay z hz n)
+      × (decay z hz n - exp (whole n * neg z) ≤ (𝟙 - decay z hz n) * z)
+decay_error z hz n =
+    let (hr, small) = damping z hz in
+    let (lo, hi) = local_decay z hz in
+    let unit = rw exp-zero at (exp_mono (neg z) 𝟘 (lin hz (reify atom) unfold follows in tt)) in
+    let (_, _, a, b) = decay_power z _ _ hz hr small (exp_nonneg _) unit lo hi n in
+    rw (power z hz n, exp-whole-mul n (neg z)) (a, b)

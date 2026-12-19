@@ -1,0 +1,174 @@
+-- The unit oscillator at h = 1/64. A modified energy estimate is useful for
+-- long runs, even after accumulated phase error makes a pointwise bound poor.
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Ieee use Float, fin
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, square, ◌&◌
+from RattleFloats.Value use IsFinite, val
+from RattleIntegers.Integer use negsuc, pos
+use convergence.Enclosure as B
+from convergence.Enclosure use Ball, Near, constant, product, smaller, variable, within
+pub from lab use oscillator_step as h
+from native.Rat.Dec use T
+from ode use iterate, verlet
+from ode64 use one
+use odefloat as F
+from reals.Rational.Rat use abs, computes, nat, neg, ℚ, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use nat-add, nat_mono, ℚ_algebra, ≤_trans
+from reals.Solver.Order use abs-≤
+from std.Bool use false, true
+from std.Path use ◌≡◌
+
+abbrev pub Phase : Type 0
+Phase = Float × Float
+
+abbrev pub step : Phase → Phase
+step = verlet (F.kick h) (F.drift h)
+
+abbrev pub run : ℕ → Phase
+run = iterate step (one, fin false 0 (pos 0))
+
+abbrev pub w : ℚ
+w = 16383 // 16384
+
+abbrev form : ℚ → ℚ → ℚ
+form q v = w * (q * q) + v * v
+
+abbrev pub modified : Phase → ℚ
+modified z = form (val z.0) (val z.1)
+
+abbrev pub energy : Phase → ℚ
+energy z = val z.0 * val z.0 + val z.1 * val z.1
+
+abbrev pub BothFinite : Phase → Type 0
+BothFinite z = IsFinite z.0 × IsFinite z.1
+
+abbrev kick : Ball → Ball → Ball
+kick q v = B.plus v (B.times (constant (F.times (fin true 1 (negsuc 0)) h) (neg (1 // 128))) q)
+
+abbrev drift : Ball → Ball → Ball
+drift v q = B.plus q (B.times (constant h (1 // 64)) v)
+
+abbrev evolve : Ball → Ball → Ball × Ball
+evolve q v = verlet kick drift (q, v)
+
+preserved : (q v : Ball) → form (evolve q v).0.ideal (evolve q v).1.ideal ≡ form q.ideal v.ideal
+preserved q v = ring (reify atom) unfold alike in tt
+
+abbrev pub radius : ℚ
+radius = 1 // 1125899906842624
+
+abbrev pub drift_limit : ℚ
+drift_limit = 1 // 70368744177664
+
+-- Squaring changes the error by a factor bounded by the sum of magnitudes.
+squared : (x : Ball)
+    → T x.ready
+    → x.size ≤ nat 3
+    → x.err ≤ radius
+    → IsFinite x.actual × Near (nat 7 * radius) (val x.actual * val x.actual) (x.ideal * x.ideal)
+squared x ok size err =
+    let (f, ideal, dist) = x.sound ok in
+    let d = ≤_trans _ _ _ dist err in
+    let (a, b) = smaller _ _ (≤_trans _ _ _ ideal size) in
+    let (p, r) = smaller _ _ d in
+    let total : abs (val x.actual + x.ideal) ≤ nat 7 =
+      abs-≤ ℚ_algebra _ _ (lin (a & p) (reify atom) unfold follows in tt)
+        (lin (b & r) (reify atom) unfold follows in tt) in
+    let split : val x.actual * val x.actual - x.ideal * x.ideal
+        ≡ (val x.actual + x.ideal) * (val x.actual - x.ideal) =
+      ring (reify atom) unfold alike in tt in
+    (f, within _ _ _ (rw split (product _ _ _ _ total d)))
+
+combine : (x y a b : ℚ)
+    → Near (nat 7 * radius) (x * x) (a * a)
+    → Near (nat 7 * radius) (y * y) (b * b)
+    → Near drift_limit (form x y) (form a b)
+combine x y a b (p, q) (r, s) =
+    (lin (p & r) (reify atom) unfold follows in tt, lin (q & s) (reify atom) unfold follows in tt)
+
+pub drift_step : (z : Phase)
+    → BothFinite z
+    → abs (val z.0) ≤ nat 2
+    → abs (val z.1) ≤ nat 2
+    → BothFinite (step z) × Near drift_limit (modified (step z)) (modified z)
+drift_step (x, y) (fx, fy) hx hy =
+    let q = variable x _ fx hx in
+    let v = variable y _ fy hy in
+    let next = evolve q v in
+    let (p, a) =
+      squared next.0 (unfold val computes in tt) (unfold val computes in tt)
+        unfold val computes in tt in
+    let (r, b) =
+      squared next.1 (unfold val computes in tt) (unfold val computes in tt)
+        unfold val computes in tt in
+    let result = combine _ _ _ _ a b in ((p, r), rw (preserved q v) at result)
+
+-- Close the range argument using the energy itself. This avoids an
+-- assumption about the magnitudes of a million pairs of intermediates.
+bounded : (x y : ℚ) → form x y ≤ nat 2 → (abs x ≤ nat 2) × (abs y ≤ nat 2)
+bounded x y h =
+    let xx : x * x ≤ nat 3 = lin (h & square y) (reify atom) unfold follows in tt in
+    let yy : y * y ≤ nat 3 = lin (h & square x) (reify atom) unfold follows in tt in
+    (abs-≤ ℚ_algebra _ _ (lin (xx & square (x - 𝟙)) (reify atom) unfold follows in tt)
+        (lin (xx & square (x + 𝟙)) (reify atom) unfold follows in tt),
+      abs-≤ ℚ_algebra _ _ (lin (yy & square (y - 𝟙)) (reify atom) unfold follows in tt)
+        (lin (yy & square (y + 𝟙)) (reify atom) unfold follows in tt))
+
+pub invariant :
+    (n : ℕ) → n ≤ℕ 1048576 → BothFinite (run n) × Near (nat n * drift_limit) (modified (run n)) w
+invariant zero _ = ((tt, tt), (unfold val computes in tt, unfold val computes in tt))
+invariant (suc n) hn =
+    let (f, (upper, lower)) = invariant n omega in
+    let time = nat_mono n 1048576 omega in
+    let cap : modified (run n) ≤ nat 2 = lin (time & upper) (reify atom) unfold follows in tt in
+    let (x, y) = bounded _ _ cap in
+    let (next, (p, q)) = drift_step (run n) f x y in
+    let eq : nat (suc n) ≡ nat n + 𝟙 =
+      let k : suc n ≡ Prim.Native.Nat.◌+◌ n 1 = omega in rw k (nat-add n 1) in
+    (next,
+      rw eq (lin (p & upper) (reify atom) unfold follows in tt,
+        lin (q & lower) (reify atom) unfold follows in tt))
+
+pub certified : (n : ℕ)
+    → n ≤ℕ 1048576
+    → BothFinite (run n)
+      × Near (1 // 67108864) (modified (run n)) w
+      × Near (1 // 16000) (energy (run n)) 𝟙
+certified n hn =
+    let (f, (upper, lower)) = invariant n hn in
+    let time = nat_mono n 1048576 hn in
+    let hi = upper & time in
+    let lo = lower & time in
+    (f, (lin hi (reify atom) unfold follows in tt, lin lo (reify atom) unfold follows in tt),
+      (lin (hi & square (val (run n).1)) (reify atom) unfold follows in tt,
+      lin (lo & square (val (run n).0)) (reify atom) unfold follows in tt))
+
+-- The rounded coordinates are also close to one exact step restarted
+-- at the computed input. These bounds feed the phase estimate.
+abbrev pub ideal : ℚ → ℚ → ℚ × ℚ
+ideal x y = verlet (λ q v. v + neg (1 // 128) * q) (λ v q. q + (1 // 64) * v) (x, y)
+
+single : (x : Ball) → T x.ready → x.err ≤ radius → Near radius (val x.actual) x.ideal
+single x ok small = within _ _ _ (≤_trans _ _ _ (x.sound ok).2 small)
+
+coordinates : (z : Phase)
+    → BothFinite z
+    → abs (val z.0) ≤ nat 2
+    → abs (val z.1) ≤ nat 2
+    → Near radius (val (step z).0) (ideal (val z.0) (val z.1)).0
+      × Near radius (val (step z).1) (ideal (val z.0) (val z.1)).1
+coordinates (x, y) (fx, fy) hx hy =
+    let next = evolve (variable x _ fx hx) (variable y _ fy hy) in
+    (single next.0 (unfold val computes in tt) unfold val computes in tt,
+      single next.1 (unfold val computes in tt) unfold val computes in tt)
+
+pub rounding : (n : ℕ)
+    → n ≤ℕ 1048576
+    → let z = run n in
+      Near radius (val (step z).0) (ideal (val z.0) (val z.1)).0
+      × Near radius (val (step z).1) (ideal (val z.0) (val z.1)).1
+rounding n hn =
+    let (f, (upper, lower)) = invariant n hn in
+    let time = nat_mono n 1048576 hn in
+    let cap : modified (run n) ≤ nat 2 = lin (time & upper) (reify atom) unfold follows in tt in
+    let (x, y) = bounded _ _ cap in coordinates (run n) f x y

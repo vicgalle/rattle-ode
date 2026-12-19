@@ -1,0 +1,10 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "steppers")
+
+# Keep the original integer demo label working.
+alias(
+    name = "ode",
+    actual = "//examples/ode/motion:ode",
+    visibility = ["//visibility:public"],
+)

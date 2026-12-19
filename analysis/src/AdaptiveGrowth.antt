@@ -1,0 +1,155 @@
+-- End-to-end adaptive guarantees at the IEEE model level. Every trial,
+-- its acceptance test, and the final clipped step use binary64 arithmetic.
+from Prim.Native.Nat use ℕ, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Ieee use Float
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono, rat_reflects, ℝ_algebra
+from RattleFloats.Proofs.Sizes use rat-abs
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from RattleFloats.Value use IsFinite, val
+from convergence use scalar
+from convergence.Binary64 use initial as one_value
+use convergence.Estimator as E
+from convergence.RoundedAcceptance use accepted_gap, allowance
+from convergence.RoundedRun use exp_cap, lift_near, value
+from convergence.Stages use Bounded
+from convergence.Trials use
+    epsilon, high, low, minimum_passes, pair, threshold_value, time, tolerance, trial
+from ode.Adaptive use initial, passes, preserve, result_at, result_status, start
+from ode64 use one
+from odefloat use accept
+from reals.Analysis.Exp use exp, exp-add, exp-zero, exp_lower, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use add-mul, zero-mul
+from reals.Field.Size use abs-≤, whole-add, whole_mono, whole_nonneg, zero-≤-one, ≤±_of_abs-≤
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ℚ, ◌//◌
+from std.Bool use Bool, false, true
+from std.Path use ◌≡◌
+
+abbrev pub q : ℝ
+q = rat (1 // 1024)
+
+abbrev pub t : ℕ → ℝ
+t k = whole k * q
+
+abbrev pub ideal : Bool → ℝ → ℝ → ℝ × ℝ
+ideal false = E.midpoint
+ideal true = E.dormand_prince
+
+reliable : (b : Bool) → E.Reliable (ideal b)
+reliable false = E.midpoint_reliable
+reliable true = E.dp_reliable
+
+upper_eq : (b : Bool) (x h : ℚ) → rat (Q.◌*◌ x (high b h)) ≡ (ideal b (rat h) (rat x)).0
+upper_eq false x h = simp (rat-mul, rat-add) (ring (reify atom) unfold alike in tt)
+upper_eq true x h = simp (rat-mul, rat-add) (ring (reify atom) unfold alike in tt)
+
+lower_eq : (b : Bool) (x h : ℚ) → rat (Q.◌*◌ x (low b h)) ≡ (ideal b (rat h) (rat x)).1
+lower_eq false x h = simp (rat-mul, rat-add) (ring (reify atom) unfold alike in tt)
+lower_eq true x h = simp (rat-mul, rat-add) (ring (reify atom) unfold alike in tt)
+
+abbrev pub cost : Bool → ℝ
+cost b = rat (allowance (tolerance b)) + rat epsilon + rat epsilon + rat epsilon * whole 1024
+
+abbrev pub target : Bool → ℝ
+target false = rat (1 // 32768)
+target true = rat (1 // 1073741824)
+
+cost_ok : (b : Bool) → (𝟘 ≤ cost b) × (rat (7 // 4) * cost b ≤ target b) × (target b ≤ rat (1 // 4))
+cost_ok false = rw (threshold_value false) (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt,
+    lin (zero-≤-one ℝ) (reify atom) unfold follows in tt,
+    lin (zero-≤-one ℝ) (reify atom) unfold follows in tt)
+cost_ok true = rw (threshold_value true) (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt,
+    lin (zero-≤-one ℝ) (reify atom) unfold follows in tt,
+    lin (zero-≤-one ℝ) (reify atom) unfold follows in tt)
+
+abbrev Safe : Bool → ℕ → Float → Type 0
+Safe b k y = IsFinite y × (abs (value y - exp (t k)) ≤ (exp (t k) - 𝟙) * cost b)
+
+-- The same invariant closes the input-range hypothesis of the next trial
+-- and gives the error at whichever tick the controller has reached.
+reachable : (b : Bool) (k : ℕ) (x : Float)
+    → k ≤ℕ 1024
+    → Safe b k x
+    → Bounded x × (abs (value x - exp (t k)) ≤ target b)
+reachable b k x clock (f, ih) =
+    let (a, c, d) = cost_ok b in
+    let time_bound : t k ≤ 𝟙 = lin (whole_mono ℝ k 1024 clock) (reify atom) unfold follows in tt in
+    let high_bound = exp_cap _ time_bound in
+    let bound : abs (value x - exp (t k)) ≤ target b =
+      lin (ih & high_bound ✕ a & c) (reify atom) unfold follows in tt in
+    let (p, r) = ≤±_of_abs-≤ _ _ bound in
+    let size : abs (value x) ≤ whole 3 =
+      abs-≤ _ _ (lin (p & d & exp_nonneg (t k)) (reify atom) unfold follows in tt,
+        lin (r & d & high_bound) (reify atom) unfold follows in tt) in
+    ((f, rat_reflects _ _ (rw (rat-abs ℝ_algebra (val x)) size)), bound)
+
+take : (b : Bool) (k h : ℕ) (x : Float)
+    → 0 <ℕ h
+    → k +ℕ h ≤ℕ 1024
+    → Safe b k x
+    → passes (pair b) (accept (tolerance b)) h x ≡ true
+    → Safe b (k +ℕ h) (pair b h x).0
+take b k h x pos end safe ok =
+    let actual = pair b h x in
+    let exact = ideal b (t h) (value x) in
+    let ((fh, ph), (_, pl)) = trial b h x pos omega (reachable b k x omega safe).0 in
+    let e = rat {R = ℝ} epsilon in
+    let clock : rat {R = ℝ} (time h) ≡ t h = rat-mul _ _ in
+    let u : abs (value actual.0 - exact.0) ≤ e =
+      rw (upper_eq b (val x) (time h), clock) at (lift_near _ _ _ ph) in
+    let v : abs (value actual.1 - exact.1) ≤ e =
+      rw (lower_eq b (val x) (time h), clock) at (lift_near _ _ _ pl) in
+    let tol = rat {R = ℝ} (allowance (tolerance b)) in
+    let gap : abs (value actual.0 - value actual.1) ≤ tol =
+      let bound = rat_mono _ _ (accepted_gap _ actual.0 actual.1 ok).2 in
+      rw (rat-abs ℝ_algebra _, rat-sub _ _) at bound in
+    let small : t h ≤ 𝟙 = lin (whole_mono ℝ h 1024 omega) (reify atom) unfold follows in tt in
+    let hh : 𝟘 ≤ t h = lin (whole_nonneg ℝ h) (reify atom) unfold follows in tt in
+    let floor : q ≤ t h = lin (whole_mono ℝ 1 h pos) (reify atom) unfold follows in tt in
+    let rec =
+      E.one_trial (t h) q (whole 1024) tol e e (value x) _ _ _ _ (exp (t k))
+        (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt) (whole_nonneg ℝ 1024) floor hh
+        (ring (reify atom) unfold alike in tt) (reliable b _ _ hh small) u v gap in
+    (fh,
+      rw (whole-add {R = ℝ} k h, add-mul (whole k) (whole h) q, exp-add (t k) (t h))
+        (lin (rec & exp_nonneg (t h) ✕ safe.1 & exp_lower (t h) ✕ (cost_ok b).0) (reify atom)
+          unfold follows in tt))
+
+abbrev pub run : Bool → ℕ → ℕ → ℕ × Float
+run b n first = result_at (pair b) (accept (tolerance b)) n first one
+
+invariant : (b : Bool) (n first : ℕ) → n ≤ℕ 1024 → Safe b (run b n first).0 (run b n first).1
+invariant b n first last =
+    let I = λ (left : ℕ) (y : Float). (left ≤ℕ n) × Safe b (n -ℕ left) y in
+    let zero_time : n -ℕ n ≡ 0 = omega in
+    let seed : Safe b 0 one = (tt,
+      rw (one_value, zero-mul q, exp-zero)
+        (lin (scalar.self 𝟙) (reify atom) unfold follows in tt)) in
+    let step : (left h : ℕ) (y : Float)
+        → 0 <ℕ h
+        → h ≤ℕ left
+        → I left y
+        → passes (pair b) (accept (tolerance b)) h y ≡ true
+        → I (left -ℕ h) (pair b h y).0 =
+      λ left h y pos room ih ok.
+        let eq : n -ℕ (left -ℕ h) ≡ (n -ℕ left) +ℕ h = omega ih.0 in
+        (omega ih.0, rw eq (take b _ _ _ pos (omega ih.0) ih.1 ok)) in
+    let test = accept (tolerance b) in
+    (preserve (pair b) test I step (3 *ℕ n) (initial n first one) (start (pair b) test n first one)
+      (omega, rw zero_time seed)).1
+
+-- Arbitrary initial request, including zero and requests longer than the interval.
+-- Neither accepting each trial nor reaching the endpoint is a hypothesis.
+pub certified : (b : Bool) (n first : ℕ)
+    → n ≤ℕ 1024
+    → let out = run b n first in
+      (out.0 ≡ n) × IsFinite out.1 × (abs (value out.1 - exp (t n)) ≤ target b)
+certified b n first last =
+    let out = run b n first in
+    let (le, stop) = result_status (pair b) (accept (tolerance b)) n first one in
+    let (bounded, err) = reachable b out.0 out.1 omega (invariant b n first last) in
+    let yes = minimum_passes b out.1 bounded in
+    let done : out.0 ≡ n = grind (stop, yes) in (done, bounded.0, rw done at err)

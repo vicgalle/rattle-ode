@@ -1,0 +1,63 @@
+-- Taylor brackets for the phase analysis of the oscillator.
+from RattleFloats.Solve.Real use atom, follows, lin, of_≡, ◌&◌
+from reals.Analysis.Deriv use antitone, identity, minus, monotone, plus, power, scaled
+from reals.Analysis.Trig use cos, cos-zero, cos_deriv, cos_upper, sin, sin-zero, sin_deriv
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use rat, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_refl
+from reals.Rational.Rat use ◌//◌
+
+abbrev pub s5 : ℝ → ℝ
+s5 x = x - rat (1 // 6) * x ^ 3 + rat (1 // 120) * x ^ 5
+
+abbrev pub c6 : ℝ → ℝ
+c6 x = 𝟙 - ½ * x ^ 2 + rat (1 // 24) * x ^ 4 - rat (1 // 720) * x ^ 6
+
+abbrev pub s7 : ℝ → ℝ
+s7 x = s5 x - rat (1 // 5040) * x ^ 7
+
+abbrev pub c8 : ℝ → ℝ
+c8 x = c6 x + rat (1 // 40320) * x ^ 8
+
+pub upper5 : (x : ℝ) → 𝟘 ≤ x → sin x ≤ s5 x
+upper5 x h =
+    let d3 = plus identity (minus (scaled (rat (1 // 6)) (power 2))) in
+    let d5 = plus d3 (scaled (rat (1 // 120)) (power 4)) in
+    let d = plus (sin_deriv 𝟘 x) (minus d5) in
+    let drop =
+      antitone d 𝟘 x (≤_refl _, h) (h, ≤_refl _) h
+        λ t ht. lin (cos_upper t ht.0) (reify atom) unfold follows in tt in
+    lin (drop & of_≡ (sin-zero {R = ℝ})) (reify atom) unfold follows in tt
+
+pub lower6 : (x : ℝ) → 𝟘 ≤ x → c6 x ≤ cos x
+lower6 x h =
+    let d4 = plus (scaled ½ (power 1)) (minus (scaled (rat (1 // 24)) (power 3))) in
+    let d6 = plus d4 (scaled (rat (1 // 720)) (power 5)) in
+    let d = plus (cos_deriv 𝟘 x) d6 in
+    let rise =
+      monotone d 𝟘 x (≤_refl _, h) (h, ≤_refl _) h
+        λ t ht. lin (upper5 t ht.0) (reify atom) unfold follows in tt in
+    lin (rise & of_≡ (cos-zero {R = ℝ})) (reify atom) unfold follows in tt
+
+pub lower7 : (x : ℝ) → 𝟘 ≤ x → s7 x ≤ sin x
+lower7 x h =
+    let d3 = plus identity (minus (scaled (rat (1 // 6)) (power 2))) in
+    let d5 = plus d3 (scaled (rat (1 // 120)) (power 4)) in
+    let d7 = plus d5 (minus (scaled (rat (1 // 5040)) (power 6))) in
+    let d = plus (sin_deriv 𝟘 x) (minus d7) in
+    let rise =
+      monotone d 𝟘 x (≤_refl _, h) (h, ≤_refl _) h
+        λ t ht. lin (lower6 t ht.0) (reify atom) unfold follows in tt in
+    lin (rise & of_≡ (sin-zero {R = ℝ})) (reify atom) unfold follows in tt
+
+pub upper8 : (x : ℝ) → 𝟘 ≤ x → cos x ≤ c8 x
+upper8 x h =
+    let d4 = plus (scaled ½ (power 1)) (minus (scaled (rat (1 // 24)) (power 3))) in
+    let d6 = plus d4 (scaled (rat (1 // 720)) (power 5)) in
+    let d8 = plus d6 (minus (scaled (rat (1 // 40320)) (power 7))) in
+    let d = plus (cos_deriv 𝟘 x) d8 in
+    let drop =
+      antitone d 𝟘 x (≤_refl _, h) (h, ≤_refl _) h
+        λ t ht. lin (lower7 t ht.0) (reify atom) unfold follows in tt in
+    lin (drop & of_≡ (cos-zero {R = ℝ})) (reify atom) unfold follows in tt

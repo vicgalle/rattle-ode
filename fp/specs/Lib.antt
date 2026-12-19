@@ -1,0 +1,66 @@
+-- Operations of the binary64 adapters, in Rattle's IEEE 754 semantics.
+from Prim.Native.Nat use ℕ
+from RattleIeee.Arithmetic use add, div, mul, sub
+from RattleIeee.Compare use le, lt
+from RattleIeee.Convert use of_int
+from RattleIeee.Float use Float, binary64, canonicalize, fin, inf, neg, with_sign
+from RattleIntegers.Integer use negsuc, pos
+from std.Bool use Bool, cond, false, true, ◌&&◌
+
+abbrev pub plus : Float → Float → Float
+plus = add binary64
+
+abbrev pub times : Float → Float → Float
+times = mul binary64
+
+abbrev pub integer : ℕ → Float
+integer k = of_int binary64 (pos k)
+
+abbrev pub half : Float → Float
+half = times (fin false 1 (negsuc 0))
+
+abbrev pub third : Float → Float
+third x = div binary64 x (fin false 3 (pos 0))
+
+abbrev pub fraction : Bool → ℕ → ℕ → Float
+fraction negative n d =
+    let c = div binary64 (integer n) (integer d) in cond negative (canonicalize (neg c)) c
+
+abbrev pub mix : Float → Bool → ℕ → ℕ → Float → Float
+mix x negative n d k = plus x (times (fraction negative n d) k)
+
+abbrev pub slope : (Float → Float) → Float → Float → Float
+slope f h y = times h (f y)
+
+abbrev pub correction : (Float → Float) → Float → Float → Float → Float
+correction f h y z = plus y (slope f h z)
+
+abbrev pub duration : Float → ℕ → Float
+duration q ticks = times (integer ticks) q
+
+-- Abstract over the shared tableau so these primitive specs also check alone.
+abbrev pub trials :
+    ((Float → Float → Float) → (Float → Float) → Float → Float × Float)
+    → ((Float → Float) → (Float → Bool → ℕ → ℕ → Float → Float) → Float → Float × Float)
+    → (Float → Float)
+    → Float
+    → Bool
+    → ℕ
+    → Float
+    → Float × Float
+trials rk dp f q fifth ticks y =
+    let h = duration q ticks in cond fifth (dp (slope f h) mix y) (rk plus (slope f (half h)) y)
+
+-- An unordered comparison fails. Reject infinite tolerances as well.
+abbrev pub accept : Float → Float → Float → Bool
+accept tol high low = lt tol (inf false) && le (with_sign false (sub binary64 high low)) tol
+
+abbrev pub kick : Float → Float → Float → Float
+kick h q v = plus v (times (times (fin true 1 (negsuc 0)) h) q)
+
+abbrev pub drift : Float → Float → Float → Float
+drift h v q = plus q (times h v)
+
+-- Direct backward Euler for y' = -lambda y, z = lambda h.
+abbrev pub decay : Float → Float → Float
+decay z y = div binary64 y (plus (fin false 1 (pos 0)) z)

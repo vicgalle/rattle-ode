@@ -1,0 +1,14 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.ode.crate.given use integrate-given
+from Rattle.ode.specs use Correct, Fits, State
+
+abbrev pub integrate {𝓁} : integrate-given {𝓁, _}
+integrate = record {
+  loop-k = λ now.
+      let s : State = (now.args.x0, now.args.v0, now.args.a0) in
+      let y : State = (now.x, now.v, now.a) in
+      (now.k ≤ now.args.steps) × Fits now.k y × Correct s now.args.jerk now.k y;
+  loop-k-measure = λ now. now.steps - now.k;
+}

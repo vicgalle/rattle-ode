@@ -1,0 +1,141 @@
+-- Supply bounds for one scalar right-hand side. Every call can have
+-- both a displaced input and a rounded output.
+from Prim.Native.Nat use ℕ
+from RattleFloats.Ieee use Float, fin
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌, ◌✕◌
+from RattleFloats.Value use IsFinite, val
+from RattleIntegers.Integer use negsuc
+use convergence.Enclosure as B
+from convergence.Enclosure use Ball, Good, Near, certificate, constant, variable
+from convergence.Stages use third, third_value, weight
+from native.Rat.Dec use T, and_left, and_right
+from ode use dp54, rk21, rk4
+use odefloat as F
+from reals.Rational.Rat use abs, computes, leb, nat, neg, ℚ, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use leb→≤, ℚ_algebra, ≤_trans
+from reals.Solver.Order use abs_nonneg
+from std.Bool use Bool, cond, false, ◌&&◌
+
+-- R is the radius of the interval on which the contract holds. M bounds
+-- the exact field, L its Lipschitz constant, eta the evaluation error at
+-- each machine input. No arithmetic properties of the callback are assumed
+-- outside that interval.
+pub record Field (R M L eta : ℚ) : Type 1 where
+  pub exact : ℚ → ℚ
+  pub eval : Float → Float
+  pub positive : 𝟘 ≤ L
+  pub size : (x : ℚ) → abs x ≤ R → abs (exact x) ≤ M
+  pub lip : (x y : ℚ) → abs x ≤ R → abs y ≤ R → abs (exact x - exact y) ≤ L * abs (x - y)
+  pub error : (x : Float)
+      → IsFinite x
+      → abs (val x) ≤ R
+      → IsFinite (eval x) × Near eta (val (eval x)) (exact (val x))
+
+mod _ {R M L eta : ℚ} (f : Field R M L eta) where
+  pub sound : (x : Ball)
+      → T (x.ready && leb (x.size + x.err) R)
+      → Good (f.eval x.actual) (f.exact x.ideal) M (eta + L * x.err)
+  sound x ok =
+      let (fx, size, e) = x.sound (and_left _ _ ok) in
+      let range = leb→≤ _ _ (and_right _ _ ok) in
+      let raw = ≤_trans _ _ _ (B.range _ _ _ _ size e) range in
+      let ideal : abs x.ideal ≤ R =
+        lin (size & e & abs_nonneg ℚ_algebra (val x.actual - x.ideal) & range) (reify atom)
+          unfold follows in tt in
+      let (fy, (a, b)) = f.error _ fx raw in
+      let c = B.smaller _ _ (f.lip _ _ raw ideal) in
+      let k = f.positive ✕ e in
+      (fy, f.size _ ideal,
+        B.absolute _ _ _ (lin (a & c.0 & k) (reify atom) unfold follows in tt,
+          lin (b & c.1 & k) (reify atom) unfold follows in tt))
+
+  abbrev pub enclose : Ball → Ball
+  enclose x = record {
+    actual = f.eval x.actual;
+    ideal = f.exact x.ideal;
+    size = M;
+    err = eta + L * x.err;
+    ready = x.ready && leb (x.size + x.err) R;
+    sound = sound x;
+  }
+
+  abbrev pub increment : Ball → Ball → Ball
+  increment h x = B.times (B.times (constant (fin false 1 (negsuc 0)) (1 // 2)) h) (enclose x)
+
+  abbrev pub midpoint : Ball → Ball → Ball × Ball
+  midpoint h = rk21 B.plus (increment h)
+
+  abbrev pub classical : Ball → Ball → Ball
+  classical h = rk4 B.plus (increment h) third
+
+  abbrev pub dormand : Ball → Ball → Ball × Ball
+  dormand h = dp54 (λ x. B.times h (enclose x)) weight
+
+  abbrev pub correct : Ball → Ball → Ball → Ball
+  correct h y x = B.plus y (B.times h (enclose x))
+
+-- A reusable set of sufficient bounds. The user proves only the field
+-- contract on [-4,4]. The solver proves all of its own stage bounds.
+abbrev pub eta : ℚ
+eta = 1 // 17592186044416
+
+abbrev pub rho : ℚ
+rho = 1 // 140737488355328
+
+abbrev pub Model : Type 1
+Model = Field (nat 4) (nat 16) (nat 8) eta
+
+abbrev pub Input : Float → Type 0
+Input x = IsFinite x × (abs (val x) ≤ nat 2)
+
+abbrev pub Small : Float → Type 0
+Small h = IsFinite h × (abs (val h) ≤ 1 // 256)
+
+abbrev pub Close : Float → ℚ → Type 0
+Close x a = IsFinite x × Near rho (val x) a
+
+abbrev mix : ℚ → Bool → ℕ → ℕ → ℚ → ℚ
+mix q b n d k = q + cond b (neg (n // d)) (n // d) * k
+
+mod _ (f : Model) (h x : Float) (small : Small h) (start : Input x) where
+  abbrev dt : Ball
+  dt = variable h _ small.0 small.1
+
+  abbrev y : Ball
+  y = variable x _ start.0 start.1
+
+  abbrev half : ℚ → ℚ
+  half q = (1 // 2) * val h * f.exact q
+
+  pub rk21_error :
+      let actual = rk21 F.plus (F.slope f.eval (F.half h)) x in
+      let ideal = rk21 (λ a b. a + b) half (val x) in
+      Close actual.0 ideal.0 × Close actual.1 ideal.1
+  rk21_error =
+      let c = midpoint f dt y in
+      (certificate c.0 _ (unfold val computes in tt) unfold val computes in tt,
+        certificate c.1 _ (unfold val computes in tt) unfold val computes in tt)
+
+  pub rk4_error :
+      Close
+        (rk4 F.plus (F.slope f.eval (F.half h)) F.third x)
+        (rk4 (λ a b. a + b) half (λ a. a * (1 // 3)) (val x))
+  rk4_error =
+      let c = classical f dt y in
+      let p = certificate c rho (unfold val computes in tt) unfold val computes in tt in
+      rw third_value at p
+
+  pub dp54_error :
+      let actual = dp54 (F.slope f.eval h) F.mix x in
+      let ideal = dp54 (λ q. val h * f.exact q) mix (val x) in
+      Close actual.0 ideal.0 × Close actual.1 ideal.1
+  dp54_error =
+      let c = dormand f dt y in
+      (certificate c.0 _ (unfold val computes in tt) unfold val computes in tt,
+        certificate c.1 _ (unfold val computes in tt) unfold val computes in tt)
+
+  pub correction_error :
+      (z : Float) → Input z → Close (F.correction f.eval h x z) (val x + val h * f.exact (val z))
+  correction_error z good =
+      let u = variable z _ good.0 good.1 in
+      certificate (correct f dt y u) rho (unfold val computes in tt) unfold val computes in tt

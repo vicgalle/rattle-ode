@@ -1,0 +1,96 @@
+-- State spaces, numerical methods, error estimates and binary64 examples.
+pub mod Propagation
+pub mod Adaptive
+pub mod Perturbation
+pub mod Taylor
+pub mod Midpoint
+pub mod RK4
+pub mod OrderOne
+pub mod OrderFour
+pub mod OrderFive
+pub mod DormandPrince
+pub mod Verlet
+pub mod Implicit
+pub mod Oscillator
+pub mod TrigBounds
+pub mod PhaseError
+pub mod Motion
+mod Checks
+pub mod Examples
+pub mod Growth
+pub mod GrowthDP
+pub mod Estimator
+pub mod Enclosure
+pub mod Stages
+pub mod ScalarStages
+pub mod QuadraticField
+pub mod Quadratic
+pub mod RoundedRun
+pub mod RoundedVerlet
+pub mod RoundedDecay
+pub mod RoundedPicard
+pub mod DecaySolution
+pub mod RoundedAcceptance
+pub mod Trials
+pub mod AdaptiveGrowth
+pub mod PredatorPrey
+pub mod Audit
+pub mod PopulationCheck
+pub mod PopulationInvariant
+pub mod Binary64
+pub mod BlindSpot
+pub mod RoundedGrowth
+from reals.Analysis.Exp use exp
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, ½, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_refl
+from reals.Field.Size use abs-≤, mul-sub, ≤±-sub_self
+from reals.Field.Solve use algebra, alike, over, reify, ring
+use reals.Solver.Order
+from std.Path use ◌≡◌
+
+-- Only the following inequalities about the state space are used. They hold
+-- for the distance induced by any norm, independently of the dimension.
+pub record Space (V : Type 1) : Type 1 where
+  pub add : V → V → V
+  pub scale : ℝ → V → V
+  pub dist : V → V → ℝ
+  pub nonneg : (x y : V) → 𝟘 ≤ dist x y
+  pub self : (x : V) → dist x x ≤ 𝟘
+  pub triangle : (x y z : V) → dist x z ≤ dist x y + dist y z
+  pub add_bound : (x y u v : V) → dist (add x u) (add y v) ≤ dist x y + dist u v
+  pub scale_bound : (a : ℝ) (x y : V) → 𝟘 ≤ a → dist (scale a x) (scale a y) ≤ a * dist x y
+
+-- A concrete instance for scalar ODEs.
+pub split_diff : (x y z : ℝ) → x - z ≡ (x - y) + (y - z)
+split_diff = over (algebra ℝ) 3 _ λ ρ. simp reify (ring _ _ _ _ unfold alike in tt)
+
+pub pair_diff : (x y u v : ℝ) → x + u - (y + v) ≡ (x - y) + (u - v)
+pair_diff = over (algebra ℝ) 4 _ λ ρ. simp reify (ring _ _ _ _ unfold alike in tt)
+
+abbrev pub scalar : Space ℝ
+scalar = record {
+  add = λ x y. x + y;
+  scale = λ a x. a * x;
+  dist = λ x y. abs (x - y);
+  nonneg = λ x y. Order.abs_nonneg (algebra ℝ) (x - y);
+  self = λ x. abs-≤ _ _ (≤±-sub_self x 𝟘 (≤_refl _));
+  triangle = λ x y z. rw (split_diff x y z) (Order.abs-add (algebra ℝ) (x - y) (y - z));
+  add_bound = λ x y u v. rw (pair_diff x y u v) (Order.abs-add (algebra ℝ) (x - y) (u - v));
+  scale_bound = λ a x y ha.
+      rw
+        (← mul-sub a x y, Order.abs-mul (algebra ℝ) a (x - y), Order.abs_of_nonneg (algebra ℝ) a ha)
+        (≤_refl _);
+}
+
+mod _ {V : Type 1} (s : Space V) (f : V → V) where
+  abbrev pub Lipschitz : ℝ → Type 1
+  Lipschitz L = (x y : V) → s.dist (f x) (f y) ≤ L * s.dist x y
+
+  abbrev pub half : ℝ → V → V
+  half h x = s.scale (½ * h) (f x)
+
+-- A bound for the complete one-step map, independent of how it was built.
+abbrev pub Stable : {V : Type 1} → Space V → (V → V) → ℝ → ℝ → Type 1
+Stable s advance h L = (x y : _) → s.dist (advance x) (advance y) ≤ exp (L * h) * s.dist x y

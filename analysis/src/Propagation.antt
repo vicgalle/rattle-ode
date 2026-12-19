@@ -1,0 +1,132 @@
+-- Discrete Gronwall and convergence for an arbitrary stable method of order p.
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌ as ◌<ℕ◌
+from convergence use Space, Stable
+from ode use iterate
+from reals.Analysis.Exp use exp, exp-whole-mul, exp_lower, exp_mono, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use inv, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use
+    mul-inv, mul-one, mul-zero, mul_assoc, mul_left_comm, mul_nonneg, not-≤_of_<, one-mul, ≤_of_<,
+    ≤_trans
+from reals.Field.Sequence use Converges, Converges-const, Converges-mul, squeeze
+from reals.Field.Size use ^_nonneg, add-le-add, mul_cancel
+from reals.Field.Solve use algebra, fold-rat, follows, lin, over, reify, ◌&◌, ◌✕◌
+from std.Logic use inr
+from std.Path use subst
+
+-- One step of the scalar induction. E = exp(Lh), P = E^k.
+-- L h B ≤ (E - 1) B absorbs the new local error.
+pub propagate : (h L B e next E P : ℝ)
+    → 𝟘 ≤ L
+    → 𝟘 ≤ B
+    → 𝟘 ≤ E
+    → 𝟙 + L * h ≤ E
+    → next ≤ E * e + h * B
+    → L * e ≤ (P - 𝟙) * B
+    → L * next ≤ (E * P - 𝟙) * B
+propagate = over (algebra ℝ) 7 _ λ ρ.
+    simp (reify, fold-rat ρ)
+      λ hl hc he lower recurrence ih.
+        lin ((hl ✕ recurrence) & (he ✕ ih) & (hc ✕ lower)) unfold follows in tt
+
+pub start_bound : (L B e : ℝ) → 𝟘 ≤ L → e ≤ 𝟘 → L * e ≤ (𝟙 - 𝟙) * B
+start_bound =
+    over (algebra ℝ) 3 _ λ ρ. simp (reify, fold-rat ρ) λ hl he. lin (hl ✕ he) unfold follows in tt
+
+-- Discrete Gronwall estimate, with the local bound needed only on the steps taken.
+pub budget_gronwall : (h L B : ℝ)
+    → 𝟘 ≤ L
+    → 𝟘 ≤ B
+    → (err : ℕ → ℝ) → err 0 ≤ 𝟘
+    → (n : ℕ) → ((k : ℕ) → k <ℕ n → err (suc k) ≤ exp (L * h) * err k + h * B)
+    → L * err n ≤ (exp (L * h) ^ n - 𝟙) * B
+budget_gronwall h L B hl hc err init zero rec = start_bound L B (err 0) hl init
+budget_gronwall h L B hl hc err init (suc n) rec =
+    propagate h L B (err n) (err (suc n)) (exp (L * h)) (exp (L * h) ^ n) hl hc (exp_nonneg _)
+      (exp_lower _) (rec n omega) (budget_gronwall h L B hl hc err init n λ k lt. rec k omega)
+
+-- Bound the amplification uniformly over all step counts with n h ≤ T.
+clock_order : (n h L T : ℝ) → 𝟘 ≤ L → n * h ≤ T → n * (L * h) ≤ L * T
+clock_order =
+    over (algebra ℝ) 4 _ λ ρ. simp (reify, fold-rat ρ) λ hl ht. lin (hl ✕ ht) unfold follows in tt
+
+enlarge : (P Q B : ℝ) → 𝟘 ≤ B → P ≤ Q → (P - 𝟙) * B ≤ (Q - 𝟙) * B
+enlarge =
+    over (algebra ℝ) 3 _ λ ρ. simp (reify, fold-rat ρ) λ hb le. lin (hb ✕ le) unfold follows in tt
+
+pub amplification : (n : ℕ) (h L T : ℝ) → 𝟘 ≤ L → whole n * h ≤ T → exp (L * h) ^ n ≤ exp (L * T)
+amplification n h L T hl ht =
+    rw (← exp-whole-mul n (L * h)) (exp_mono _ _ (clock_order _ h L T hl ht))
+
+-- B is the allowed defect per unit time. This covers either truncation
+-- alone or truncation plus a separate perturbation at every update.
+pub budget_bound : (h L T B : ℝ) (positive : 𝟘 < L)
+    → 𝟘 ≤ B
+    → (err : ℕ → ℝ) → err 0 ≤ 𝟘
+    → (n : ℕ) → whole n * h ≤ T
+    → ((k : ℕ) → k <ℕ n → err (suc k) ≤ exp (L * h) * err k + h * B)
+    → err n ≤ inv L (inr positive) * ((exp (L * T) - 𝟙) * B)
+budget_bound h L T B positive hb err init n ht recurrence =
+    let hl = ≤_of_< _ _ positive in
+    let bound = budget_gronwall h L B hl hb err init n recurrence in
+    let uniform = ≤_trans _ _ _ bound (enlarge _ _ B hb (amplification n h L T hl ht)) in
+    let rhs = (exp (L * T) - 𝟙) * B in
+    mul_cancel L (err n) (inv L (inr positive) * rhs) (not-≤_of_< _ _ positive)
+      (rw (← mul_assoc L (inv L (inr positive)) rhs, mul-inv L (inr positive), one-mul rhs) uniform)
+
+-- The local error is measured from an exact restart at each reference
+-- point, only for k < n. The numerical and reference initial data agree.
+pub exact_bound : {V : Type 1} (s : Space V) (advance : V → V) (p : ℕ) (h L C T : ℝ)
+    → 𝟘 ≤ h
+    → (positive : 𝟘 < L) → 𝟘 ≤ C
+    → Stable s advance h L
+    → (reference : ℕ → V) (n : ℕ) → whole n * h ≤ T
+    → ((k : ℕ) → k <ℕ n → s.dist (advance (reference k)) (reference (suc k)) ≤ C * h ^ suc p)
+    → s.dist (iterate advance (reference 0) n) (reference n)
+      ≤ inv L (inr positive) * ((exp (L * T) - 𝟙) * (C * h ^ p))
+exact_bound s advance p h L C T hh positive hc stable reference n ht local =
+    let y = iterate advance (reference 0) in
+    let err = λ (k : ℕ). s.dist (y k) (reference k) in
+    let recurrence : (k : ℕ) → k <ℕ n → err (suc k) ≤ exp (L * h) * err k + C * h ^ suc p = λ k lt.
+      ≤_trans _ _ _ (s.triangle (y (suc k)) (advance (reference k)) (reference (suc k)))
+        (add-le-add _ _ _ _ (stable (y k) (reference k)) (local k lt)) in
+    budget_bound h L T (C * h ^ p) positive (mul_nonneg _ _ hc (^_nonneg h p hh)) err
+      (s.self (reference 0)) n ht λ k lt. rw (mul_left_comm h C (h ^ p)) (recurrence k lt)
+
+scale_limit : (a : ℝ) (u : ℕ → ℝ) → Converges u 𝟘 → Converges (λ i. a * u i) 𝟘
+scale_limit a u lim =
+    subst (Converges λ i. a * u i) (mul-zero a)
+      (Converges-mul (λ _. a) u a 𝟘 (Converges-const a) lim)
+
+power_limit : (p : ℕ) (h : ℕ → ℝ) → Converges h 𝟘 → Converges (λ i. h i ^ suc p) 𝟘
+power_limit zero h lim =
+    subst (Converges λ i. h i * 𝟙) (mul-one 𝟘)
+      (Converges-mul h (λ _. 𝟙) 𝟘 𝟙 lim (Converges-const 𝟙))
+power_limit (suc p) h lim =
+    subst (Converges λ i. h i ^ suc (suc p)) (mul-zero 𝟘)
+      (Converges-mul h (λ i. h i ^ suc p) 𝟘 𝟘 lim (power_limit p h lim))
+
+-- Refine the grid in any manner. The step count may vary with the grid,
+-- while the horizon, Lipschitz constant and local error constant stay fixed.
+pub error_limit :
+    {V : Type 1} (s : Space V) (method : ℝ → V → V) (p : ℕ) (L C T : ℝ) (positive : 𝟘 < L)
+    → 𝟘 ≤ C
+    → ((h : ℝ) → 𝟘 ≤ h → Stable s (method h) h L)
+    → (h : ℕ → ℝ) (n : ℕ → ℕ) (ref : ℕ → ℕ → V) → Converges h 𝟘
+    → ((i : ℕ) → 𝟘 ≤ h i)
+    → ((i : ℕ) → whole (n i) * h i ≤ T)
+    → ((i k : ℕ)
+        → k <ℕ n i
+        → s.dist (method (h i) (ref i k)) (ref i (suc k)) ≤ C * h i ^ suc (suc p))
+    → Converges (λ i. s.dist (iterate (method (h i)) (ref i 0) (n i)) (ref i (n i))) 𝟘
+error_limit s method p L C T positive hc stable h n ref lim hh ht local =
+    let a = inv L (inr positive) in
+    let b = exp (L * T) - 𝟙 in
+    let upper = λ (i : ℕ). a * (b * (C * h i ^ suc p)) in
+    squeeze (λ _. 𝟘) _ upper 𝟘 0
+      (λ i _. (s.nonneg _ _,
+        exact_bound s (method (h i)) (suc p) (h i) L C T (hh i) positive hc (stable (h i) (hh i))
+          (ref i) (n i) (ht i) (local i)))
+      (Converges-const 𝟘)
+      (scale_limit a _ (scale_limit b _ (scale_limit C _ (power_limit p h lim))))

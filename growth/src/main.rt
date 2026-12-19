@@ -1,0 +1,30 @@
+//! Binary64 explicit midpoint for y' = y, y(0) = 1, with h = 2^-16.
+
+#![targets("x86_64-linux")]
+
+#[total]
+pub fn advance(y: f64) -> f64
+    ensures { result ≡ specs.advance y }
+{
+    // 1 + h + h*h/2 = 8590065665 / 2^33, exactly representable.
+    y * 1.000015258905477821826934814453125
+}
+
+#[total]
+pub fn growth(steps: u32) -> f64
+    requires { steps ≤ 65536 }
+    ensures { result ≡ specs.trajectory steps }
+{
+    let mut value = 1.0;
+    let mut k = 0;
+    while k < steps {
+        value = advance(value);
+        k += 1;
+    }
+    value
+}
+
+#[unconfined]
+fn main() {
+    println!("RK2 at t = 1: {}", growth(65536));
+}

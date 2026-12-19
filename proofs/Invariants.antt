@@ -1,0 +1,35 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.steppers.crate.given use adaptive-given, integrate-given, picard-given
+from Rattle.steppers.specs use iterate, picard as iterate_implicit
+from Rattle.steppers.specs.Adaptive use drive, solve
+from std.Path use ◌≡◌
+
+abbrev pub picard {𝓁} : (g : _) → picard-given {𝓁, _} g
+picard g = record {
+  loop-k = λ now.
+      (now.k ≤ now.args.iterations)
+      × (now.guess ≡ iterate_implicit (g.S-Implicit.correction now.args.s.now) now.args.y now.k);
+  loop-k-measure = λ now. now.iterations - now.k;
+}
+
+abbrev pub adaptive {𝓁} : (g : _) → adaptive-given {𝓁, _} g
+adaptive g = record {
+  loop-fuel = λ now.
+      let pair = g.S-Embedded.estimates now.args.s.now in
+      let accept = g.S-Embedded.within now.args.s.now in
+      (now.width ≤ now.left)
+      × (now.left ≤ now.args.ticks)
+      × (drive pair accept now.fuel (now.left, now.width, now.state)
+          ≡ solve pair accept now.args.ticks now.args.first now.args.y);
+  loop-fuel-measure = λ now. now.fuel;
+}
+
+abbrev pub integrate {𝓁} : (g : _) → integrate-given {𝓁, _} g
+integrate g = record {
+  loop-k = λ now.
+      (now.k ≤ now.args.steps)
+      × (now.value ≡ iterate (g.S-Step.advance now.args.s.now) now.args.initial now.k);
+  loop-k-measure = λ now. now.steps - now.k;
+}

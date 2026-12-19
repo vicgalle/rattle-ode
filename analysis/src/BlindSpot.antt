@@ -1,0 +1,164 @@
+-- An embedded estimate can vanish while the true error is arbitrarily
+-- large. Use time as a state component to keep the system autonomous.
+from Prim.Native.Nat use ℕ
+from RattleFloats.Solve.Real use alike, atom, ring
+from RattleIeee.Arithmetic use div, sub
+from RattleIeee.Float use Float, binary64
+from ode use dp54, rk21, rk4
+from ode.Adaptive use result_at
+use odefloat as F
+from reals.Analysis.Deriv use Deriv, identity, minus, plus, power, same, scaled
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use neg, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+from reals.Rational.Rat use ◌//◌
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Path use refl, ◌≡◌
+
+-- Vanishes at every sampled time of all three methods on [0,1].
+abbrev pub rhs : ℝ → ℝ → ℝ
+rhs m t =
+    m
+    * rat (140 // 17)
+    * t
+    * (whole 5 * t - 𝟙)
+    * (whole 10 * t - whole 3)
+    * (whole 2 * t - 𝟙)
+    * (whole 5 * t - whole 4)
+    * (whole 9 * t - whole 8)
+    * (t - 𝟙)
+
+abbrev pub solution : ℝ → ℝ → ℝ
+solution m t =
+    m
+    * (rat (6720 // 17) * t ^ 2
+        - rat (184240 // 51) * t ^ 3
+        + rat (241885 // 17) * t ^ 4
+        - rat (500808 // 17) * t ^ 5
+        + rat (1700650 // 51) * t ^ 6
+        - rat (332000 // 17) * t ^ 7
+        + rat (78750 // 17) * t ^ 8)
+
+pub exact : (m : ℝ) → Deriv 𝟘 𝟙 (solution m) (rhs m)
+exact m =
+    let d2 = scaled (rat (6720 // 17)) (power 1) in
+    let d3 = plus d2 (minus (scaled (rat (184240 // 51)) (power 2))) in
+    let d4 = plus d3 (scaled (rat (241885 // 17)) (power 3)) in
+    let d5 = plus d4 (minus (scaled (rat (500808 // 17)) (power 4))) in
+    let d6 = plus d5 (scaled (rat (1700650 // 51)) (power 5)) in
+    let d7 = plus d6 (minus (scaled (rat (332000 // 17)) (power 6))) in
+    let d8 = plus d7 (scaled (rat (78750 // 17)) (power 7)) in
+    same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt) (scaled m d8)
+
+pub endpoints : (m : ℝ) → (solution m 𝟘 ≡ 𝟘) × (solution m 𝟙 ≡ m)
+endpoints m = (ring (reify atom) unfold alike in tt, ring (reify atom) unfold alike in tt)
+
+abbrev Pair : Type 1
+Pair = ℝ × ℝ
+
+abbrev start : Pair
+start = (𝟘, 𝟘)
+
+abbrev add : Pair → Pair → Pair
+add p k = (p.0 + k.0, p.1 + k.1)
+
+abbrev half : ℝ → Pair → Pair
+half m p = (½, ½ * rhs m p.0)
+
+abbrev mix : Pair → Bool → ℕ → ℕ → Pair → Pair
+mix p minus n d k =
+    let a = rat {R = ℝ} (n // d) in let c = cond minus (neg a) a in add p (c * k.0, c * k.1)
+
+abbrev pub midpoint : ℝ → Pair × Pair
+midpoint m = rk21 add (half m) start
+
+abbrev pub classical : ℝ → Pair
+classical m = rk4 add (half m) (λ k. (rat (1 // 3) * k.0, rat (1 // 3) * k.1)) start
+
+abbrev pub dormand : ℝ → Pair × Pair
+dormand m = dp54 (λ p. (𝟙, rhs m p.0)) mix start
+
+pub midpoint_misses : (m : ℝ) → midpoint m ≡ ((𝟙, 𝟘), (𝟙, 𝟘))
+midpoint_misses m =
+    let t : (midpoint m).0.0 ≡ 𝟙 = ring (reify atom) unfold alike in tt in
+    let a : (midpoint m).0.1 ≡ 𝟘 = ring (reify atom) unfold alike in tt in
+    let b : (midpoint m).1.1 ≡ 𝟘 = ring (reify atom) unfold alike in tt in
+    λ i. ((t i, a i), (t i, b i))
+
+pub classical_misses : (m : ℝ) → classical m ≡ (𝟙, 𝟘)
+classical_misses m =
+    let t : (classical m).0 ≡ 𝟙 = ring (reify atom) unfold alike in tt in
+    let a : (classical m).1 ≡ 𝟘 = ring (reify atom) unfold alike in tt in λ i. (t i, a i)
+
+pub dormand_misses : (m : ℝ) → dormand m ≡ ((𝟙, 𝟘), (𝟙, 𝟘))
+dormand_misses m =
+    let t : (dormand m).0.0 ≡ 𝟙 = ring (reify atom) unfold alike in tt in
+    let u : (dormand m).1.0 ≡ 𝟙 = ring (reify atom) unfold alike in tt in
+    let a : (dormand m).0.1 ≡ 𝟘 = ring (reify atom) unfold alike in tt in
+    let b : (dormand m).1.1 ≡ 𝟘 = ring (reify atom) unfold alike in tt in
+    λ i. ((t i, a i), (u i, b i))
+
+-- A binary64 instance of the same example at m = 17. Scale the clock
+-- to give integer stage times at all seven nodes, even after the rounded
+-- tableau combinations. It advances by 141390 per unit of physical time.
+abbrev pub scaled_rhs : ℝ → ℝ
+scaled_rhs x = rhs (whole 17) (x * rat (1 // 141390))
+
+pub scaled_solution :
+    Deriv {R = ℝ} 𝟘 𝟙 (λ t. whole 141390 * t) (λ _. whole 141390)
+    × Deriv 𝟘 𝟙 (solution (whole 17)) λ t. scaled_rhs (whole 141390 * t)
+scaled_solution =
+    (same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt)
+        (scaled (whole 141390) identity),
+      same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt) (exact (whole 17)))
+
+abbrev State : Type 0
+State = Float × Float
+
+abbrev clock : Float
+clock = F.integer 141390
+
+abbrev factor : Float → ℕ → ℕ → Float
+factor t a b = sub binary64 (F.times (F.integer a) t) (F.integer b)
+
+abbrev pub field : State → State
+field p =
+    let t = div binary64 p.0 clock in
+    let a = F.times (F.integer 140) t in
+    let b = F.times a (factor t 5 1) in
+    let c = F.times b (factor t 10 3) in
+    let d = F.times c (factor t 2 1) in
+    let e = F.times d (factor t 5 4) in
+    let f = F.times e (factor t 9 8) in (clock, F.times f (factor t 1 1))
+
+abbrev sum : State → State → State
+sum p q = (F.plus p.0 q.0, F.plus p.1 q.1)
+
+abbrev blend : State → Bool → ℕ → ℕ → State → State
+blend p b n d k = (F.mix p.0 b n d k.0, F.mix p.1 b n d k.1)
+
+abbrev trial : Bool → ℕ → State → State × State
+trial false n p =
+    let h = F.half (F.integer n) in rk21 sum (λ q. (F.times h (field q).0, F.times h (field q).1)) p
+trial true n p =
+    let h = F.integer n in dp54 (λ q. (F.times h (field q).0, F.times h (field q).1)) blend p
+
+abbrev origin : State
+origin = (F.integer 0, F.integer 0)
+
+abbrev within : State → State → Bool
+within a b = F.accept (F.integer 0) a.0 b.0 && F.accept (F.integer 0) a.1 b.1
+
+-- The two rounded estimates agree on both coordinates. With tolerance
+-- zero, both controllers report successful completion at y = 0.
+pub false_success :
+    (fifth : Bool) → result_at (trial fifth) within 1 1 origin ≡ (1, (clock, F.integer 0))
+false_success false = refl
+false_success true = refl
+
+-- Elapsed ticks and the computed solution coordinate for each controller.
+abbrev output : Bool → ℕ × Float
+output b = let r = result_at (trial b) within 1 1 origin in (r.0, r.1.1)
+
+pub blind : (ℕ × Float) × (ℕ × Float)
+blind = (output false, output true)

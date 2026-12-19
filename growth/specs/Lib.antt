@@ -1,0 +1,35 @@
+-- Midpoint for y' = y at h = 2⁻¹⁶, specialized before rounding.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from RattleIeee.Arithmetic use mul
+from RattleIeee.Float use Float, binary64, fin
+from RattleIntegers.Integer use negsuc, pos
+from RattleSep.Proofs.Ieee.Class use NotNan, is_infinite, is_zero
+from RattleSep.Proofs.Ieee.Nan use is_nan-mul
+from std.Bool use false
+from std.Path use ap, refl, ◌≡◌
+
+abbrev pub factor : Float
+factor = fin false 8590065665 (negsuc 32)
+
+abbrev pub one : Float
+one = fin false 1 (pos 0)
+
+abbrev pub advance : Float → Float
+advance y = mul binary64 y factor
+
+unfoldable pub trajectory : ℕ → Float
+trajectory zero = one
+trajectory (suc k) = advance (trajectory k)
+
+pub next : (k : ℕ) → advance (trajectory k) ≡ trajectory (k + 1)
+unfolding trajectory
+next k = ap trajectory {x = suc k} {y = k + 1} omega
+
+pub start : one ≡ trajectory 0
+unfolding trajectory
+start = refl
+
+-- The multiplier is finite and nonzero, even for an infinite input.
+pub no_nan : (x : Float) → NotNan x → NotNan (advance x)
+unfolding is_infinite is_zero
+no_nan x ok = grind_qf (is_nan-mul binary64 x factor)

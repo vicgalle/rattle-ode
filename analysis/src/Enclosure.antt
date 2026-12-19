@@ -1,0 +1,232 @@
+-- Forward error certificates for arithmetic on IEEE 754 binary64 values.
+-- The same solver can run on Float, on rational values and on these records.
+from RattleFloats.Ieee use Float, add, binary64, div, fin, finite, inf, mul, nan
+from RattleFloats.Ordered use Within
+from RattleFloats.Proofs.FloatOps use InRange, add_val, div_val, mul_val
+from RattleFloats.Proofs.Rounding use fl_error
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from RattleFloats.Value use HasVal, IsFinite, fl, unit_error, val
+from native.Rat.Dec use T, and_left, and_right
+from reals.Rational.Rat use abs, inv, leb, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use leb→≤, ℚ_algebra, ≤_trans
+from reals.Solver.Order use abs-add, abs-mul, abs-≤, abs_nonneg, neg-≤-abs, ≤-abs
+from std.Bool use Bool, true, ◌&&◌
+from std.Path use ◌≡◌
+
+abbrev pub Near : ℚ → ℚ → ℚ → Type 0
+Near e x y = Within ℚ_algebra e x y
+
+pub smaller : (x a : ℚ) → abs x ≤ a → (x ≤ a) × (neg x ≤ a)
+smaller x a h = (≤_trans _ _ _ (≤-abs ℚ_algebra x) h, ≤_trans _ _ _ (neg-≤-abs ℚ_algebra x) h)
+
+pub absolute : (e x y : ℚ) → Near e x y → abs (x - y) ≤ e
+absolute e x y (p, q) =
+    abs-≤ ℚ_algebra _ _ (lin p (reify atom) unfold follows in tt)
+      (lin q (reify atom) unfold follows in tt)
+
+pub within : (e x y : ℚ) → abs (x - y) ≤ e → Near e x y
+within e x y h =
+    let (p, q) = smaller _ _ h in
+    (lin p (reify atom) unfold follows in tt, lin q (reify atom) unfold follows in tt)
+
+sum : (x y a b : ℚ) → abs x ≤ a → abs y ≤ b → abs (x + y) ≤ a + b
+sum x y a b hx hy = lin (hx & hy & abs-add ℚ_algebra x y) (reify atom) unfold follows in tt
+
+pub product : (x y a b : ℚ) → abs x ≤ a → abs y ≤ b → abs (x * y) ≤ a * b
+product x y a b hx hy =
+    let ax = abs_nonneg ℚ_algebra x in
+    let by : 𝟘 ≤ b = ≤_trans _ _ _ (abs_nonneg ℚ_algebra y) hy in
+    rw (abs-mul ℚ_algebra x y) (lin (hx ✕ by & hy ✕ ax) (reify atom) unfold follows in tt)
+
+abbrev pub Good : Float → ℚ → ℚ → ℚ → Type 0
+Good x ideal size err = IsFinite x × (abs ideal ≤ size) × (abs (val x - ideal) ≤ err)
+
+-- ready is a closed, checkable conjunction of all range checks in a straight-line
+-- calculation when the input sizes are known. The ideal ignores every rounding.
+pub record Ball : Type 1 where
+  pub actual : Float
+  pub ideal : ℚ
+  pub size : ℚ
+  pub err : ℚ
+  pub ready : Bool
+  pub sound : T ready → Good actual ideal size err
+
+pub refl_le : (x : ℚ) → x ≤ x
+refl_le x = lin (abs_nonneg ℚ_algebra x) (reify atom) unfold follows in tt
+
+pub exact : (x : ℚ) → abs (x - x) ≤ 𝟘
+exact x = absolute 𝟘 x x (lin (refl_le x) (reify atom) unfold follows in tt,
+    lin (refl_le x) (reify atom) unfold follows in tt)
+
+abbrev pub variable : (x : Float) (a : ℚ) → IsFinite x → abs (val x) ≤ a → Ball
+variable x a f h = record {
+  actual = x;
+  ideal = val x;
+  size = a;
+  err = 𝟘;
+  ready = true;
+  sound = λ _. (f, h, exact _);
+}
+
+pub is_finite : (x : Float) → T (finite x) → IsFinite x
+is_finite (fin _ _ _) h = h
+is_finite (inf _) h = h
+is_finite (nan _ _ _) h = h
+
+-- Include the error in a stored literal or a quotient of two rounded integers.
+-- This compares its computed bits with the intended exact coefficient.
+abbrev pub constant : Float → ℚ → Ball
+constant x q = record {
+  actual = x;
+  ideal = q;
+  size = abs q;
+  err = abs (val x - q);
+  ready = finite x;
+  sound = λ h. (is_finite x h, refl_le _, refl_le _);
+}
+
+-- Any unrounded value of magnitude at most this conservative cap is in range.
+abbrev pub fits : ℚ → Bool
+fits a = leb a (nat 1073741824)
+
+abbrev pub charge : ℚ → ℚ → ℚ
+charge a e = (𝟙 + unit_error binary64) * e + unit_error binary64 * (a + 1 // 65536)
+
+pub range : (raw q a e : ℚ) → abs q ≤ a → abs (raw - q) ≤ e → abs raw ≤ a + e
+range raw q a e h k =
+    let eq : raw ≡ q + (raw - q) = ring (reify atom) unfold alike in tt in rw eq (sum _ _ _ _ h k)
+
+pub rounded : (out : Float) (raw q a e : ℚ)
+    → (InRange binary64 raw → HasVal out (fl binary64 raw))
+    → abs q ≤ a
+    → abs (raw - q) ≤ e
+    → T (fits (a + e))
+    → Good out q a (charge a e)
+rounded out raw q a e op h k allowed =
+    let size = range raw q a e h k in
+    let (u, v) = smaller _ _ (≤_trans _ _ _ size (leb→≤ _ _ allowed)) in
+    let ok : InRange binary64 raw =
+      (lin v (reify atom) unfold follows in tt, lin u (reify atom) unfold follows in tt) in
+    let (finite_out, exact) = op ok in
+    let (a1, a2) = fl_error binary64 raw in
+    let (b1, b2) = within e raw q k in
+    (finite_out, h,
+      rw exact (
+        absolute _ _ _ (lin (size & a1 & b1) (reify atom) unfold follows in tt,
+          lin (size & a2 & b2) (reify atom) unfold follows in tt)))
+
+abbrev pub checks : Ball → Ball → ℚ → ℚ → Bool
+checks x y a e = (x.ready && y.ready) && fits (a + e)
+
+pub checked : (x y : Ball) (a e : ℚ)
+    → T (checks x y a e)
+    → Good x.actual x.ideal x.size x.err × Good y.actual y.ideal y.size y.err × T (fits (a + e))
+checked x y a e h =
+    let prev = and_left _ _ h in
+    (x.sound (and_left _ _ prev), y.sound (and_right _ _ prev), and_right _ _ h)
+
+pub add_correct : (x y : Ball)
+    → T (checks x y (x.size + y.size) (x.err + y.err))
+    → Good
+        (add binary64 x.actual y.actual)
+        (x.ideal + y.ideal)
+        (x.size + y.size)
+        (charge (x.size + y.size) (x.err + y.err))
+add_correct x y h =
+    let ((p, a, r), (q, b, s), ok) = checked x y _ _ h in
+    let eq : val x.actual + val y.actual - (x.ideal + y.ideal)
+        ≡ (val x.actual - x.ideal) + (val y.actual - y.ideal) =
+      ring (reify atom) unfold alike in tt in
+    rounded _ _ _ _ _ (add_val binary64 _ _ p q) (sum _ _ _ _ a b) (rw eq (sum _ _ _ _ r s)) ok
+
+abbrev pub plus : Ball → Ball → Ball
+plus x y =
+    let a = x.size + y.size in
+    let e = x.err + y.err in
+    record {
+      actual = add binary64 x.actual y.actual;
+      ideal = x.ideal + y.ideal;
+      size = a;
+      err = charge a e;
+      ready = checks x y a e;
+      sound = add_correct x y;
+    }
+
+-- Use the full product of both incoming errors as well as the linear terms.
+abbrev pub mixed : Ball → Ball → ℚ
+mixed x y = (x.size + x.err) * y.err + y.size * x.err
+
+pub mul_correct : (x y : Ball)
+    → T (checks x y (x.size * y.size) (mixed x y))
+    → Good
+        (mul binary64 x.actual y.actual)
+        (x.ideal * y.ideal)
+        (x.size * y.size)
+        (charge (x.size * y.size) (mixed x y))
+mul_correct x y h =
+    let ((p, a, r), (q, b, s), ok) = checked x y _ _ h in
+    let dx = val x.actual - x.ideal in
+    let dy = val y.actual - y.ideal in
+    let eq : val x.actual * val y.actual - x.ideal * y.ideal
+        ≡ x.ideal * dy + y.ideal * dx + dx * dy =
+      ring (reify atom) unfold alike in tt in
+    let terms = sum _ _ _ _ (product _ _ _ _ a s) (product _ _ _ _ b r) in
+    let regroup : mixed x y ≡ x.size * y.err + y.size * x.err + x.err * y.err =
+      ring (reify atom) unfold alike in tt in
+    rounded _ _ _ _ _ (mul_val binary64 _ _ p q) (product _ _ _ _ a b)
+      (rw (eq, regroup) (sum _ _ _ _ terms (product _ _ _ _ r s))) ok
+
+abbrev pub times : Ball → Ball → Ball
+times x y =
+    let a = x.size * y.size in
+    let e = mixed x y in
+    record {
+      actual = mul binary64 x.actual y.actual;
+      ideal = x.ideal * y.ideal;
+      size = a;
+      err = charge a e;
+      ready = checks x y a e;
+      sound = mul_correct x y;
+    }
+
+pub certificate : (x : Ball) (rho : ℚ)
+    → T x.ready
+    → x.err ≤ rho
+    → IsFinite x.actual × Near rho (val x.actual) x.ideal
+certificate x rho valid budget =
+    let (f, _, err) = x.sound valid in (f, within _ _ _ (≤_trans _ _ _ err budget))
+
+-- One rounded division by a fixed, finite, nonzero value. In particular
+-- this models RK4's division by three without replacing it by a multiply.
+pub divide_correct : (x : Ball) (y : Float)
+    → IsFinite y
+    → ¬ (val y ≡ 𝟘)
+    → let m = abs (inv (val y)) in
+      T (x.ready && fits (x.size * m + x.err * m))
+      → Good
+          (div binary64 x.actual y)
+          (x.ideal * inv (val y))
+          (x.size * m)
+          (charge (x.size * m) (x.err * m))
+divide_correct x y fy nz h =
+    let (p, a, r) = x.sound (and_left _ _ h) in
+    let d = inv (val y) in
+    let b = refl_le (abs d) in
+    let eq : val x.actual * d - x.ideal * d ≡ (val x.actual - x.ideal) * d =
+      ring (reify atom) unfold alike in tt in
+    rounded _ _ _ _ _ (div_val binary64 _ _ p fy nz) (product _ _ _ _ a b)
+      (rw eq (product _ _ _ _ r b)) (and_right _ _ h)
+
+abbrev pub divide : Ball → (y : Float) → IsFinite y → ¬ (val y ≡ 𝟘) → Ball
+divide x y fy nz =
+    let d = inv (val y) in
+    let a = x.size * abs d in
+    let e = x.err * abs d in
+    record {
+      actual = div binary64 x.actual y;
+      ideal = x.ideal * d;
+      size = a;
+      err = charge a e;
+      ready = x.ready && fits (a + e);
+      sound = divide_correct x y fy nz;
+    }

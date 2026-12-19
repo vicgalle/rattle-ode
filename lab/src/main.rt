@@ -1,0 +1,160 @@
+//! Fixed and adaptive binary64 experiments. Times are integer multiples of the step or tick.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use core::num::MaybeNan;
+use odefloat::{Adaptive, Decay, Field, Growth, Oscillator, Real, Scalar};
+use steppers::{
+    BackwardEuler, Classical, DormandPrince, Midpoint, System, Third, Verlet, adaptive, integrate,
+};
+
+ghost { from RattleIeee.Float use Float };
+ghost { use Rattle.steppers.specs as methods };
+ghost { use Rattle.odefloat.specs as fp };
+
+#[derive(Clone, Copy)]
+struct Reaction;
+
+impl Field for Reaction {
+    ghost rhs = { λ _. specs.quadratic };
+
+    fn eval(&self, y: Real) -> Real {
+        MaybeNan::new(-1.0) * (y * y)
+    }
+}
+
+/// Unit-rate quadratic decay, y' = -y². The solution from 1 is 1/(1+t).
+pub fn reaction(n: u32) -> Real
+    ensures {
+        let half = fp.slope specs.quadratic (fp.half specs.small_step) in
+        result ≡ methods.iterate (methods.rk4 fp.plus half fp.third) (fp.integer 1) n
+    }
+{
+    let s = Scalar { field: Reaction, step: MaybeNan::new(0.00390625) };
+    integrate(&Classical(s), MaybeNan::new(1.0), n)
+}
+
+#[derive(Clone, Copy)]
+struct PredatorPrey;
+
+impl System<(Real, Real)> for PredatorPrey {
+    ghost plus = { λ _. specs.plus };
+    ghost increment = { λ _. specs.half };
+
+    fn add(&self, x: (Real, Real), y: (Real, Real)) -> (Real, Real) {
+        (x.0 + y.0, x.1 + y.1)
+    }
+
+    fn half(&self, p: (Real, Real)) -> (Real, Real) {
+        let one = MaybeNan::new(1.0);
+        let half_step = MaybeNan::new(0.015625);
+        let dx = p.0 * (one - p.1);
+        let dy = p.1 * (p.0 - one);
+        (half_step * dx, half_step * dy)
+    }
+}
+
+impl Third<(Real, Real)> for PredatorPrey {
+    ghost divide = { λ _. specs.third };
+
+    fn third(&self, p: (Real, Real)) -> (Real, Real) {
+        let three = MaybeNan::new(3.0);
+        (p.0 / three, p.1 / three)
+    }
+}
+
+/// x' = x(1-y), y' = y(x-1). The interaction term is shared by the two populations.
+pub fn populations(n: u32) -> (Real, Real)
+    ensures { result ≡ methods.iterate (methods.rk4 specs.plus specs.half specs.third) specs.initial n }
+{
+    let start = (MaybeNan::new(2.0), MaybeNan::new(0.5));
+    integrate(&Classical(PredatorPrey), start, n)
+}
+
+pub fn oscillator(n: u32) -> (Real, Real)
+    ensures {
+        let dt = specs.oscillator_step in
+        result ≡ methods.iterate (methods.verlet (fp.kick dt) (fp.drift dt))
+          (fp.integer 1, fp.integer 0) n
+    }
+{
+    let system = Oscillator { step: MaybeNan::new(0.015625) };
+    integrate(&Verlet(system), (MaybeNan::new(1.0), MaybeNan::new(0.0)), n)
+}
+
+pub fn decay(n: u32) -> Real
+    ensures { result ≡ methods.iterate (fp.decay (fp.integer 9)) (fp.integer 1) n }
+{
+    integrate(&Decay { z: MaybeNan::new(9.0) }, MaybeNan::new(1.0), n)
+}
+
+pub fn automatic(fifth: bool, ticks: u32, first: u32) -> (u64, Real)
+    ensures {
+        let pair = fp.trials methods.rk21 methods.dp54 (λ y. y) specs.tick fifth in
+        result ≡ methods.Adaptive.result_at pair (fp.accept (specs.tolerance fifth))
+          ticks first (fp.integer 1)
+    }
+{
+    let tolerance = if fifth { MaybeNan::new(2.3283064365386962890625e-10) }
+                    else { MaybeNan::new(0.0000152587890625) };
+    let s = Adaptive { field: Growth, tick: MaybeNan::new(0.0009765625), tolerance, fifth };
+    adaptive(&s, MaybeNan::new(1.0), ticks, first)
+}
+
+pub fn fixed_growth(n: u32, m: u32) -> (Real, Real, Real)
+    ensures {
+        let half = fp.times (fp.half specs.small_step) in
+        let a = methods.rk2 fp.plus half in
+        let b = methods.rk4 fp.plus half fp.third in
+        let c = λ (y : Float). (methods.dp54 (fp.times specs.large_step) fp.mix y).0 in
+        let one = fp.integer 1 in
+        result ≡ (methods.iterate a one n, methods.iterate b one n, methods.iterate c one m)
+    }
+{
+    let one = MaybeNan::new(1.0);
+    let s = Scalar { field: Growth, step: MaybeNan::new(0.00390625) };
+    let large = Scalar { field: Growth, step: MaybeNan::new(0.0078125) };
+    let x = integrate(&Midpoint(s), one, n);
+    let y = integrate(&Classical(s), one, n);
+    let z = integrate(&DormandPrince(large), one, m);
+    (x, y, z)
+}
+
+pub fn implicit_growth(corrections: u32) -> Real
+    ensures {
+        result ≡ methods.picard (fp.correction (λ y. y) specs.large_step) (fp.integer 1) corrections
+    }
+{
+    let s = Scalar { field: Growth, step: MaybeNan::new(0.0078125) };
+    let method = BackwardEuler { system: s, corrections };
+    integrate(&method, MaybeNan::new(1.0), 1)
+}
+
+#[unconfined]
+fn show(x: Real) -> f64 {
+    f64::from_bits(x.to_bits())
+}
+
+#[unconfined]
+fn main() {
+    let one = MaybeNan::new(1.0);
+    let (x, y, z) = fixed_growth(256, 128);
+    println!("Growth at t=1    midpoint {}   RK4 {}   DP5 {}", show(x), show(y), show(z));
+    println!("Quadratic decay at t=1   RK4 {}   exact 0.5", show(reaction(256)));
+    let (a, high) = automatic(false, 1024, 1024);
+    let (b, best) = automatic(true, 1024, 1024);
+    println!("Midpoint/Euler   {}/1024 ticks   y={}", a, show(high));
+    println!("DP5(4)           {}/1024 ticks   y={}", b, show(best));
+    let strict = Adaptive { field: Growth, tick: one, tolerance: MaybeNan::new(0.0), fifth: false };
+    let (done, last) = adaptive(&strict, one, 1, 1);
+    println!("Failed tolerance {}/1 ticks      y={}", done, show(last));
+    let (q, v) = oscillator(1048576);
+    println!("Verlet at t=16384   q={}   v={}   energy ratio={}", show(q), show(v), show(q * q + v * v));
+    let (prey, predators) = populations(288);
+    println!("Lotka-Volterra at t=9   prey={}   predators={}", show(prey), show(predators));
+    let guess = implicit_growth(8);
+    println!("Implicit growth at h=1/128 after 8 corrections   {}", show(guess));
+    println!("Stiff decay after 16 steps   {}", show(decay(16)));
+    println!("Stiff decay after 323 and 324 steps   {}   {}", show(decay(323)), show(decay(324)));
+}

@@ -1,0 +1,46 @@
+-- A coupled nonlinear system. The first integral xy exp(-x-y) avoids
+-- taking logarithms and does not need a positivity side condition.
+from Prim.Native.Nat use ℕ
+from RattleFloats.Ieee use fin
+from RattleFloats.Solve.Real use alike, atom, ring
+from RattleIntegers.Integer use negsuc
+from lab use Pair, half, initial, plus as sum, third
+from ode use iterate, rk4
+from reals.Analysis.Deriv use Deriv, after, antitone, minus, monotone, plus, same, times
+from reals.Analysis.Exp use exp, exp_deriv
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use In, neg, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_antisymm, ≤_refl
+from std.Bool use false
+from std.Path use refl, ◌≡◌
+
+abbrev pub integral : ℝ → ℝ → ℝ
+integral x y = x * y * exp (neg (x + y))
+
+pub conserved : (a b : ℝ) (x y : ℝ → ℝ)
+    → a ≤ b
+    → Deriv a b x (λ t. x t * (𝟙 - y t))
+    → Deriv a b y (λ t. y t * (x t - 𝟙))
+    → integral (x a) (y a) ≡ integral (x b) (y b)
+conserved a b x y le dx dy =
+    let g = minus (plus dx dy) in
+    let weight = after (exp_deriv (neg g.bound) g.bound) g g.value in
+    let d : Deriv a b (λ t. integral (x t) (y t)) (λ _. 𝟘) =
+      same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt)
+        (times (times dx dy) weight) in
+    let ha : In a b a = (≤_refl a, le) in
+    let hb : In a b b = (le, ≤_refl b) in
+    ≤_antisymm _ _ (monotone d a b ha hb le λ _ _. ≤_refl _)
+      (antitone d a b ha hb le λ _ _. ≤_refl _)
+
+abbrev pub step : Pair → Pair
+step = rk4 sum half third
+
+abbrev pub run : ℕ → Pair
+run = iterate step initial
+
+-- Binary64 computation through time nine, with a rounding at every operation.
+pub endpoint :
+    run 288 ≡ (fin false 1132205242761253 (negsuc 50), fin false 4516122553748969 (negsuc 50))
+endpoint = refl

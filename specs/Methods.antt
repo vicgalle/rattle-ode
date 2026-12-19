@@ -1,0 +1,66 @@
+-- Fixed-step schemes. Each slope is a half-step increment (h/2) f(y).
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from std.Path use refl, ◌≡◌
+
+-- Use the very same step on numerical states and on formal Taylor coefficients.
+abbrev pub rk2 {ℓ} : {V : Type ℓ} → (V → V → V) → (V → V) → V → V
+rk2 plus half y = let slope = half (plus y (half y)) in plus y (plus slope slope)
+
+abbrev pub iterate {ℓ} : {V : Type ℓ} → (V → V) → V → ℕ → V
+iterate step initial zero = initial
+iterate step initial (suc k) = step (iterate step initial k)
+
+-- The high and low solutions reuse the first slope. The low one is Euler.
+abbrev pub rk21 {ℓ} : {V : Type ℓ} → (V → V → V) → (V → V) → V → V × V
+rk21 plus half y =
+    let k1 = half y in let k2 = half (plus y k1) in (plus y (plus k2 k2), plus y (plus k1 k1))
+
+pub embedded_high {ℓ} :
+    {V : Type ℓ} (plus : V → V → V) (half : V → V) (y : V) → (rk21 plus half y).0 ≡ rk2 plus half y
+embedded_high plus half y = refl
+
+-- Position and velocity may have different types. kick and drift already
+-- include addition to their second argument. kick uses h/2 and drift uses h.
+abbrev pub verlet {ℓ} : {Q V : Type ℓ} → (Q → V → V) → (V → Q → Q) → Q × V → Q × V
+verlet kick drift (x, v) = let mid = kick x v in let next = drift mid x in (next, kick next mid)
+
+-- Backward Euler with a bounded Picard solve. Hold the initial state fixed
+-- in update(y, guess) = y + h f(guess). This always returns an iterate.
+abbrev pub picard {ℓ} : {V : Type ℓ} → (V → V → V) → V → ℕ → V
+picard update y = iterate (update y) y
+
+-- With this convention the classical weights (1,2,2,1)/6 become (1,2,2,1)/3.
+abbrev pub rk4 {ℓ} : {V : Type ℓ} → (V → V → V) → (V → V) → (V → V) → V → V
+rk4 plus half third y =
+    let k1 = half y in
+    let k2 = half (plus y k1) in
+    let k3 = half (plus y k2) in
+    let k4 = half (plus y (plus k3 k3)) in
+    let middle = plus k2 k3 in plus y (third (plus (plus k1 k4) (plus middle middle)))
+
+-- Write u = h/2. A triple represents p₀ + u p₁ + u² p₂, discarding
+-- degree three and above. Multiplication by u means that u f(p)
+-- only needs the constant and linear terms of f(p).
+abbrev pub series_add : {V : Type 0} → (V → V → V) → V × V × V → V × V × V → V × V × V
+series_add plus p q = (plus p.0 q.0, plus p.1 q.1, plus p.2 q.2)
+
+abbrev pub series_half : {V : Type 0} → V → (V → V) → (V → V → V) → V × V × V → V × V × V
+series_half z f df p = (z, f p.0, df p.0 p.1)
+
+-- The exact flow through degree two is y + 2u f(y) + 2u² Df(y)[f(y)].
+-- No particular f, dimension, or derivative values are assumed.
+pub order_two : {V : Type 0} (plus : V → V → V) (z : V)
+    → ((v : V) → plus z v ≡ v)
+    → ((v : V) → plus v z ≡ v)
+    → (f : V → V) (df : V → V → V) (y : V)
+    → rk2 (series_add plus) (series_half z f df) (y, z, z)
+      ≡ (y, plus (f y) (f y), plus (df y (f y)) (df y (f y)))
+order_two plus z left right f df y = simp (left, right)
+
+pub picard_next {ℓ} : {V : Type ℓ} (update : V → V → V) (y : V) (k : ℕ)
+    → update y (picard update y k) ≡ picard update y (k + 1)
+picard_next update y k = let next : k + 1 ≡ suc k = omega in rw next refl
+
+pub iterate_next {ℓ} : {V : Type ℓ} (advance : V → V) (x : V) (k : ℕ)
+    → advance (iterate advance x k) ≡ iterate advance x (k + 1)
+iterate_next advance x k = let next : k + 1 ≡ suc k = omega in rw next refl

@@ -1,0 +1,6 @@
+{
+  "name": "kinematics",
+  "src": "specs",
+  "mounts": {"std": "../../../../antt/lib"},
+  "native-extensions": ["nat"]
+}

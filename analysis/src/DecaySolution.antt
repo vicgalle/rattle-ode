@@ -1,0 +1,53 @@
+-- Interpret the floating-point decay bounds in the same reals as the ODE.
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleFloats.Proofs.Real use rat-mul, rat_mono, rat_nonneg
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Value use IsFinite
+from convergence.Implicit use decay, decay_error, factor, positive
+from convergence.RoundedDecay use certified, envelope, exact_cap, radius, run
+from convergence.RoundedRun use lift_near, value
+from reals.Analysis.Exp use exp, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, neg, rat, whole, ◌*◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_trans
+from reals.Field.Size use abs-≤, whole_nonneg
+from reals.Field.Strict use inv_unique
+from reals.Rational.Rat use computes, ◌//◌, ◌^◌
+from std.Logic use inr
+from std.Path use refl, ◌≡◌
+
+abbrev pub exact : ℕ → ℝ
+exact = decay (whole 9) (whole_nonneg ℝ 9)
+
+tenth : factor (whole 9) (whole_nonneg ℝ 9) ≡ rat (1 // 10)
+tenth = inv_unique _ _ (inr (positive _ (whole_nonneg ℝ 9))) (ring (reify atom) unfold alike in tt)
+
+transfer : (n : ℕ) → exact n ≡ rat ((1 // 10) ^ n)
+transfer zero = refl
+transfer (suc n) = rw (rat-mul (1 // 10) ((1 // 10) ^ n), ← transfer n, ← tenth) refl
+
+pub rounding : (n : ℕ) → abs (value (run n) - exact n) ≤ rat (radius n)
+rounding n = let (_, _, _, close) = certified n in rw (transfer n) (lift_near _ _ _ close)
+
+-- A simple two-sided enclosure of the discrepancy at all times. Backward
+-- Euler overestimates this exact solution and the small rounding term can
+-- have either sign, even when the binary64 iterate has reached zero.
+pub approximation : (n : ℕ)
+    → IsFinite (run n) × (abs (value (run n) - exp (whole n * neg (whole 9))) ≤ rat (envelope n))
+approximation n =
+    let (f, lo, hi, _) = certified n in
+    let low = rat_nonneg _ lo in
+    let high = rat_mono _ _ hi in
+    let positive_exp = exp_nonneg {R = ℝ} (whole n * neg (whole 9)) in
+    let lower = (decay_error (whole 9) (whole_nonneg ℝ 9) n).0 in
+    let upper : exact n ≤ rat (envelope n) = rw (transfer n) (rat_mono _ _ (exact_cap n)) in
+    (f,
+      abs-≤ _ _ (lin (low & lower & upper) (reify atom) unfold follows in tt,
+        lin (high & positive_exp) (reify atom) unfold follows in tt))
+
+pub at_eighth : abs (value (run 16) - exp (neg (whole 144))) ≤ rat (1 // 4503599627370496)
+at_eighth =
+    let time : whole {R = ℝ} 16 * neg (whole 9) ≡ neg (whole 144) =
+      ring (reify atom) unfold alike in tt in
+    ≤_trans _ _ _ (rw time at (approximation 16).1) (rat_mono (envelope 16) _ unfold computes in tt)

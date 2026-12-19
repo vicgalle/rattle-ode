@@ -1,0 +1,86 @@
+-- From the bit-level recurrence to an error bound against the solution exp(t).
+from Prim.Native.Nat use suc, ℕ, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Ieee use Float
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat_mono
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from RattleFloats.Value use IsFinite, val
+from convergence use scalar
+from convergence.Binary64 use h, initial, multiplier, rho, rounding, safe
+from convergence.Growth use local_steps
+from convergence.Midpoint use perturbed, step
+from ode64 use trajectory
+from reals.Analysis.Exp use exp, exp-zero, exp_nonneg, exp_upper
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, inv, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use mul-inv, one-mul, rat-pos, zero-mul, ≤_of_<, ≤_refl, ≤_trans
+from reals.Field.Size use abs-≤, whole_mono, zero-≤-one, ≤±_of_≤-add, ≤±_self
+from reals.Field.Strict use inv_unique, zero-lt-one
+use reals.Rational.Rat as Q
+from std.Logic use inr
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+abbrev pub dt : ℝ
+dt = rat h
+
+abbrev pub y : ℕ → ℝ
+y k = rat (val (trajectory k))
+
+pub midpoint : (x : ℝ) → step scalar (λ z. z) dt x ≡ x * rat multiplier
+midpoint x = ring (reify atom) unfold alike in tt
+
+pub roundoff : (k : ℕ) → k <ℕ 65536 → abs (y (suc k) - step scalar (λ z. z) dt (y k)) ≤ rat rho
+roundoff k hk =
+    let (a, b) = rounding k hk in
+    let upper = rat_mono _ _ a in
+    let lower = rat_mono _ _ b in
+    rw (midpoint (y k)) (
+      abs-≤ _ _ (
+        ≤±_of_≤-add _ _ _ (rw (rat-add _ _, rat-mul _ _) at upper)
+          (rw (rat-add _ _, rat-mul _ _) at lower)))
+
+positive : 𝟘 < dt
+positive = rat-pos ℝ h unfold Q.computes in λ p. p
+
+end_time : whole 65536 * dt ≡ 𝟙
+end_time = ring (reify atom) unfold alike in tt
+
+pub estimate : (n : ℕ)
+    → n ≤ℕ 65536
+    → abs (y n - exp (whole n * dt)) ≤ (exp 𝟙 - 𝟙) * (exp 𝟙 * dt ^ 2 + rat rho * whole 65536)
+unfolding trajectory
+estimate n hn =
+    let hh = ≤_of_< _ _ positive in
+    let small : dt ≤ 𝟙 = lin hh (reify atom) unfold follows in tt in
+    let hr : 𝟘 ≤ rat {R = ℝ} rho = lin hh (reify atom) unfold follows in tt in
+    let ht : whole n * dt ≤ 𝟙 = lin (whole_mono ℝ n 65536 hn) (reify atom) unfold follows in tt in
+    let start : y 0 ≡ exp (whole 0 * dt) = ap rat initial ∙ sym (ap exp (zero-mul dt) ∙ exp-zero) in
+    let pos = zero-lt-one ℝ in
+    let unit : inv 𝟙 (inr pos) ≡ 𝟙 = sym (one-mul _) ∙ mul-inv 𝟙 (inr pos) in
+    let size = inv_unique dt (whole 65536) (inr positive) (ring (reify atom) unfold alike in tt) in
+    let bound =
+      perturbed scalar (λ z. z) dt 𝟙 (exp 𝟙) (rat rho) 𝟙 positive pos (exp_nonneg 𝟙) hr
+        (λ x z. rw (one-mul (abs (x - z))) (≤_refl _)) y (λ k. exp (whole k * dt)) start n ht
+        (local_steps dt 𝟙 n hh small ht) λ k lt. roundoff k omega in
+    rw (one-mul 𝟙, unit, one-mul _, size) at bound
+
+-- exp(1) ≤ 3. Use a dyadic error bound that does not contain exp or inv.
+abbrev pub tolerance : ℝ
+tolerance = rat (Q.◌//◌ 13 8589934592)
+
+budget :
+    (e : ℝ) → 𝟘 ≤ e → e ≤ 𝟙 + 𝟙 + 𝟙 * 𝟙 → (e - 𝟙) * (e * dt ^ 2 + rat rho * whole 65536) ≤ tolerance
+budget e lo hi = lin (lo & hi & lo ✕ hi) (reify atom) unfold follows in tt
+
+pub certified : (n : ℕ) (out : Float)
+    → n ≤ℕ 65536
+    → out ≡ trajectory n
+    → IsFinite out × (abs (rat (val out) - exp (whole n * dt)) ≤ tolerance)
+certified n out hn post =
+    let upper = exp_upper 𝟙 (≤±_self 𝟙 (zero-≤-one ℝ)) in
+    rw post ((safe n hn).0, ≤_trans _ _ _ (estimate n hn) (budget _ (exp_nonneg 𝟙) upper))
+
+pub at_one : (out : Float)
+    → out ≡ trajectory 65536
+    → IsFinite out × (abs (rat (val out) - exp 𝟙) ≤ tolerance)
+at_one out post = let result = certified 65536 out omega post in rw end_time at result
