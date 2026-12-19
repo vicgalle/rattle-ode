@@ -1,0 +1,88 @@
+-- The verified byte scanner's postcondition decides the mathematical
+-- acceptance predicate in both directions, for every submitted byte list.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Value use IsFinite
+from conformance.Encoding use BytesOnly, Table, bytes, cell, loaded, pack, wide
+from conformance.Order use bits
+from conformance.Window use Exact, error, tolerance
+from native.List use length
+from oracle use Bytes, Prefix, Report, limits, size, test, word
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use ◌<◌, ◌≤◌
+from reals.Rational.Rat use ℚ
+from std.Logic use ◌↔◌, ◌≢◌
+from std.Path use ◌≡◌
+
+abbrev pub sample : Bytes → ℕ → ℕ
+sample trace j = word trace (8 * j)
+
+abbrev pub Good : ℚ → ℚ → (ℕ → ℝ) → Bytes → ℕ → Type 0
+Good a r ref x i =
+    IsFinite (bits (sample x i)) × (error (ref i) (sample x i) ≤ tolerance a r (ref i))
+
+pub record Verdict (a r : ℚ) (n : ℕ) (ref : ℕ → ℝ) (x : Bytes) (out : ℕ × ℕ) : Type 0 where
+  pub code : out.0 ≤ℕ 3
+  pub malformed : (out.0 ≡ 3) ↔ (length x ≢ 8 * n)
+  pub passed : out.0 ≡ 0 → out.1 ≡ n × length x ≡ 8 * n × ((i : ℕ) → i <ℕ n → Good a r ref x i)
+  pub complete : length x ≡ 8 * n → ((i : ℕ) → i <ℕ n → Good a r ref x i) → out.0 ≡ 0
+  pub before : (i : ℕ) → i <ℕ out.1 → Good a r ref x i
+  pub failed :
+      out.0 ≡ 1
+      → length x ≡ 8 * n
+        × out.1 <ℕ n
+        × IsFinite (bits (sample x out.1))
+        × (tolerance a r (ref out.1) < error (ref out.1) (sample x out.1))
+  pub nonfinite : out.0 ≡ 2 → length x ≡ 8 * n × out.1 <ℕ n × (IsFinite (bits (sample x out.1)) → ⊥)
+
+prefix : (t x : Bytes) (n : ℕ) → Prefix t x n → (i : ℕ) → i <ℕ n → test t x i ≡ 0
+prefix t x zero p i h = absurd omega
+prefix t x (suc n) p i h =
+    let go : i <ℕ n → test t x i ≡ 0 = prefix t x n p.0 i in grind_qf only (h, go, p.1)
+
+mod _ (a r : ℚ) (t : Table) (positive : 0 <ℕ length t) (ref : ℕ → ℝ)
+    (correct : (i : ℕ) → i <ℕ length t → Exact a r (cell t i) (ref i)) (x : Bytes) (b : BytesOnly x)
+    (out : ℕ × ℕ) (report : Report (pack t) x out) where
+  at_index : (i : ℕ) → i <ℕ length t → Exact a r (limits (pack t) i) (ref i)
+  at_index i h = let f = correct i h in rw (loaded t i h f.fits.0 f.fits.1) f
+
+  count : size (pack t) ≡ length t
+  count = omega only (bytes t)
+
+  positioned : (i : ℕ) → i <ℕ out.1 → Good a r ref x i
+  positioned i h =
+      (at_index i (omega only (report.0, h, count))).accept _ (wide x b (8 * i))
+        (prefix (pack t) x out.1 report.1 i h)
+
+  pub verified : Verdict a r (length t) ref x out
+  verified =
+      let n = length t in
+      let shape : length (pack t) ≡ 16 * n = bytes t in
+      let ok : out.0 ≡ 0 → length x ≡ 8 * n = grind_qf only (shape, count, positive, report.2) in
+      let index : out.0 ≡ 0 → out.1 ≡ n = grind_qf only (report.3, count) in
+      let earlier : 0 <ℕ out.0
+          → out.0 <ℕ 3
+          → out.1 <ℕ n × (length x ≡ 8 * n) × (test (pack t) x out.1 ≡ out.0) =
+        grind_qf only (count, shape, report.2) in
+      let item = sample x out.1 in
+      let full = wide x b (8 * out.1) in
+      record {
+        code = grind_qf only report.2;
+        malformed = (grind_qf only (count, shape, positive, report.2),
+            grind_qf only (count, shape, positive, report.2));
+        passed = λ p. (index p, ok p, λ i h. positioned i (omega only (h, index p)));
+        complete = λ len all.
+            let maybe : out.1 <ℕ n → test (pack t) x out.1 ≡ 0 =
+              λ h. (at_index _ h).complete item full (all _ h).0 (all _ h).1 in
+            grind_qf only (maybe, len, report.2, positive, shape, count);
+        before = positioned;
+        failed = λ fail.
+            let info = earlier (omega only fail) (omega only fail) in
+            let hit : test (pack t) x out.1 ≡ 1 = rw fail at info.2 in
+            let result = (at_index _ info.0).reject item full hit in
+            (info.1, info.0, result.0, result.1);
+        nonfinite = λ fail.
+            let info = earlier (omega only fail) (omega only fail) in
+            let hit : test (pack t) x out.1 ≡ 2 = rw fail at info.2 in
+            (info.1, info.0, (at_index _ info.0).invalid item full hit);
+      }

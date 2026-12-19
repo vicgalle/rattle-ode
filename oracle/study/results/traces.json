@@ -1,0 +1,1216 @@
+{
+  "python": "3.14.6",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "heyoka": "7.15.0",
+  "machine": "x86_64",
+  "longdouble_digits": 64,
+  "outputs": [
+    {
+      "problem": "top",
+      "solver": "rattle-rk4",
+      "bytes": 12312,
+      "sha256": "bd29075b69a4b3c828028544117cbde30ade536acc00aca6ba2228398287e035"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-RK23-4",
+      "bytes": 12312,
+      "sha256": "fd0be001868e44fc3d75ec45c6105385c6c5260a8e33a964f878e881053d20c3"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-RK23-6",
+      "bytes": 12312,
+      "sha256": "3c858a8fbe9f8651753a30523cceafa02097d1ea45d917ec170936fd467f2963"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-RK23-8",
+      "bytes": 12312,
+      "sha256": "a303e5beb74b2864b69a6589160d2ad2562472b32972bdf42a590b449aa52d0c"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-RK23-10",
+      "bytes": 12312,
+      "sha256": "494d12ec1493e9a8515c0891e4543debebc759a702b07dc789545d566fe21595"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-RK23-12",
+      "bytes": 12312,
+      "sha256": "10cc0ab7dee6f440a7e22eed1a6ad7aed4123af232fa898cc1c6910d2e970363"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-RK23-13",
+      "bytes": 12312,
+      "sha256": "5b4e04a1300010ad1ed96b8a2e3b1221046471bf9b84e38c565eeceb9db0ec66"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-RK45-4",
+      "bytes": 12312,
+      "sha256": "f633ac743d37a0cc42c957ae6a45321f8795170efbdc2a403ef9d4eb882bb918"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-RK45-6",
+      "bytes": 12312,
+      "sha256": "e849b265497a6bb000a301a4ce96cd8e4d4fccd9a23fb81e3a44fbf820e4be45"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-RK45-8",
+      "bytes": 12312,
+      "sha256": "7f84cda7f0fe821f4c5681df76bd0d7ecb650c6f08d1eba870b8c5b01bdcca3a"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-RK45-10",
+      "bytes": 12312,
+      "sha256": "0741a0cfbd7e6d0a116953cfc7be3510b0d0deab871a99c1cd9aa90ea667348e"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-RK45-12",
+      "bytes": 12312,
+      "sha256": "070fded70c7d556f8a5f3bd93aa338ce1fd36f4d45598b98d66b0fb5b23b5c22"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-RK45-13",
+      "bytes": 12312,
+      "sha256": "e1d3335bb7d1ab46066a2b76844c603a9694d3e0400963b46f8e60fd0dc7dc69"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-DOP853-4",
+      "bytes": 12312,
+      "sha256": "f768b73e8015d60d62830f6a37e52865b27b7702b4c2dd75efc41fc345c3eb77"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-DOP853-6",
+      "bytes": 12312,
+      "sha256": "a974d6f960dcd3609c92726b3543720589b7d579f1f9569f6e532b1a2a895bd1"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-DOP853-8",
+      "bytes": 12312,
+      "sha256": "4feaeef4b87af912b4bf595061a916e1268718a51a5502c5e50cbadc8394d0dd"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-DOP853-10",
+      "bytes": 12312,
+      "sha256": "1c44a478825c34a7b16d1dd3a2ef299b459b3adfe79c4a9a2ed0ae449705fbd6"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-DOP853-12",
+      "bytes": 12312,
+      "sha256": "6a73829778557942cf6f781d0a6042acf3b41cac7d8b7f6490dde7a89c5e85db"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-DOP853-13",
+      "bytes": 12312,
+      "sha256": "500cafd20bb34b5a2cc7709b4c255ad206c563693192ab50342ab844e8cd41d0"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-Radau-4",
+      "bytes": 12312,
+      "sha256": "a8bb3faf675b9dc44bed5c119e6b6b2ff44ac9f9921bf55e68078d66aea99304"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-Radau-6",
+      "bytes": 12312,
+      "sha256": "441d6ff6d4c7f79c10a2a1e1fb84bb8fd9ca00b2a94ac0168f95fcf01dc5185c"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-Radau-8",
+      "bytes": 12312,
+      "sha256": "f4208c3297b042666b253d886fd95c2e71219f21cba8d8090f572ec5f2ed12cb"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-Radau-10",
+      "bytes": 12312,
+      "sha256": "67a65204e56c3f3a47f6dd1f5a191e8997ed0390289998eddb89ed468683a203"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-Radau-12",
+      "bytes": 12312,
+      "sha256": "f1526cdcaf73db4a660aef8d7a393731c85cde768f2ca6a51398e74b597ae4c3"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-Radau-13",
+      "bytes": 12312,
+      "sha256": "cb0224f5f28cbc2728619389e6b9eeb4754bce0f06102884d8a58405ca999a89"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-BDF-4",
+      "bytes": 12312,
+      "sha256": "619f03a5259862f1ca237be2a1d06f18f78d0eb36ebf5867d78db280069fd30a"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-BDF-6",
+      "bytes": 12312,
+      "sha256": "4ad63b5d1dcc4a2ee16f60b5c2045bdacf2aabd71108de1fe54d091264275c69"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-BDF-8",
+      "bytes": 12312,
+      "sha256": "af83dbf4341a9cb784d0fa1c6760b50b5a0fbd14442fd4eb8f80913cc4ee03ce"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-BDF-10",
+      "bytes": 12312,
+      "sha256": "a7db776c7e88289dcdb7d965c835ec2d2b0aa72de47cbb1a2b2cb02ded71aeb4"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-BDF-12",
+      "bytes": 12312,
+      "sha256": "8a8c6922106f8a38503d63396202228d4261e16dad661cc818e20749f82d98d4"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-BDF-13",
+      "bytes": 12312,
+      "sha256": "e4ab28d660cd632a28d2dc7f25170df6f648523dc8348cc94299323796053cf2"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-LSODA-4",
+      "bytes": 12312,
+      "sha256": "88985d3c4190d3a6eb89f8540181585e79bb859cd0b40e6406c18297fb8814fa"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-LSODA-6",
+      "bytes": 12312,
+      "sha256": "060a6705ee174a1311fec267182ec64f658ac8a528f6550b2a8d6a867eab75c5"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-LSODA-8",
+      "bytes": 12312,
+      "sha256": "3b7d44b0555cf3478387a5622224174a12a8b0db1eb80bbcf9067293c7b64ce1"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-LSODA-10",
+      "bytes": 12312,
+      "sha256": "ca5699db987f1b5312d123b188e1221d9d3fcbd9df8cb13163d1dcdc6c5b1f20"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-LSODA-12",
+      "bytes": 12312,
+      "sha256": "17b0bd5db11da87f852705cd70dd176f78df672fcb91a589240bb4470553a134"
+    },
+    {
+      "problem": "top",
+      "solver": "scipy-LSODA-13",
+      "bytes": 12312,
+      "sha256": "69a828f75c31d01a7b95b5e7af519c40f3aee3a0ea2708051042ea5aaf6c6b7e"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f64-10-std",
+      "bytes": 12312,
+      "sha256": "7723493d17a151e2aa6d0206d219cfba7254a16925828460a8f306af80a64d41"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f64-10-high",
+      "bytes": 12312,
+      "sha256": "f295cd8dd036187133f8360c483a34edc601e45412d4464b8f08758fd3cd06bd"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f64-14-std",
+      "bytes": 12312,
+      "sha256": "60f27ca4c84db07266da2b6749e0872bb9d8ca8f143549d8d43d45596f990404"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f64-14-high",
+      "bytes": 12312,
+      "sha256": "f25e92c3282ece98ab3bb47b6d444196aa7b7a5a28cdfdd3cc6498910de64a01"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f64-18-std",
+      "bytes": 12312,
+      "sha256": "23f5d4920415d47f1cd6acb266c472029e19a09626b8d9ccdead2e0ecd6ff1e8"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f64-18-high",
+      "bytes": 12312,
+      "sha256": "4378a45fd8aab4340041e98b9d39313bb5e183a60f46ab463938282af9ec56ff"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f64-24-std",
+      "bytes": 12312,
+      "sha256": "4e3fdf4b91918e0ec2c5581f07233d4052da2f9430c98d76c30b00f6d5a5711b"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f64-24-high",
+      "bytes": 12312,
+      "sha256": "0f479224eba41cdbb0be91cf46a44f9e660ea0ab239fbdfd232309fdcf621727"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f64-32-std",
+      "bytes": 12312,
+      "sha256": "a6da4d0c91b4661cfac0eedae300ab0ce5929bc9ebf459b207aee83888adc630"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f64-32-high",
+      "bytes": 12312,
+      "sha256": "46b83a940038ef49b3ad23cfbe75dcc846c6c47a75d39e94ac765386b826b029"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-ext-10-std",
+      "bytes": 12312,
+      "sha256": "26b26087b1ff5607ce81330d18165e1b47be35cc33316b70b7e02b061df4aef4"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-ext-10-high",
+      "bytes": 12312,
+      "sha256": "26b26087b1ff5607ce81330d18165e1b47be35cc33316b70b7e02b061df4aef4"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-ext-14-std",
+      "bytes": 12312,
+      "sha256": "1a07b1104a7c4ff3b8fbf70f70140ff6b87b703e0a45671735e786a698e9ba77"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-ext-14-high",
+      "bytes": 12312,
+      "sha256": "1a07b1104a7c4ff3b8fbf70f70140ff6b87b703e0a45671735e786a698e9ba77"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-ext-18-std",
+      "bytes": 12312,
+      "sha256": "706cadadaa18dd7209a3da0f0de6a8e9f353ec4addca3ba5c731e4e1c5f6385a"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-ext-18-high",
+      "bytes": 12312,
+      "sha256": "bf81701c6ebde26b85d6d80ed1f782828c03ccdb8fb95a36f834efe1e078948d"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-ext-24-std",
+      "bytes": 12312,
+      "sha256": "147e4bbc38aae31adf4da79f6ebddc701b2a7c4fbe7a8e4b9bb7ebab50b44542"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-ext-24-high",
+      "bytes": 12312,
+      "sha256": "9281a9280baff44c05dc2c3c9da3e2bfbf088573aeafe4eebacefc5fdd2d5dd2"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-ext-32-std",
+      "bytes": 12312,
+      "sha256": "706cadadaa18dd7209a3da0f0de6a8e9f353ec4addca3ba5c731e4e1c5f6385a"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-ext-32-high",
+      "bytes": 12312,
+      "sha256": "9281a9280baff44c05dc2c3c9da3e2bfbf088573aeafe4eebacefc5fdd2d5dd2"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f128-10-std",
+      "bytes": 12312,
+      "sha256": "26b26087b1ff5607ce81330d18165e1b47be35cc33316b70b7e02b061df4aef4"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f128-10-high",
+      "bytes": 12312,
+      "sha256": "26b26087b1ff5607ce81330d18165e1b47be35cc33316b70b7e02b061df4aef4"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f128-14-std",
+      "bytes": 12312,
+      "sha256": "b8b235f1fc7ffd173439540d8ffdb0d4aad1be1a8e393f0491d51d874347816b"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f128-14-high",
+      "bytes": 12312,
+      "sha256": "b8b235f1fc7ffd173439540d8ffdb0d4aad1be1a8e393f0491d51d874347816b"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f128-18-std",
+      "bytes": 12312,
+      "sha256": "147e4bbc38aae31adf4da79f6ebddc701b2a7c4fbe7a8e4b9bb7ebab50b44542"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f128-18-high",
+      "bytes": 12312,
+      "sha256": "147e4bbc38aae31adf4da79f6ebddc701b2a7c4fbe7a8e4b9bb7ebab50b44542"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f128-24-std",
+      "bytes": 12312,
+      "sha256": "639d5e51bad7d912d729d72287de0b232e1a068469fa23ed097a1185b7f9139e"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f128-24-high",
+      "bytes": 12312,
+      "sha256": "639d5e51bad7d912d729d72287de0b232e1a068469fa23ed097a1185b7f9139e"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f128-32-std",
+      "bytes": 12312,
+      "sha256": "639d5e51bad7d912d729d72287de0b232e1a068469fa23ed097a1185b7f9139e"
+    },
+    {
+      "problem": "top",
+      "solver": "heyoka-f128-32-high",
+      "bytes": 12312,
+      "sha256": "639d5e51bad7d912d729d72287de0b232e1a068469fa23ed097a1185b7f9139e"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "rattle-rk4",
+      "bytes": 12312,
+      "sha256": "899aa8fa899be4c2e8cba00b4554edfd9e529cae1aea731aa1ba5104269c8f94"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-RK23-4",
+      "bytes": 12312,
+      "sha256": "4358071988bd788f76943d021fad0d6add4fecc80ca98379dedbad510bafa03a"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-RK23-6",
+      "bytes": 12312,
+      "sha256": "430f5b3459545a770641e9ce4f7435ad01f0d2647149359ad1f59dfefa1ce63e"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-RK23-8",
+      "bytes": 12312,
+      "sha256": "58b7b9ebe5b7c1d87ad3ec49bf696e5bb4284e0b9336f946c638f5d9d2fcbda8"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-RK23-10",
+      "bytes": 12312,
+      "sha256": "278fc8a798585444a1b6daa5c62787057986635d0d9a85054c8e58ead301b110"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-RK23-12",
+      "bytes": 12312,
+      "sha256": "fa0b186d60a930db1e003c1ba6808e304d17b9c8fdb701a50b15f431f2130377"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-RK23-13",
+      "bytes": 12312,
+      "sha256": "7ccbf3b2298b049a143a4ca7ac19a630fb0157e2b838cf9619136b5196bef47d"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-RK45-4",
+      "bytes": 12312,
+      "sha256": "1c822f19cc30fcd925eea64420f2d68bc91ff2acbecb1b924d84acad9333122f"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-RK45-6",
+      "bytes": 12312,
+      "sha256": "7facfed32470302d7d40cbadb3ca15e7c56fe00dc21489eab181697c56bafc82"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-RK45-8",
+      "bytes": 12312,
+      "sha256": "0e6d337ccfcb183b7216399d7da79a10a950a80a1be33b4a5cda853dc0e72f2f"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-RK45-10",
+      "bytes": 12312,
+      "sha256": "2d4d9beece564a890b2b1633ded96e9495ea13820655f8c80d8364b5e0a16954"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-RK45-12",
+      "bytes": 12312,
+      "sha256": "dd912c68bfefc4d97e749a1984e5453bc8478b7d016d87542a727cd3da3cfcc7"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-RK45-13",
+      "bytes": 12312,
+      "sha256": "8bbcbfc867be9149dd1d78b0b1abc7babfa30b6846b5dbd6e0a2b425b0d7bfa0"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-DOP853-4",
+      "bytes": 12312,
+      "sha256": "96ead694bb520cd92e675e96cfab688c2353d4dc7dc8f1ad30a7b4a599f3d0aa"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-DOP853-6",
+      "bytes": 12312,
+      "sha256": "f45246eeea3f6a71e92d9f1f78bf8cee5c76da33f3913c626c3921da019336b6"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-DOP853-8",
+      "bytes": 12312,
+      "sha256": "810e8b4bc9b7019f6494a692708b88dfe5decbda6f1f52716d09b854b698f031"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-DOP853-10",
+      "bytes": 12312,
+      "sha256": "b78a52bfca4068d8000d364c05640ba42918e07504378ce55e7af85f3b0021e4"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-DOP853-12",
+      "bytes": 12312,
+      "sha256": "64e9e23afa26ee686221dabbed11326c45b314757516dc3dfeb1bc4d2f444989"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-DOP853-13",
+      "bytes": 12312,
+      "sha256": "b7aa1daaa888e5831fb01b2e1ccb7bc110c16ed2a4e715be4896d3f42661f5d0"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-Radau-4",
+      "bytes": 12312,
+      "sha256": "4ae2ab122a3555aa3b212d1a0194686b371ac0926e60c017983d21c026a68b2f"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-Radau-6",
+      "bytes": 12312,
+      "sha256": "ce9d9e68ebf8a8d9b26b57cdca18b40f72f2016def4d29417277adabd82d600b"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-Radau-8",
+      "bytes": 12312,
+      "sha256": "c8f365e8c85c34badf714b64a0d6acc604457d52ef4a3672bdfe12402c308eb1"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-Radau-10",
+      "bytes": 12312,
+      "sha256": "67c0b1e3eb5366b1aa21b9e51e648b565b2de965abdab17fa033fea2f10fcfd9"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-Radau-12",
+      "bytes": 12312,
+      "sha256": "872f9439e7c646375e2e6aca7b4534b6d68460eef906d49519458b592496a25c"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-Radau-13",
+      "bytes": 12312,
+      "sha256": "22cfcad00ae9955d18f614653e737e01eb93eb5ccc6e9c0a6de483d017ef5577"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-BDF-4",
+      "bytes": 12312,
+      "sha256": "028bc87b5f0aae82328631958a9382b26dc1a5c602824488e940c77dd9197f36"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-BDF-6",
+      "bytes": 12312,
+      "sha256": "7c37c0f7e9c94a96563dd00ecbddb395632aecf440e352904f93461edbe8387a"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-BDF-8",
+      "bytes": 12312,
+      "sha256": "ad2ea38893d84baef9dcd61d04f3b1823a6e0700d416817ee9d34ad4ceaefe18"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-BDF-10",
+      "bytes": 12312,
+      "sha256": "408513a55f5993e4aa6681acbca6fd74f9a02aa48d895df8dd15c4dd7b30b1c0"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-BDF-12",
+      "bytes": 12312,
+      "sha256": "644a3ea7dfd6378500d13b260a84988c150c449d0250bcd6c7ded78e790e9d21"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-BDF-13",
+      "bytes": 12312,
+      "sha256": "6f792c1958b91b1374127e1789e646d552c2d14b37458df13741b96032a46449"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-LSODA-4",
+      "bytes": 12312,
+      "sha256": "b0d56832e73d486f5ce8ee84cad6d89117ef08a5682e352ddc1fd2881e98634f"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-LSODA-6",
+      "bytes": 12312,
+      "sha256": "805c2f502850120bddf9297d32939d502fc0511d4af032d5da601c1e209ae017"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-LSODA-8",
+      "bytes": 12312,
+      "sha256": "5f33ce4731161b1942548aa3b6b044e85241def36085c3641207111ada315d77"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-LSODA-10",
+      "bytes": 12312,
+      "sha256": "872ce2d635373fc8f124ac95ad28abcd7573070e86350b1537366c59c3113b51"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-LSODA-12",
+      "bytes": 12312,
+      "sha256": "fe4147f2d7026b269f707ecff9acb9cbe27820de809b061e74acc2340c0dce88"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "scipy-LSODA-13",
+      "bytes": 12312,
+      "sha256": "9dd25fca050736fee5716969ee3708882e2e758511e35a209d64bfca5defe7f2"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f64-10-std",
+      "bytes": 12312,
+      "sha256": "62d998aac9f29612ca0d71b18c17bf4ff13b547d50a5fc8504fc5127b51db30f"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f64-10-high",
+      "bytes": 12312,
+      "sha256": "bef5483686a2a2b801fd2ea01760a266a0e16679652bf5d7e3b03308e3d48c51"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f64-14-std",
+      "bytes": 12312,
+      "sha256": "4aeb227c290141457e1548106a47716a52d3928cc1de54490901b18c50f59c55"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f64-14-high",
+      "bytes": 12312,
+      "sha256": "b3ff8e4c2de298763390a3e1e4a7681e96aec1c5d031a2839016e257c5bf3f98"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f64-18-std",
+      "bytes": 12312,
+      "sha256": "1c981af74c669740ca39532f3fcc0c2846627c964786c6e95f1bde5169272f39"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f64-18-high",
+      "bytes": 12312,
+      "sha256": "d3effe0d8210684851222a94bbbcc182282299e2522101ae44bb9039ad857c14"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f64-24-std",
+      "bytes": 12312,
+      "sha256": "1624b28c82b084b29e792e45a838ab8aeba4e2cfd83828f86c1af9e7decd1c50"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f64-24-high",
+      "bytes": 12312,
+      "sha256": "529348248144430e46f78c77df34fe253ab3fdc954394c7bc0305c9468a8cf6d"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f64-32-std",
+      "bytes": 12312,
+      "sha256": "03fa5404063bca58084954b396918b4cba07db4f666cddaa42b7cc8fd291c00f"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f64-32-high",
+      "bytes": 12312,
+      "sha256": "680169a31b6d7eeeef04c853e34e7807091654a8e8bd594bf2f6b2539f7f4da9"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-ext-10-std",
+      "bytes": 12312,
+      "sha256": "ff0ba0a9c4e0850d278b3a54f7bdc54a965a077f78c5d20f1b80245442b50cb4"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-ext-10-high",
+      "bytes": 12312,
+      "sha256": "60727c230317eb4099ad7c0620f2a9c05bc467705fe393bbda0b88d258847ea8"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-ext-14-std",
+      "bytes": 12312,
+      "sha256": "8d6bb032c70ec1c2ab1b632863622e8ab7b4c00bd7f3593343aaf7b7523d59c3"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-ext-14-high",
+      "bytes": 12312,
+      "sha256": "8d6bb032c70ec1c2ab1b632863622e8ab7b4c00bd7f3593343aaf7b7523d59c3"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-ext-18-std",
+      "bytes": 12312,
+      "sha256": "34b790bdc0cf2f124b89cfc41f0ca693cadbce88622ad454aa2b5ea1aa51dae1"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-ext-18-high",
+      "bytes": 12312,
+      "sha256": "34b790bdc0cf2f124b89cfc41f0ca693cadbce88622ad454aa2b5ea1aa51dae1"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-ext-24-std",
+      "bytes": 12312,
+      "sha256": "2b655e909dac22e77892e7336d3f0081239419ce0c97cdaf7b33158407449ef6"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-ext-24-high",
+      "bytes": 12312,
+      "sha256": "2b655e909dac22e77892e7336d3f0081239419ce0c97cdaf7b33158407449ef6"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-ext-32-std",
+      "bytes": 12312,
+      "sha256": "34b790bdc0cf2f124b89cfc41f0ca693cadbce88622ad454aa2b5ea1aa51dae1"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-ext-32-high",
+      "bytes": 12312,
+      "sha256": "34b790bdc0cf2f124b89cfc41f0ca693cadbce88622ad454aa2b5ea1aa51dae1"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f128-10-std",
+      "bytes": 12312,
+      "sha256": "f18b0f86fc5908bb2f39cf73c5715d051d9ee3b6feb3cee2dc38456ccc47876f"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f128-10-high",
+      "bytes": 12312,
+      "sha256": "f18b0f86fc5908bb2f39cf73c5715d051d9ee3b6feb3cee2dc38456ccc47876f"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f128-14-std",
+      "bytes": 12312,
+      "sha256": "8d6bb032c70ec1c2ab1b632863622e8ab7b4c00bd7f3593343aaf7b7523d59c3"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f128-14-high",
+      "bytes": 12312,
+      "sha256": "8d6bb032c70ec1c2ab1b632863622e8ab7b4c00bd7f3593343aaf7b7523d59c3"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f128-18-std",
+      "bytes": 12312,
+      "sha256": "34b790bdc0cf2f124b89cfc41f0ca693cadbce88622ad454aa2b5ea1aa51dae1"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f128-18-high",
+      "bytes": 12312,
+      "sha256": "34b790bdc0cf2f124b89cfc41f0ca693cadbce88622ad454aa2b5ea1aa51dae1"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f128-24-std",
+      "bytes": 12312,
+      "sha256": "34b790bdc0cf2f124b89cfc41f0ca693cadbce88622ad454aa2b5ea1aa51dae1"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f128-24-high",
+      "bytes": 12312,
+      "sha256": "34b790bdc0cf2f124b89cfc41f0ca693cadbce88622ad454aa2b5ea1aa51dae1"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f128-32-std",
+      "bytes": 12312,
+      "sha256": "34b790bdc0cf2f124b89cfc41f0ca693cadbce88622ad454aa2b5ea1aa51dae1"
+    },
+    {
+      "problem": "lorenz",
+      "solver": "heyoka-f128-32-high",
+      "bytes": 12312,
+      "sha256": "34b790bdc0cf2f124b89cfc41f0ca693cadbce88622ad454aa2b5ea1aa51dae1"
+    },
+    {
+      "problem": "duffing",
+      "solver": "rattle-rk4",
+      "bytes": 10272,
+      "sha256": "8377e51ba36042c0b070fda0d6df4ad5b9c3bdf67d79c97ba7b8445b7896c418"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-RK23-4",
+      "bytes": 10272,
+      "sha256": "db5bdb78995aafa2ca8d39834697007567beb37a9f471ad5d377f753f3aeb041"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-RK23-6",
+      "bytes": 10272,
+      "sha256": "ffcc9f9257cc25ab0939d07140d0860d8472443b07e8563ab1dde699eda2d5a7"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-RK23-8",
+      "bytes": 10272,
+      "sha256": "f3f2048ac7dffd1347a89a3e2a2f38dd96837dfacf09152cc6553e633fae9b99"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-RK23-10",
+      "bytes": 10272,
+      "sha256": "2c853daf7abc3147770f26f9386f705ace8c2ca974340541402bc76b5a607f4e"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-RK23-12",
+      "bytes": 10272,
+      "sha256": "f7c2b3a89b07b3cb1be6a15a50536e26b0ecd11b15aa8cb9e5c515fc53e5cd04"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-RK23-13",
+      "bytes": 10272,
+      "sha256": "40606fe0af629284d4e66699171b3e2f6fb6f094ddd336f709e383142393f587"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-RK45-4",
+      "bytes": 10272,
+      "sha256": "5e24c287b602a6fb1fbdb931f30d8afa066343faefa5e94c82b33f76a0cc6c43"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-RK45-6",
+      "bytes": 10272,
+      "sha256": "59dfd86d6279f9149a95cdec6f2206bbb3d495bd9a0e4094ef8c26ec6ba76bb1"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-RK45-8",
+      "bytes": 10272,
+      "sha256": "793277db2764a88b5457425dbe31b1d23b2f3baac95270207b71fd7d064b497d"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-RK45-10",
+      "bytes": 10272,
+      "sha256": "04e1e6a742c7ed9e9b5347d520727666b745a50a79a7c7198473449af657ada2"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-RK45-12",
+      "bytes": 10272,
+      "sha256": "32ee0a8a1ae1fa28faf140c5b32ce483f4161d1ce7632feb9fdce48ee191f337"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-RK45-13",
+      "bytes": 10272,
+      "sha256": "c4801635ac1b1d88840e0f033be8df913de8cfea3d39046b70053224e65d5f2b"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-DOP853-4",
+      "bytes": 10272,
+      "sha256": "6dc86a90d12313eec7f62345a945a6bb8d131c2522585585c63c5e8c4adec4b6"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-DOP853-6",
+      "bytes": 10272,
+      "sha256": "302fbcaa5e7d5980048d1ce407b3649148dcf01f6028a79d7f932c5b9ef21c85"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-DOP853-8",
+      "bytes": 10272,
+      "sha256": "ad350538eb02b5c93139114e52bebda93e593a60a38ee2475c082fce1b8f489c"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-DOP853-10",
+      "bytes": 10272,
+      "sha256": "c86b035d3f2dfe479b1c14519c96a594051b104b2a8c3863b04d21b3b3b0d96d"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-DOP853-12",
+      "bytes": 10272,
+      "sha256": "155414ba032d57621821442bfe55ac55399bf933de81f430c9f9de54ee9ed4ef"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-DOP853-13",
+      "bytes": 10272,
+      "sha256": "768876044bef6f1312348fd585ca000b21e4947035a032e24f540ff99d23097d"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-Radau-4",
+      "bytes": 10272,
+      "sha256": "0f1b8b2a2be023776132dfc8760d0d726eb5ad4a097927d4e1efef078d36d8b6"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-Radau-6",
+      "bytes": 10272,
+      "sha256": "335d233819beb07f4c8465a3ac1e9381bf27131c4aed5db19f8594c8861d54a3"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-Radau-8",
+      "bytes": 10272,
+      "sha256": "f561e77229026c6dcf64ee754495ebebc102e29455e7867407632f5c0fe9a37f"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-Radau-10",
+      "bytes": 10272,
+      "sha256": "b53ad677930ecab29c48bdb90871b00456b9ad759e5f487a7b0b6de4065953fb"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-Radau-12",
+      "bytes": 10272,
+      "sha256": "e35c6d82f68c6330690465df8f1b9979ece013880994bc0087a2856535be09e2"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-Radau-13",
+      "bytes": 10272,
+      "sha256": "6d10be6e90889c27bbb760c93841c08f3c847b8c5369801daa9b7ccc9478734d"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-BDF-4",
+      "bytes": 10272,
+      "sha256": "944423b73ac7d421a9825a2f5c477b15ec28b6911c7fc0cfd17af124baa2839e"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-BDF-6",
+      "bytes": 10272,
+      "sha256": "8acf9640f46955e77c427928b17b3581b293542736ced800968fcb38883a916a"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-BDF-8",
+      "bytes": 10272,
+      "sha256": "e0155e60c37ada1afb57843fbb114ed54d3b3aee91a79b1eeb43a5d1234a7b93"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-BDF-10",
+      "bytes": 10272,
+      "sha256": "96fe124ca1e41a0e0a8821f9bd02817e7576d4dbbbd94159cc39bff6bd4f37ff"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-BDF-12",
+      "bytes": 10272,
+      "sha256": "586bb0f7e1f65f046b2fb42ebb8500136b6f31d47e4d42b9381729b66f87f9aa"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-BDF-13",
+      "bytes": 10272,
+      "sha256": "3ff0e9268898a18cbc9204cd1c71ac4bef4081d046789f100e1da5c3585b1cd1"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-LSODA-4",
+      "bytes": 10272,
+      "sha256": "c0e95b1f62bdeadf418b17734294e639bf5fe2a66f63d0ddb34cfc1ce9651cdb"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-LSODA-6",
+      "bytes": 10272,
+      "sha256": "e7de9784381c7a32d0536addc9275a0c79de6987dde602f2f5aec1b87bc2b10d"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-LSODA-8",
+      "bytes": 10272,
+      "sha256": "a5684cd887e440413663f1816ebd770728d807e9a2dea558dcd881c241e916a7"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-LSODA-10",
+      "bytes": 10272,
+      "sha256": "a746dda907b3e1e9daf65c5033b29da078b993b3e9d9819cd224ad9db6168d3c"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-LSODA-12",
+      "bytes": 10272,
+      "sha256": "82f0baa574b245d9030ef4cfe7e1677b1116b6b6b11cd7531efbdbbb033acb30"
+    },
+    {
+      "problem": "duffing",
+      "solver": "scipy-LSODA-13",
+      "bytes": 10272,
+      "sha256": "e8080801491c4f917ba0a0e6605b66a0473fcbc2f277128e5b44851c3c1b03ae"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f64-10-std",
+      "bytes": 10272,
+      "sha256": "da7b410d929a7b6b7e80091ba0862220bada8f5688e627227a4e349923b7b011"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f64-10-high",
+      "bytes": 10272,
+      "sha256": "f8c8194f3d2bd0aa2ff39efa1825542a2e10ff3a0dc332a549f3c476fc8bbf80"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f64-14-std",
+      "bytes": 10272,
+      "sha256": "9ca39d822de5dd3ab01a223c43ef3bbfc405f2bdbea8a8c6ac5ac2481d7eb4c4"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f64-14-high",
+      "bytes": 10272,
+      "sha256": "b1ee16cede8f22b754fe28be58b92dadf84c0bc87a4ac2a8eeabee8c4a22c825"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f64-18-std",
+      "bytes": 10272,
+      "sha256": "f7e3fa08c16ea825ec2d03a81739507dddd05ff040f9e648c605a028feb5af36"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f64-18-high",
+      "bytes": 10272,
+      "sha256": "edbc6626b92bf2bf7b8d986b71de4dd6488489ce936b10a771df1b3b9d486006"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f64-24-std",
+      "bytes": 10272,
+      "sha256": "302e27a331660dc3a96467490e4d8696a48b793e8896882dd2d44943cdf9064e"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f64-24-high",
+      "bytes": 10272,
+      "sha256": "d0527f44ea7d46f4fb9058ac09ce1063de40add118f531e3cc3d890f4254665d"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f64-32-std",
+      "bytes": 10272,
+      "sha256": "5b0f2d3d23430ce96eb230068fc1432792c5a8f27617cf9271d41bc9c0ff55b6"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f64-32-high",
+      "bytes": 10272,
+      "sha256": "46ca7d39b578502609fc4195d7726722f299bab51a27b2bc8ff00e8149b5989e"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-ext-10-std",
+      "bytes": 10272,
+      "sha256": "cc11170a06809dac7c91bee7fb77b53124f261da8f94d347e2a8189221486b38"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-ext-10-high",
+      "bytes": 10272,
+      "sha256": "cc11170a06809dac7c91bee7fb77b53124f261da8f94d347e2a8189221486b38"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-ext-14-std",
+      "bytes": 10272,
+      "sha256": "7d66794f6949dbf44ca1fcc2484edbf43f3e274d4c451406b2f5f17034a264b1"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-ext-14-high",
+      "bytes": 10272,
+      "sha256": "7d66794f6949dbf44ca1fcc2484edbf43f3e274d4c451406b2f5f17034a264b1"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-ext-18-std",
+      "bytes": 10272,
+      "sha256": "425253c29db547aefe0e69e040020b075ce444a137f62b6a27ce6df9db105d7f"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-ext-18-high",
+      "bytes": 10272,
+      "sha256": "2328b09acf9a84076c273fd7e61975953fc01863fc088843d98aeafedde74ec5"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-ext-24-std",
+      "bytes": 10272,
+      "sha256": "823e6079320eb57c235803d224f17ac79c1d34cef8c7787c6ccbf4ed153a8c37"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-ext-24-high",
+      "bytes": 10272,
+      "sha256": "823e6079320eb57c235803d224f17ac79c1d34cef8c7787c6ccbf4ed153a8c37"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-ext-32-std",
+      "bytes": 10272,
+      "sha256": "425253c29db547aefe0e69e040020b075ce444a137f62b6a27ce6df9db105d7f"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-ext-32-high",
+      "bytes": 10272,
+      "sha256": "425253c29db547aefe0e69e040020b075ce444a137f62b6a27ce6df9db105d7f"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f128-10-std",
+      "bytes": 10272,
+      "sha256": "924f7c88921c55e321c54be645ef6d52295add47f5569f3cbf2d3d91d97da4a9"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f128-10-high",
+      "bytes": 10272,
+      "sha256": "924f7c88921c55e321c54be645ef6d52295add47f5569f3cbf2d3d91d97da4a9"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f128-14-std",
+      "bytes": 10272,
+      "sha256": "7d66794f6949dbf44ca1fcc2484edbf43f3e274d4c451406b2f5f17034a264b1"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f128-14-high",
+      "bytes": 10272,
+      "sha256": "7d66794f6949dbf44ca1fcc2484edbf43f3e274d4c451406b2f5f17034a264b1"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f128-18-std",
+      "bytes": 10272,
+      "sha256": "2328b09acf9a84076c273fd7e61975953fc01863fc088843d98aeafedde74ec5"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f128-18-high",
+      "bytes": 10272,
+      "sha256": "2328b09acf9a84076c273fd7e61975953fc01863fc088843d98aeafedde74ec5"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f128-24-std",
+      "bytes": 10272,
+      "sha256": "2328b09acf9a84076c273fd7e61975953fc01863fc088843d98aeafedde74ec5"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f128-24-high",
+      "bytes": 10272,
+      "sha256": "2328b09acf9a84076c273fd7e61975953fc01863fc088843d98aeafedde74ec5"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f128-32-std",
+      "bytes": 10272,
+      "sha256": "2328b09acf9a84076c273fd7e61975953fc01863fc088843d98aeafedde74ec5"
+    },
+    {
+      "problem": "duffing",
+      "solver": "heyoka-f128-32-high",
+      "bytes": 10272,
+      "sha256": "2328b09acf9a84076c273fd7e61975953fc01863fc088843d98aeafedde74ec5"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "variables": ["y"],
+  "initial": ["1/4"],
+  "field": ["y*(1-y)"],
+  "step": "1/32",
+  "steps": 32,
+  "atol": "1e-10",
+  "rtol": "1e-8"
+}

@@ -1,0 +1,8 @@
+{
+  "variables": ["x", "y", "z"],
+  "initial": [1, 1, 1],
+  "field": ["10*(y-x)", "28*x-y-x*z", "x*y-8*z/3"],
+  "step": "1/4096",
+  "steps": 512,
+  "atol": "1e-9"
+}

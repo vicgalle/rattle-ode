@@ -1,0 +1,17 @@
+{
+  "name": "conformance",
+  "mounts": {
+    "convergence": "../../analysis",
+    "oracle": "..",
+    "RattleFloats": "../../../../logic/floats",
+    "RattleIntegers": "../../../../logic/semantics/integers",
+    "native": "../../../../../antt/lib/native",
+    "RattleIeee": "../../../../logic/semantics/ieee",
+    "RattleSep": "../../../../logic/sep",
+    "std": "../../../../../antt/lib",
+    "reals": "../../../../../antt/lib/reals"
+  },
+  "native-extensions": [
+    "nat"
+  ]
+}

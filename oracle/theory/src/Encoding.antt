@@ -1,0 +1,53 @@
+-- Table serialization. The numerical proof certifies pairs of integer
+-- keys, and this lemma connects them to the byte offsets of the scanner.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from conformance.Window use Window
+from native.List use drop, get_or, length
+from oracle use Bytes, last, limits, word
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+abbrev pub BytesOnly : Bytes → Type 0
+BytesOnly b = (i : ℕ) → get_or b i 0 < 256
+
+pub wide : (x : Bytes) → BytesOnly x → (i : ℕ) → word x i ≤ last
+wide x h i = omega only (h i, h (i + 1), h (i + 2), h (i + 2 + 1), h (i + 4), h (i + 4 + 1),
+    h (i + 4 + 2), h (i + 4 + 2 + 1))
+
+abbrev octets : ℕ → ℕ → Bytes → Bytes
+octets zero x b = b
+octets (suc n) x b = x % 256 ∷ octets n (x / 256) b
+
+abbrev pub Table : Type 0
+Table = List Window
+
+abbrev pub pack : Table → Bytes
+pack [] = []
+pack (w ∷ tail) = octets 8 w.0 (octets 8 w.1 (pack tail))
+
+pub bytes : (t : Table) → length (pack t) ≡ 16 * length t
+bytes [] = refl
+bytes (w ∷ t) = omega only (bytes t)
+
+abbrev pub cell : Table → ℕ → Window
+cell t i = get_or t i (0, 0)
+
+skip : (n : ℕ) (xs : Bytes) (k : ℕ) → get_or xs (n + k) 0 ≡ get_or (drop n xs) k 0
+skip zero xs k = let e : 0 + k ≡ k = omega in rw e refl
+skip (suc n) [] k = refl
+skip (suc n) (x ∷ xs) k = let e : suc n + k ≡ suc (n + k) = omega in rw e (skip n xs k)
+
+pub loaded : (t : Table) (i : ℕ)
+    → i < length t
+    → (cell t i).0 ≤ last
+    → (cell t i).1 ≤ last
+    → limits (pack t) i ≡ cell t i
+loaded [] i h _ _ = absurd omega
+loaded (w ∷ t) zero h a b =
+    let lo : (limits (pack (w ∷ t)) 0).0 ≡ w.0 = omega only a in
+    let hi : (limits (pack (w ∷ t)) 0).1 ≡ w.1 = omega only b in λ j. (lo j, hi j)
+loaded (w ∷ t) (suc i) h a b =
+    let read : (a b : ℕ) → a ≡ 16 + b → get_or (pack (w ∷ t)) a 0 ≡ get_or (pack t) b 0 =
+      λ a b e. rw e (skip 16 (pack (w ∷ t)) b) in
+    let step : limits (pack (w ∷ t)) (suc i) ≡ limits (pack t) i = grind only read in
+    rw step (loaded t i omega a b)

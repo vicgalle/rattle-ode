@@ -1,0 +1,118 @@
+-- A checked polynomial piece extends a real solution. All times are
+-- physical, with the polynomial parameter normalized to [0,1].
+from Prim.Native.Nat use suc, ℕ
+from RattleFloats.Proofs.Real use rat-add
+from RattleFloats.Solve.Real use atom, follows, lin, multiple, of_≡, to_≡
+use conformance.Series as S
+use convergence.Flow as F
+use convergence.Join as J
+use convergence.Mesh as M
+use convergence.Picard as P
+from convergence.Polynomial use Expr, lip, lit, ◌⊗◌
+from convergence.PowerSeries use Poly, bounded, norm, value
+from convergence.Reconstruction use Axes
+from convergence.TubeCheck use budget
+from convergence.UnitCalculus use end
+from native.Rat.Dec use T, and_left, and_right
+from reals.Analysis.Deriv use after, same
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_refl
+from reals.Rational.Rat use leb, reduce, ℚ, 𝟘 as z, ◌*◌ as ◌*q◌, ◌+◌ as ◌+q◌, ◌//◌
+from reals.Rational.RatLaws use reduce_lem
+from std.Bool use Bool, ◌&&◌
+from std.Path use refl, sym, ◌≡◌
+
+pub record Model (I : Type 0) : Type 1 where
+  pub axes : Axes I
+  pub field : I → Expr I
+  pub initial : I → ℚ
+  pub h : ℚ
+  pub ready : T (M.ready h)
+
+mod _ {I : Type 0} (p : Model I) where
+  abbrev pub time : ℕ → ℝ
+  time = M.time p.h
+
+  abbrev pub Solution : ℕ → Type 1
+  Solution n = F.IVP p.field (λ i. rat (p.initial i)) (time n)
+
+  abbrev pub Near : (n : ℕ) → Solution n → (I → ℚ) → ℚ → Type 0
+  Near n sol x a = (i : I) → sol.path i (time n) - rat (x i) ≤± rat a
+
+  abbrev field : I → Expr I
+  field i = lit p.h ⊗ p.field i
+
+  mod _ (x : I → ℚ) (a : ℚ) (y : I → ℚ) (b : ℚ) (tail : I → Poly) where
+    abbrev curve : I → Poly
+    curve i = S.fit (x i) (y i) (tail i)
+
+    abbrev bound : I → ℚ
+    bound i = reduce (b +q norm (curve i))
+
+    abbrev row : I → Bool
+    row i =
+        let k = lip (field i) bound in
+        leb k (1 // 2) && leb (a +q (k *q b +q S.residual curve (field i) i)) b
+
+    abbrev pub check : Bool
+    check = (leb z b && leb b (1 // 2)) && p.axes.all row
+
+    mod _ (pass : T check) (n : ℕ) (sol : Solution n) (at_start : Near n sol x a) where
+      abbrev tube : P.Tube I
+      tube = record {
+        field = field;
+        curve = λ i. value (curve i);
+        slope = λ i. value (S.diff (curve i));
+        norm = λ i. norm (curve i);
+        residual = λ i. S.residual curve (field i) i;
+        derivative = λ i. S.smooth (curve i);
+        bounded = λ i u. bounded u (curve i);
+        defect = λ i. S.defect curve (field i) i;
+        initial = λ i. sol.path i (time n);
+        box = bound;
+        previous = rat a;
+        radius = rat b;
+        nonneg = M.le z b (and_left _ _ (and_left _ (p.axes.all row) pass));
+        small = M.le _ _ (and_right (leb z b) _ (and_left _ (p.axes.all row) pass));
+        start = λ i. rw (S.left _ _ _) (at_start i);
+        room = λ i. rw (reduce_lem (b +q norm (curve i)), rat-add b (norm (curve i))) (≤_refl _);
+        shrinks = λ i.
+            M.le _ _
+              (and_left _ _ (p.axes.extract row (and_right (leb z b && leb b (1 // 2)) _ pass) i));
+        budget = λ i. budget a b _ _ (
+            and_right (leb (lip (field i) bound) (1 // 2)) _
+              (p.axes.extract row (and_right (leb z b && leb b (1 // 2)) _ pass) i));
+      }
+
+      abbrev piece : P.Path I
+      piece i t = P.solution tube i (M.local p.h n t)
+
+      pub meets : (i : I) → sol.path i (time n) ≡ piece i (time n)
+      meets i = rw (M.zero p.h n) (sym (P.initial tube i))
+
+      pub solves : F.Solves p.field (time n) (time (suc n)) piece
+      solves i =
+          let d =
+            after (P.smooth tube p.axes.upper i) (M.derivative p.h n) (M.back p.h p.ready n) in
+          same _ _ (λ _ _. refl)
+            (λ t _. to_≡ (
+              lin (multiple (F.velocity p.field piece i t) (of_≡ (M.unit p.h p.ready))) (reify atom)
+                unfold follows in tt))
+            d
+
+      abbrev pub longer : Solution (suc n)
+      longer =
+          F.extend p.field sol piece meets (M.nonnegative p.h p.ready n)
+            (M.ordered p.h p.ready n (suc n) omega) solves
+
+      pub same_past : (t : ℝ) → t ≤ time n → (i : I) → longer.path i t ≡ sol.path i t
+      same_past t h i = J.before (time n) (sol.path i) (piece i) t h
+
+      pub at_end : Near (suc n) longer y b
+      at_end i =
+          let ht = M.ordered p.h p.ready n (suc n) omega in
+          let hit = J.after (time n) (sol.path i) (piece i) (meets i) (time (suc n)) ht in
+          let ok = P.enclosure tube _ end i in
+          rw (hit, M.one p.h p.ready n) (rw (S.right (x i) (y i) (tail i)) at ok)

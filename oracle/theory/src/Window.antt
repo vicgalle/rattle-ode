@@ -1,0 +1,196 @@
+-- Compile a rational enclosure into an *exact* acceptance interval on
+-- ordered binary64 keys. Checking both neighbours rules out false alarms.
+from Prim.Native.Nat use suc, ℕ, ◌-◌ as ◌-ℕ◌, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono, ℝ_algebra
+from RattleFloats.Proofs.Sizes use rat-abs
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from RattleFloats.Value use IsFinite, val
+from conformance.Order use bits, exact, finite, inverse, monotone, normal, number
+from convergence.Mesh use le
+from native.Bool use leb
+from native.Rat.Dec use T, T-not, and_left, and_right, leb→le
+from oracle use high, key, last, low, tag
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use abs, rat, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use <_of_<_of_≤, add-lt-add, not-≤_of_<, rat-lt
+from reals.Field.Size use abs-≤, ≤±-abs
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ℚ, ◌*◌ as ◌*q◌, ◌+◌ as ◌+q◌, ◌-◌ as ◌-q◌
+from reals.Rational.RatLaws use ≤→leb
+from std.Bool use Bool, not, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub Window : Type 0
+Window = ℕ × ℕ
+
+abbrev pub tolerance : ℚ → ℚ → ℝ → ℝ
+tolerance a r y = rat a + rat r * abs y
+
+-- A strict separation is needed only for a rejected neighbour.
+strict : (a b : ℚ) → T (not (Q.leb b a)) → rat {R = ℝ} a < rat b
+strict a b h = (rat-lt ℝ a b).0 λ bad. T-not _ h (≤→leb _ _ bad)
+
+shift : (a b x y : ℝ) → a < b → x + (b - a) ≤ y → x < y
+shift a b x y h p =
+    let eq : a + (x - a) ≡ x = ring (reify atom) unfold alike in tt in
+    let before = rw eq at ((add-lt-add a b (x - a)).0 h) in
+    <_of_<_of_≤ _ _ _ before (lin p (reify atom) unfold follows in tt)
+
+abbrev pub error : ℝ → ℕ → ℝ
+error y b = abs (y - rat (val (bits b)))
+
+pub record Exact (a r : ℚ) (w : Window) (y : ℝ) : Type 0 where
+  pub valid_left : normal w.0
+  pub fits : w.0 ≤ℕ last × w.1 ≤ℕ last
+  pub accept : (b : ℕ) → b ≤ℕ last → tag w b ≡ 0 → IsFinite (bits b) × (error y b ≤ tolerance a r y)
+  pub reject : (b : ℕ) → b ≤ℕ last → tag w b ≡ 1 → IsFinite (bits b) × (tolerance a r y < error y b)
+  pub invalid : (b : ℕ) → b ≤ℕ last → tag w b ≡ 2 → IsFinite (bits b) → ⊥
+  pub complete : (b : ℕ) → b ≤ℕ last → IsFinite (bits b) → error y b ≤ tolerance a r y → tag w b ≡ 0
+
+-- lo > hi is permitted. If the true answer has no binary64
+-- representative within tolerance those adjacent cuts can cross.
+mod _ (a r c s : ℚ) (w : Window) where
+  abbrev inner : ℚ
+  inner = a +q r *q (Q.abs c -q s)
+
+  abbrev outer : ℚ
+  outer = a +q r *q (Q.abs c +q s)
+
+  abbrev pub check : Bool
+  check =
+      leb (suc low) w.0
+      && (leb w.0 high
+          && (leb low w.1
+              && (leb (suc w.1) high
+                  && (Q.leb Q.𝟘 r
+                      && (Q.leb (c +q s -q inner) (number w.0)
+                          && (Q.leb (number w.1) (c -q s +q inner)
+                              && (not (Q.leb (c -q s -q outer) (number (w.0 -ℕ 1)))
+                                  && not (Q.leb (number (suc w.1)) (c +q s +q outer)))))))))
+
+  mod _ (pass : T check) (y : ℝ) (close : y - rat c ≤± rat s) where
+    left : suc low ≤ℕ w.0
+    left = leb→le _ _ (and_left _ _ pass)
+
+    lower : normal w.0
+    lower = (omega only left, leb→le _ _ (and_left _ _ (and_right (leb (suc low) w.0) _ pass)))
+
+    right : suc w.1 ≤ℕ high
+    right = leb→le _ _ (
+        and_left _ _ (
+          and_right (leb low w.1) _
+            (and_right (leb w.0 high) _ (and_right (leb (suc low) w.0) _ pass))))
+
+    upper : normal w.1
+    upper =
+        (leb→le _ _
+            (and_left _ _ (and_right (leb w.0 high) _ (and_right (leb (suc low) w.0) _ pass))),
+          omega only right)
+
+    abbrev tests : T (
+        Q.leb Q.𝟘 r
+        && (Q.leb (c +q s -q inner) (number w.0)
+            && (Q.leb (number w.1) (c -q s +q inner)
+                && (not (Q.leb (c -q s -q outer) (number (w.0 -ℕ 1)))
+                    && not (Q.leb (number (suc w.1)) (c +q s +q outer))))))
+    tests = and_right (leb (suc w.1) high) _ (
+        and_right (leb low w.1) _
+          (and_right (leb w.0 high) _ (and_right (leb (suc low) w.0) _ pass)))
+
+    floor : rat {R = ℝ} inner ≤ tolerance a r y
+    floor =
+        let h = ≤±-abs y in
+        let g : abs (rat c) ≤ abs y + rat s =
+          abs-≤ _ _ (lin (h.0 & close.1) (reify atom) unfold follows in tt,
+            lin (h.1 & close.0) (reify atom) unfold follows in tt) in
+        let m = le Q.𝟘 r (and_left _ _ tests) in
+        rw (rat-add a _, rat-mul r _, rat-sub _ _, rat-abs ℝ_algebra c)
+          (lin (m ✕ g) (reify atom) unfold follows in tt)
+
+    ceiling : tolerance a r y ≤ rat outer
+    ceiling =
+        let h = ≤±-abs (rat {R = ℝ} c) in
+        let g : abs y ≤ abs (rat c) + rat s =
+          abs-≤ _ _ (lin (h.0 & close.0) (reify atom) unfold follows in tt,
+            lin (h.1 & close.1) (reify atom) unfold follows in tt) in
+        let m = le Q.𝟘 r (and_left _ _ tests) in
+        rw (rat-add a _, rat-mul r _, rat-add _ _, rat-abs ℝ_algebra c)
+          (lin (m ✕ g) (reify atom) unfold follows in tt)
+
+    lo : rat c + rat s - rat inner ≤ rat {R = ℝ} (number w.0)
+    lo =
+        let h =
+          le (c +q s -q inner) (number w.0) (and_left _ _ (and_right (Q.leb Q.𝟘 r) _ tests)) in
+        rw (rat-sub _ _, rat-add c s) at h
+
+    hi : rat (number w.1) ≤ rat {R = ℝ} c - rat s + rat inner
+    hi =
+        let t = and_right (Q.leb Q.𝟘 r) _ tests in
+        let g = and_right (Q.leb (c +q s -q inner) (number w.0)) _ t in
+        let h = le (number w.1) (c -q s +q inner) (and_left _ _ g) in
+        rw (rat-add _ _, rat-sub c s) at h
+
+    outside :
+        (rat (number (w.0 -ℕ 1)) < rat {R = ℝ} c - rat s - rat outer)
+        × (rat {R = ℝ} c + rat s + rat outer < rat (number (suc w.1)))
+    outside =
+        let t = and_right (Q.leb Q.𝟘 r) _ tests in
+        let g = and_right (Q.leb (c +q s -q inner) (number w.0)) _ t in
+        let f = and_right (Q.leb (number w.1) (c -q s +q inner)) _ g in
+        let l = strict (number (w.0 -ℕ 1)) (c -q s -q outer) (and_left _ _ f) in
+        let h = strict (c +q s +q outer) (number (suc w.1)) (and_right _ _ f) in
+        (rw (rat-sub _ outer, rat-sub c s) at l, rw (rat-add _ outer, rat-add c s) at h)
+
+    accepted : (k : ℕ) → normal k → w.0 ≤ℕ k → k ≤ℕ w.1 → abs (y - rat (number k)) ≤ tolerance a r y
+    accepted k hk p q =
+        let before = rat_mono _ _ (monotone w.0 k lower hk p) in
+        let after = rat_mono _ _ (monotone k w.1 hk upper q) in
+        abs-≤ _ _ (lin (hi & after & floor & close.0) (reify atom) unfold follows in tt,
+          lin (lo & before & floor & close.1) (reify atom) unfold follows in tt)
+
+    rejected :
+        (k : ℕ) → normal k → (k <ℕ w.0) ⊎ (w.1 <ℕ k) → tolerance a r y < abs (y - rat (number k))
+    rejected k hk bad =
+        let h = ≤±-abs (y - rat (number k)) in
+        elim bad [
+          | inl early ↦
+              let neighbor : normal (w.0 -ℕ 1) = omega only (left, lower) in
+              let small = rat_mono _ _ (monotone k _ hk neighbor (omega only early)) in
+              shift _ _ _ _ outside.0
+                (lin (small & h.1 & close.0 & ceiling) (reify atom) unfold follows in tt)
+          | inr late ↦
+              let neighbor : normal (suc w.1) = omega only (right, upper) in
+              let large = rat_mono _ _ (monotone _ k neighbor hk late) in
+              shift _ _ _ _ outside.1
+                (lin (large & h.0 & close.1 & ceiling) (reify atom) unfold follows in tt)
+        ]
+
+    accept : (b : ℕ) → b ≤ℕ last → tag w b ≡ 0 → IsFinite (bits b) × (error y b ≤ tolerance a r y)
+    accept b h t =
+        let f : normal (key b) = grind_qf in
+        ((exact b h f).0, rw (inverse b h) at (accepted (key b) f grind_qf grind_qf))
+
+    reject : (b : ℕ) → b ≤ℕ last → tag w b ≡ 1 → IsFinite (bits b) × (tolerance a r y < error y b)
+    reject b h t =
+        let f : normal (key b) = grind_qf in
+        ((exact b h f).0, rw (inverse b h) at (rejected (key b) f grind_qf))
+
+    invalid : (b : ℕ) → b ≤ℕ last → tag w b ≡ 2 → IsFinite (bits b) → ⊥
+    invalid b h t valid = grind_qf only (t, finite b h valid)
+
+    complete : (b : ℕ) → b ≤ℕ last → IsFinite (bits b) → error y b ≤ tolerance a r y → tag w b ≡ 0
+    complete b h valid meets =
+        let bad : tag w b ≡ 1 → ⊥ = λ t. not-≤_of_< _ _ (reject b h t).1 meets in
+        grind_qf only (bad, finite b h valid)
+
+    pub prove : Exact a r w y
+    prove = record {
+      valid_left = lower;
+      fits = omega only (lower, upper);
+      accept = accept;
+      reject = reject;
+      invalid = invalid;
+      complete = complete;
+    }

@@ -1,0 +1,3234 @@
+{
+  "native_sha256": "69d1158bce2449a52636df1950612db5601cd3617bd0716269c6e698e57062f7",
+  "python": "3.14.6",
+  "system": "Linux",
+  "kernel": "7.0.0-44-generic",
+  "machine": "x86_64",
+  "cpus": [
+    18
+  ],
+  "benchmarks": {
+    "top-standard": {
+      "generate_ns": [
+        4346782757,
+        4339037698,
+        4294278517
+      ],
+      "verify_ns": [
+        14682323931,
+        14771586065,
+        14690015932
+      ],
+      "proof_bytes": 1760233,
+      "table_bytes": 24624,
+      "proof": "ef04590d8ac87645c1a2a9c66a7d4d946021b7dd17ba9ea07a1e7763e1ec0792",
+      "table": "908b0ce46e342d45c465756e6c8d3d69e34421892b1daec8b89ee3e6e7774950",
+      "radius": "38317071654657/11150372599265311570767859136324180752990208",
+      "outputs": {
+        "rattle-rk4": [
+          0,
+          1539
+        ],
+        "scipy-RK23-4": [
+          1,
+          12
+        ],
+        "scipy-RK23-6": [
+          1,
+          6
+        ],
+        "scipy-RK23-8": [
+          1,
+          127
+        ],
+        "scipy-RK23-10": [
+          0,
+          1539
+        ],
+        "scipy-RK23-12": [
+          0,
+          1539
+        ],
+        "scipy-RK23-13": [
+          0,
+          1539
+        ],
+        "scipy-RK45-4": [
+          1,
+          54
+        ],
+        "scipy-RK45-6": [
+          1,
+          25
+        ],
+        "scipy-RK45-8": [
+          1,
+          16
+        ],
+        "scipy-RK45-10": [
+          0,
+          1539
+        ],
+        "scipy-RK45-12": [
+          0,
+          1539
+        ],
+        "scipy-RK45-13": [
+          0,
+          1539
+        ],
+        "scipy-DOP853-4": [
+          1,
+          144
+        ],
+        "scipy-DOP853-6": [
+          1,
+          84
+        ],
+        "scipy-DOP853-8": [
+          1,
+          133
+        ],
+        "scipy-DOP853-10": [
+          0,
+          1539
+        ],
+        "scipy-DOP853-12": [
+          0,
+          1539
+        ],
+        "scipy-DOP853-13": [
+          0,
+          1539
+        ],
+        "scipy-Radau-4": [
+          1,
+          3
+        ],
+        "scipy-Radau-6": [
+          1,
+          9
+        ],
+        "scipy-Radau-8": [
+          1,
+          123
+        ],
+        "scipy-Radau-10": [
+          0,
+          1539
+        ],
+        "scipy-Radau-12": [
+          0,
+          1539
+        ],
+        "scipy-Radau-13": [
+          0,
+          1539
+        ],
+        "scipy-BDF-4": [
+          1,
+          3
+        ],
+        "scipy-BDF-6": [
+          1,
+          3
+        ],
+        "scipy-BDF-8": [
+          1,
+          3
+        ],
+        "scipy-BDF-10": [
+          1,
+          748
+        ],
+        "scipy-BDF-12": [
+          0,
+          1539
+        ],
+        "scipy-BDF-13": [
+          0,
+          1539
+        ],
+        "scipy-LSODA-4": [
+          1,
+          3
+        ],
+        "scipy-LSODA-6": [
+          1,
+          3
+        ],
+        "scipy-LSODA-8": [
+          1,
+          4
+        ],
+        "scipy-LSODA-10": [
+          0,
+          1539
+        ],
+        "scipy-LSODA-12": [
+          0,
+          1539
+        ],
+        "scipy-LSODA-13": [
+          0,
+          1539
+        ],
+        "heyoka-f64-10-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-10-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-14-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-14-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-32-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-10-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-10-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-14-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-14-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-32-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-10-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-10-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-14-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-14-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-32-high": [
+          0,
+          1539
+        ]
+      },
+      "full": {
+        "solver": "heyoka-f128-32-high",
+        "runs": 650,
+        "ns": [
+          1714076,
+          1692533,
+          1697488,
+          1708680,
+          1772848,
+          1883115,
+          1923133,
+          1827893,
+          1701963
+        ]
+      },
+      "early": {
+        "solver": "scipy-RK45-4",
+        "runs": 100000,
+        "ns": [
+          10048290,
+          10850373,
+          10693359,
+          10432840,
+          9998111,
+          9937200,
+          10427949,
+          10526081,
+          9982348
+        ]
+      }
+    },
+    "top-tight": {
+      "generate_ns": [
+        4359623903,
+        4321515107,
+        4301533792
+      ],
+      "verify_ns": [
+        14643976482,
+        14691813857,
+        14629736266
+      ],
+      "proof_bytes": 1760237,
+      "table_bytes": 24624,
+      "proof": "d6a8b5ae66ca5f8701fc9581bf8ff2bef531f7d8a45414f6740b158f3167319a",
+      "table": "0068632c61677531c59a55d443d28ede6a9450abc9c8d870f45ae714d2df4dd8",
+      "radius": "38317071654657/11150372599265311570767859136324180752990208",
+      "outputs": {
+        "rattle-rk4": [
+          1,
+          151
+        ],
+        "scipy-RK23-4": [
+          1,
+          3
+        ],
+        "scipy-RK23-6": [
+          1,
+          3
+        ],
+        "scipy-RK23-8": [
+          1,
+          3
+        ],
+        "scipy-RK23-10": [
+          1,
+          3
+        ],
+        "scipy-RK23-12": [
+          1,
+          127
+        ],
+        "scipy-RK23-13": [
+          1,
+          1402
+        ],
+        "scipy-RK45-4": [
+          1,
+          3
+        ],
+        "scipy-RK45-6": [
+          1,
+          3
+        ],
+        "scipy-RK45-8": [
+          1,
+          9
+        ],
+        "scipy-RK45-10": [
+          1,
+          6
+        ],
+        "scipy-RK45-12": [
+          1,
+          3
+        ],
+        "scipy-RK45-13": [
+          1,
+          91
+        ],
+        "scipy-DOP853-4": [
+          1,
+          4
+        ],
+        "scipy-DOP853-6": [
+          1,
+          37
+        ],
+        "scipy-DOP853-8": [
+          1,
+          48
+        ],
+        "scipy-DOP853-10": [
+          1,
+          28
+        ],
+        "scipy-DOP853-12": [
+          1,
+          43
+        ],
+        "scipy-DOP853-13": [
+          1,
+          70
+        ],
+        "scipy-Radau-4": [
+          1,
+          3
+        ],
+        "scipy-Radau-6": [
+          1,
+          3
+        ],
+        "scipy-Radau-8": [
+          1,
+          3
+        ],
+        "scipy-Radau-10": [
+          1,
+          3
+        ],
+        "scipy-Radau-12": [
+          1,
+          120
+        ],
+        "scipy-Radau-13": [
+          0,
+          1539
+        ],
+        "scipy-BDF-4": [
+          1,
+          3
+        ],
+        "scipy-BDF-6": [
+          1,
+          3
+        ],
+        "scipy-BDF-8": [
+          1,
+          3
+        ],
+        "scipy-BDF-10": [
+          1,
+          3
+        ],
+        "scipy-BDF-12": [
+          1,
+          4
+        ],
+        "scipy-BDF-13": [
+          1,
+          3
+        ],
+        "scipy-LSODA-4": [
+          1,
+          3
+        ],
+        "scipy-LSODA-6": [
+          1,
+          3
+        ],
+        "scipy-LSODA-8": [
+          1,
+          3
+        ],
+        "scipy-LSODA-10": [
+          1,
+          3
+        ],
+        "scipy-LSODA-12": [
+          1,
+          3
+        ],
+        "scipy-LSODA-13": [
+          1,
+          4
+        ],
+        "heyoka-f64-10-std": [
+          1,
+          174
+        ],
+        "heyoka-f64-10-high": [
+          1,
+          174
+        ],
+        "heyoka-f64-14-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-14-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-32-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-10-std": [
+          1,
+          174
+        ],
+        "heyoka-ext-10-high": [
+          1,
+          174
+        ],
+        "heyoka-ext-14-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-14-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-32-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-10-std": [
+          1,
+          174
+        ],
+        "heyoka-f128-10-high": [
+          1,
+          174
+        ],
+        "heyoka-f128-14-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-14-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-32-high": [
+          0,
+          1539
+        ]
+      },
+      "full": {
+        "solver": "heyoka-f128-32-high",
+        "runs": 650,
+        "ns": [
+          1771666,
+          1735165,
+          1713264,
+          1695084,
+          1694711,
+          1708982,
+          1698912,
+          1741094,
+          1759014
+        ]
+      },
+      "early": {
+        "solver": "scipy-RK45-4",
+        "runs": 100000,
+        "ns": [
+          818462,
+          812703,
+          815652,
+          815823,
+          818605,
+          819375,
+          812501,
+          815002,
+          815879
+        ]
+      }
+    },
+    "top-rounding": {
+      "generate_ns": [
+        4334454220,
+        4368955650,
+        4350036358
+      ],
+      "verify_ns": [
+        14864314681,
+        14721924699,
+        14754606921
+      ],
+      "proof_bytes": 1760240,
+      "table_bytes": 24624,
+      "proof": "a8b5904a73debef04d87e7beea7d50406c61e55dd7313c301b4434ac834fc0fe",
+      "table": "28a582baaeb4c4983e1886ea1f47a97fec2117afe77bf605ea7f36d9c0466f94",
+      "radius": "38317071654657/11150372599265311570767859136324180752990208",
+      "outputs": {
+        "rattle-rk4": [
+          1,
+          3
+        ],
+        "scipy-RK23-4": [
+          1,
+          3
+        ],
+        "scipy-RK23-6": [
+          1,
+          3
+        ],
+        "scipy-RK23-8": [
+          1,
+          3
+        ],
+        "scipy-RK23-10": [
+          1,
+          3
+        ],
+        "scipy-RK23-12": [
+          1,
+          3
+        ],
+        "scipy-RK23-13": [
+          1,
+          3
+        ],
+        "scipy-RK45-4": [
+          1,
+          3
+        ],
+        "scipy-RK45-6": [
+          1,
+          3
+        ],
+        "scipy-RK45-8": [
+          1,
+          3
+        ],
+        "scipy-RK45-10": [
+          1,
+          3
+        ],
+        "scipy-RK45-12": [
+          1,
+          3
+        ],
+        "scipy-RK45-13": [
+          1,
+          3
+        ],
+        "scipy-DOP853-4": [
+          1,
+          3
+        ],
+        "scipy-DOP853-6": [
+          1,
+          3
+        ],
+        "scipy-DOP853-8": [
+          1,
+          7
+        ],
+        "scipy-DOP853-10": [
+          1,
+          4
+        ],
+        "scipy-DOP853-12": [
+          1,
+          4
+        ],
+        "scipy-DOP853-13": [
+          1,
+          4
+        ],
+        "scipy-Radau-4": [
+          1,
+          3
+        ],
+        "scipy-Radau-6": [
+          1,
+          3
+        ],
+        "scipy-Radau-8": [
+          1,
+          3
+        ],
+        "scipy-Radau-10": [
+          1,
+          3
+        ],
+        "scipy-Radau-12": [
+          1,
+          3
+        ],
+        "scipy-Radau-13": [
+          1,
+          3
+        ],
+        "scipy-BDF-4": [
+          1,
+          3
+        ],
+        "scipy-BDF-6": [
+          1,
+          3
+        ],
+        "scipy-BDF-8": [
+          1,
+          3
+        ],
+        "scipy-BDF-10": [
+          1,
+          3
+        ],
+        "scipy-BDF-12": [
+          1,
+          3
+        ],
+        "scipy-BDF-13": [
+          1,
+          3
+        ],
+        "scipy-LSODA-4": [
+          1,
+          1
+        ],
+        "scipy-LSODA-6": [
+          1,
+          0
+        ],
+        "scipy-LSODA-8": [
+          1,
+          1
+        ],
+        "scipy-LSODA-10": [
+          1,
+          3
+        ],
+        "scipy-LSODA-12": [
+          1,
+          1
+        ],
+        "scipy-LSODA-13": [
+          1,
+          0
+        ],
+        "heyoka-f64-10-std": [
+          1,
+          4
+        ],
+        "heyoka-f64-10-high": [
+          1,
+          4
+        ],
+        "heyoka-f64-14-std": [
+          1,
+          4
+        ],
+        "heyoka-f64-14-high": [
+          1,
+          4
+        ],
+        "heyoka-f64-18-std": [
+          1,
+          4
+        ],
+        "heyoka-f64-18-high": [
+          1,
+          4
+        ],
+        "heyoka-f64-24-std": [
+          1,
+          4
+        ],
+        "heyoka-f64-24-high": [
+          1,
+          4
+        ],
+        "heyoka-f64-32-std": [
+          1,
+          4
+        ],
+        "heyoka-f64-32-high": [
+          1,
+          4
+        ],
+        "heyoka-ext-10-std": [
+          1,
+          105
+        ],
+        "heyoka-ext-10-high": [
+          1,
+          105
+        ],
+        "heyoka-ext-14-std": [
+          1,
+          211
+        ],
+        "heyoka-ext-14-high": [
+          1,
+          211
+        ],
+        "heyoka-ext-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-32-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-10-std": [
+          1,
+          105
+        ],
+        "heyoka-f128-10-high": [
+          1,
+          105
+        ],
+        "heyoka-f128-14-std": [
+          1,
+          211
+        ],
+        "heyoka-f128-14-high": [
+          1,
+          211
+        ],
+        "heyoka-f128-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-32-high": [
+          0,
+          1539
+        ]
+      },
+      "full": {
+        "solver": "heyoka-f128-32-high",
+        "runs": 650,
+        "ns": [
+          1740104,
+          1789336,
+          1768216,
+          1805492,
+          1798305,
+          1808063,
+          1693426,
+          1765135,
+          1765685
+        ]
+      },
+      "early": {
+        "solver": "scipy-RK45-4",
+        "runs": 100000,
+        "ns": [
+          894553,
+          866715,
+          876563,
+          900254,
+          910368,
+          871232,
+          866281,
+          816155,
+          855059
+        ]
+      }
+    },
+    "lorenz-standard": {
+      "generate_ns": [
+        3533241540,
+        3509812637,
+        3544613062
+      ],
+      "verify_ns": [
+        14780054213,
+        14684591103,
+        14735058042
+      ],
+      "proof_bytes": 1719797,
+      "table_bytes": 24624,
+      "proof": "c7b5ec2f06402f140920cd09b22ae887a9e5237ca9d7fa3ab72863517228efd9",
+      "table": "0f096265071178875a82702d82b1279a2a9568ebb8ab7d07814f1ccbe4f82094",
+      "radius": "13423212291/22300745198530623141535718272648361505980416",
+      "outputs": {
+        "rattle-rk4": [
+          0,
+          1539
+        ],
+        "scipy-RK23-4": [
+          1,
+          3
+        ],
+        "scipy-RK23-6": [
+          1,
+          9
+        ],
+        "scipy-RK23-8": [
+          1,
+          39
+        ],
+        "scipy-RK23-10": [
+          0,
+          1539
+        ],
+        "scipy-RK23-12": [
+          0,
+          1539
+        ],
+        "scipy-RK23-13": [
+          0,
+          1539
+        ],
+        "scipy-RK45-4": [
+          1,
+          3
+        ],
+        "scipy-RK45-6": [
+          1,
+          4
+        ],
+        "scipy-RK45-8": [
+          1,
+          55
+        ],
+        "scipy-RK45-10": [
+          0,
+          1539
+        ],
+        "scipy-RK45-12": [
+          0,
+          1539
+        ],
+        "scipy-RK45-13": [
+          0,
+          1539
+        ],
+        "scipy-DOP853-4": [
+          1,
+          3
+        ],
+        "scipy-DOP853-6": [
+          1,
+          6
+        ],
+        "scipy-DOP853-8": [
+          1,
+          105
+        ],
+        "scipy-DOP853-10": [
+          0,
+          1539
+        ],
+        "scipy-DOP853-12": [
+          0,
+          1539
+        ],
+        "scipy-DOP853-13": [
+          0,
+          1539
+        ],
+        "scipy-Radau-4": [
+          1,
+          3
+        ],
+        "scipy-Radau-6": [
+          1,
+          3
+        ],
+        "scipy-Radau-8": [
+          1,
+          15
+        ],
+        "scipy-Radau-10": [
+          0,
+          1539
+        ],
+        "scipy-Radau-12": [
+          0,
+          1539
+        ],
+        "scipy-Radau-13": [
+          0,
+          1539
+        ],
+        "scipy-BDF-4": [
+          1,
+          3
+        ],
+        "scipy-BDF-6": [
+          1,
+          3
+        ],
+        "scipy-BDF-8": [
+          1,
+          3
+        ],
+        "scipy-BDF-10": [
+          1,
+          728
+        ],
+        "scipy-BDF-12": [
+          0,
+          1539
+        ],
+        "scipy-BDF-13": [
+          0,
+          1539
+        ],
+        "scipy-LSODA-4": [
+          1,
+          3
+        ],
+        "scipy-LSODA-6": [
+          1,
+          3
+        ],
+        "scipy-LSODA-8": [
+          1,
+          3
+        ],
+        "scipy-LSODA-10": [
+          0,
+          1539
+        ],
+        "scipy-LSODA-12": [
+          0,
+          1539
+        ],
+        "scipy-LSODA-13": [
+          0,
+          1539
+        ],
+        "heyoka-f64-10-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-10-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-14-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-14-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-32-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-10-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-10-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-14-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-14-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-32-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-10-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-10-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-14-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-14-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-32-high": [
+          0,
+          1539
+        ]
+      },
+      "full": {
+        "solver": "heyoka-f128-32-high",
+        "runs": 650,
+        "ns": [
+          1689972,
+          1584696,
+          1617913,
+          1697866,
+          1688668,
+          1713427,
+          1628086,
+          1639305,
+          1609507
+        ]
+      },
+      "early": {
+        "solver": "scipy-RK45-4",
+        "runs": 100000,
+        "ns": [
+          817598,
+          807638,
+          834809,
+          805280,
+          797309,
+          750023,
+          839543,
+          803609,
+          753400
+        ]
+      }
+    },
+    "lorenz-tight": {
+      "generate_ns": [
+        3663524228,
+        3566527441,
+        3547706885
+      ],
+      "verify_ns": [
+        14777390635,
+        14962079482,
+        14866413929
+      ],
+      "proof_bytes": 1719801,
+      "table_bytes": 24624,
+      "proof": "e47a5848a3a925ce8793a553f229a8e0cb33ff103ee9ce363d8be5f8dd636a08",
+      "table": "22722fe441e0ccb8b8221da82918833b0523616d6d0677de8dd1bfe33fef7eae",
+      "radius": "13423212291/22300745198530623141535718272648361505980416",
+      "outputs": {
+        "rattle-rk4": [
+          1,
+          19
+        ],
+        "scipy-RK23-4": [
+          1,
+          3
+        ],
+        "scipy-RK23-6": [
+          1,
+          3
+        ],
+        "scipy-RK23-8": [
+          1,
+          3
+        ],
+        "scipy-RK23-10": [
+          1,
+          3
+        ],
+        "scipy-RK23-12": [
+          1,
+          39
+        ],
+        "scipy-RK23-13": [
+          1,
+          357
+        ],
+        "scipy-RK45-4": [
+          1,
+          3
+        ],
+        "scipy-RK45-6": [
+          1,
+          3
+        ],
+        "scipy-RK45-8": [
+          1,
+          3
+        ],
+        "scipy-RK45-10": [
+          1,
+          3
+        ],
+        "scipy-RK45-12": [
+          1,
+          9
+        ],
+        "scipy-RK45-13": [
+          1,
+          904
+        ],
+        "scipy-DOP853-4": [
+          1,
+          3
+        ],
+        "scipy-DOP853-6": [
+          1,
+          3
+        ],
+        "scipy-DOP853-8": [
+          1,
+          3
+        ],
+        "scipy-DOP853-10": [
+          1,
+          3
+        ],
+        "scipy-DOP853-12": [
+          1,
+          33
+        ],
+        "scipy-DOP853-13": [
+          1,
+          40
+        ],
+        "scipy-Radau-4": [
+          1,
+          3
+        ],
+        "scipy-Radau-6": [
+          1,
+          3
+        ],
+        "scipy-Radau-8": [
+          1,
+          3
+        ],
+        "scipy-Radau-10": [
+          1,
+          3
+        ],
+        "scipy-Radau-12": [
+          1,
+          12
+        ],
+        "scipy-Radau-13": [
+          0,
+          1539
+        ],
+        "scipy-BDF-4": [
+          1,
+          3
+        ],
+        "scipy-BDF-6": [
+          1,
+          3
+        ],
+        "scipy-BDF-8": [
+          1,
+          3
+        ],
+        "scipy-BDF-10": [
+          1,
+          3
+        ],
+        "scipy-BDF-12": [
+          1,
+          3
+        ],
+        "scipy-BDF-13": [
+          1,
+          3
+        ],
+        "scipy-LSODA-4": [
+          1,
+          3
+        ],
+        "scipy-LSODA-6": [
+          1,
+          3
+        ],
+        "scipy-LSODA-8": [
+          1,
+          3
+        ],
+        "scipy-LSODA-10": [
+          1,
+          3
+        ],
+        "scipy-LSODA-12": [
+          1,
+          4
+        ],
+        "scipy-LSODA-13": [
+          1,
+          10
+        ],
+        "heyoka-f64-10-std": [
+          1,
+          289
+        ],
+        "heyoka-f64-10-high": [
+          1,
+          289
+        ],
+        "heyoka-f64-14-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-14-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-f64-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-f64-32-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-10-std": [
+          1,
+          289
+        ],
+        "heyoka-ext-10-high": [
+          1,
+          289
+        ],
+        "heyoka-ext-14-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-14-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-32-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-10-std": [
+          1,
+          289
+        ],
+        "heyoka-f128-10-high": [
+          1,
+          289
+        ],
+        "heyoka-f128-14-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-14-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-32-high": [
+          0,
+          1539
+        ]
+      },
+      "full": {
+        "solver": "heyoka-f128-32-high",
+        "runs": 650,
+        "ns": [
+          1575693,
+          1601644,
+          1577306,
+          1573051,
+          1576143,
+          1571866,
+          1595716,
+          1572653,
+          1576131
+        ]
+      },
+      "early": {
+        "solver": "scipy-RK45-4",
+        "runs": 100000,
+        "ns": [
+          750301,
+          754713,
+          753744,
+          754448,
+          750176,
+          757850,
+          753251,
+          752058,
+          750277
+        ]
+      }
+    },
+    "lorenz-rounding": {
+      "generate_ns": [
+        3570117070,
+        3515272337,
+        3509456214
+      ],
+      "verify_ns": [
+        14747004800,
+        14811652460,
+        14665523815
+      ],
+      "proof_bytes": 1719803,
+      "table_bytes": 24624,
+      "proof": "8fe17b08a0be012b1a1b1354387ac027b619ef6fc97a89c4bcd1d68cc41acd96",
+      "table": "dc5b25dc2460deaa6c3bd108e08fe88f8c7a2adc4ba0b27b25aeda4f171ef7dd",
+      "radius": "13423212291/22300745198530623141535718272648361505980416",
+      "outputs": {
+        "rattle-rk4": [
+          1,
+          3
+        ],
+        "scipy-RK23-4": [
+          1,
+          3
+        ],
+        "scipy-RK23-6": [
+          1,
+          3
+        ],
+        "scipy-RK23-8": [
+          1,
+          3
+        ],
+        "scipy-RK23-10": [
+          1,
+          3
+        ],
+        "scipy-RK23-12": [
+          1,
+          3
+        ],
+        "scipy-RK23-13": [
+          1,
+          3
+        ],
+        "scipy-RK45-4": [
+          1,
+          3
+        ],
+        "scipy-RK45-6": [
+          1,
+          3
+        ],
+        "scipy-RK45-8": [
+          1,
+          3
+        ],
+        "scipy-RK45-10": [
+          1,
+          3
+        ],
+        "scipy-RK45-12": [
+          1,
+          3
+        ],
+        "scipy-RK45-13": [
+          1,
+          3
+        ],
+        "scipy-DOP853-4": [
+          1,
+          3
+        ],
+        "scipy-DOP853-6": [
+          1,
+          3
+        ],
+        "scipy-DOP853-8": [
+          1,
+          3
+        ],
+        "scipy-DOP853-10": [
+          1,
+          3
+        ],
+        "scipy-DOP853-12": [
+          1,
+          3
+        ],
+        "scipy-DOP853-13": [
+          1,
+          3
+        ],
+        "scipy-Radau-4": [
+          1,
+          3
+        ],
+        "scipy-Radau-6": [
+          1,
+          3
+        ],
+        "scipy-Radau-8": [
+          1,
+          3
+        ],
+        "scipy-Radau-10": [
+          1,
+          3
+        ],
+        "scipy-Radau-12": [
+          1,
+          3
+        ],
+        "scipy-Radau-13": [
+          1,
+          3
+        ],
+        "scipy-BDF-4": [
+          1,
+          3
+        ],
+        "scipy-BDF-6": [
+          1,
+          3
+        ],
+        "scipy-BDF-8": [
+          1,
+          3
+        ],
+        "scipy-BDF-10": [
+          1,
+          3
+        ],
+        "scipy-BDF-12": [
+          1,
+          3
+        ],
+        "scipy-BDF-13": [
+          1,
+          3
+        ],
+        "scipy-LSODA-4": [
+          1,
+          3
+        ],
+        "scipy-LSODA-6": [
+          1,
+          3
+        ],
+        "scipy-LSODA-8": [
+          1,
+          3
+        ],
+        "scipy-LSODA-10": [
+          1,
+          3
+        ],
+        "scipy-LSODA-12": [
+          1,
+          3
+        ],
+        "scipy-LSODA-13": [
+          1,
+          3
+        ],
+        "heyoka-f64-10-std": [
+          1,
+          196
+        ],
+        "heyoka-f64-10-high": [
+          1,
+          196
+        ],
+        "heyoka-f64-14-std": [
+          1,
+          913
+        ],
+        "heyoka-f64-14-high": [
+          1,
+          940
+        ],
+        "heyoka-f64-18-std": [
+          1,
+          1006
+        ],
+        "heyoka-f64-18-high": [
+          1,
+          1126
+        ],
+        "heyoka-f64-24-std": [
+          1,
+          844
+        ],
+        "heyoka-f64-24-high": [
+          1,
+          844
+        ],
+        "heyoka-f64-32-std": [
+          1,
+          1123
+        ],
+        "heyoka-f64-32-high": [
+          1,
+          1132
+        ],
+        "heyoka-ext-10-std": [
+          1,
+          196
+        ],
+        "heyoka-ext-10-high": [
+          1,
+          196
+        ],
+        "heyoka-ext-14-std": [
+          1,
+          1351
+        ],
+        "heyoka-ext-14-high": [
+          1,
+          1351
+        ],
+        "heyoka-ext-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-ext-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-ext-32-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-10-std": [
+          1,
+          196
+        ],
+        "heyoka-f128-10-high": [
+          1,
+          196
+        ],
+        "heyoka-f128-14-std": [
+          1,
+          1351
+        ],
+        "heyoka-f128-14-high": [
+          1,
+          1351
+        ],
+        "heyoka-f128-18-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-18-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-24-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-24-high": [
+          0,
+          1539
+        ],
+        "heyoka-f128-32-std": [
+          0,
+          1539
+        ],
+        "heyoka-f128-32-high": [
+          0,
+          1539
+        ]
+      },
+      "full": {
+        "solver": "heyoka-f128-32-high",
+        "runs": 650,
+        "ns": [
+          1814460,
+          1679192,
+          1680947,
+          1684066,
+          1686729,
+          1696452,
+          1736566,
+          1734694,
+          1680309
+        ]
+      },
+      "early": {
+        "solver": "scipy-RK45-4",
+        "runs": 100000,
+        "ns": [
+          805429,
+          800080,
+          803464,
+          803836,
+          809326,
+          805433,
+          800091,
+          804173,
+          806351
+        ]
+      }
+    },
+    "duffing-standard": {
+      "generate_ns": [
+        3094614062,
+        3128926934,
+        3090345069
+      ],
+      "verify_ns": [
+        16138804694,
+        16291593017,
+        16243342547
+      ],
+      "proof_bytes": 1414950,
+      "table_bytes": 20544,
+      "proof": "103c038cfed33d84f75f2d92b46e96aa8b4806d6ac3698ed04c754c204015bb0",
+      "table": "e559dadc77e002bfc331275c770a13fc6e18740e78de03b580d8348b0ff267b2",
+      "radius": "10218308660509/1393796574908163946345982392040522594123776",
+      "outputs": {
+        "rattle-rk4": [
+          0,
+          1284
+        ],
+        "scipy-RK23-4": [
+          1,
+          9
+        ],
+        "scipy-RK23-6": [
+          1,
+          25
+        ],
+        "scipy-RK23-8": [
+          1,
+          246
+        ],
+        "scipy-RK23-10": [
+          0,
+          1284
+        ],
+        "scipy-RK23-12": [
+          0,
+          1284
+        ],
+        "scipy-RK23-13": [
+          0,
+          1284
+        ],
+        "scipy-RK45-4": [
+          1,
+          21
+        ],
+        "scipy-RK45-6": [
+          1,
+          21
+        ],
+        "scipy-RK45-8": [
+          1,
+          69
+        ],
+        "scipy-RK45-10": [
+          0,
+          1284
+        ],
+        "scipy-RK45-12": [
+          0,
+          1284
+        ],
+        "scipy-RK45-13": [
+          0,
+          1284
+        ],
+        "scipy-DOP853-4": [
+          1,
+          173
+        ],
+        "scipy-DOP853-6": [
+          1,
+          188
+        ],
+        "scipy-DOP853-8": [
+          1,
+          564
+        ],
+        "scipy-DOP853-10": [
+          0,
+          1284
+        ],
+        "scipy-DOP853-12": [
+          0,
+          1284
+        ],
+        "scipy-DOP853-13": [
+          0,
+          1284
+        ],
+        "scipy-Radau-4": [
+          1,
+          20
+        ],
+        "scipy-Radau-6": [
+          1,
+          20
+        ],
+        "scipy-Radau-8": [
+          1,
+          12
+        ],
+        "scipy-Radau-10": [
+          0,
+          1284
+        ],
+        "scipy-Radau-12": [
+          0,
+          1284
+        ],
+        "scipy-Radau-13": [
+          0,
+          1284
+        ],
+        "scipy-BDF-4": [
+          1,
+          4
+        ],
+        "scipy-BDF-6": [
+          1,
+          4
+        ],
+        "scipy-BDF-8": [
+          1,
+          5
+        ],
+        "scipy-BDF-10": [
+          1,
+          441
+        ],
+        "scipy-BDF-12": [
+          0,
+          1284
+        ],
+        "scipy-BDF-13": [
+          0,
+          1284
+        ],
+        "scipy-LSODA-4": [
+          1,
+          5
+        ],
+        "scipy-LSODA-6": [
+          1,
+          4
+        ],
+        "scipy-LSODA-8": [
+          1,
+          32
+        ],
+        "scipy-LSODA-10": [
+          0,
+          1284
+        ],
+        "scipy-LSODA-12": [
+          0,
+          1284
+        ],
+        "scipy-LSODA-13": [
+          0,
+          1284
+        ],
+        "heyoka-f64-10-std": [
+          0,
+          1284
+        ],
+        "heyoka-f64-10-high": [
+          0,
+          1284
+        ],
+        "heyoka-f64-14-std": [
+          0,
+          1284
+        ],
+        "heyoka-f64-14-high": [
+          0,
+          1284
+        ],
+        "heyoka-f64-18-std": [
+          0,
+          1284
+        ],
+        "heyoka-f64-18-high": [
+          0,
+          1284
+        ],
+        "heyoka-f64-24-std": [
+          0,
+          1284
+        ],
+        "heyoka-f64-24-high": [
+          0,
+          1284
+        ],
+        "heyoka-f64-32-std": [
+          0,
+          1284
+        ],
+        "heyoka-f64-32-high": [
+          0,
+          1284
+        ],
+        "heyoka-ext-10-std": [
+          0,
+          1284
+        ],
+        "heyoka-ext-10-high": [
+          0,
+          1284
+        ],
+        "heyoka-ext-14-std": [
+          0,
+          1284
+        ],
+        "heyoka-ext-14-high": [
+          0,
+          1284
+        ],
+        "heyoka-ext-18-std": [
+          0,
+          1284
+        ],
+        "heyoka-ext-18-high": [
+          0,
+          1284
+        ],
+        "heyoka-ext-24-std": [
+          0,
+          1284
+        ],
+        "heyoka-ext-24-high": [
+          0,
+          1284
+        ],
+        "heyoka-ext-32-std": [
+          0,
+          1284
+        ],
+        "heyoka-ext-32-high": [
+          0,
+          1284
+        ],
+        "heyoka-f128-10-std": [
+          0,
+          1284
+        ],
+        "heyoka-f128-10-high": [
+          0,
+          1284
+        ],
+        "heyoka-f128-14-std": [
+          0,
+          1284
+        ],
+        "heyoka-f128-14-high": [
+          0,
+          1284
+        ],
+        "heyoka-f128-18-std": [
+          0,
+          1284
+        ],
+        "heyoka-f128-18-high": [
+          0,
+          1284
+        ],
+        "heyoka-f128-24-std": [
+          0,
+          1284
+        ],
+        "heyoka-f128-24-high": [
+          0,
+          1284
+        ],
+        "heyoka-f128-32-std": [
+          0,
+          1284
+        ],
+        "heyoka-f128-32-high": [
+          0,
+          1284
+        ]
+      },
+      "full": {
+        "solver": "heyoka-f128-32-high",
+        "runs": 779,
+        "ns": [
+          1909114,
+          1817425,
+          1755857,
+          1822032,
+          1748032,
+          1726906,
+          1724241,
+          1732374,
+          1738174
+        ]
+      },
+      "early": {
+        "solver": "scipy-RK45-4",
+        "runs": 100000,
+        "ns": [
+          3960624,
+          4056384,
+          3952452,
+          3960741,
+          4107427,
+          4030078,
+          4160545,
+          3949712,
+          3950274
+        ]
+      }
+    },
+    "duffing-tight": {
+      "generate_ns": [
+        3097899534,
+        3108932783,
+        3100553625
+      ],
+      "verify_ns": [
+        16262723522,
+        16398457080,
+        16210981805
+      ],
+      "proof_bytes": 1414954,
+      "table_bytes": 20544,
+      "proof": "f9c1f144e7a2641c54ffdd180337e332e58a5146e2323f188d6f3f9bfa0f8a0c",
+      "table": "6153a1620b87c77bde5e821632cea36efd53937b42408b96615bf972f4e4483d",
+      "radius": "10218308660509/1393796574908163946345982392040522594123776",
+      "outputs": {
+        "rattle-rk4": [
+          1,
+          5
+        ],
+        "scipy-RK23-4": [
+          1,
+          4
+        ],
+        "scipy-RK23-6": [
+          1,
+          4
+        ],
+        "scipy-RK23-8": [
+          1,
+          5
+        ],
+        "scipy-RK23-10": [
+          1,
+          21
+        ],
+        "scipy-RK23-12": [
+          1,
+          242
+        ],
+        "scipy-RK23-13": [
+          1,
+          899
+        ],
+        "scipy-RK45-4": [
+          1,
+          4
+        ],
+        "scipy-RK45-6": [
+          1,
+          4
+        ],
+        "scipy-RK45-8": [
+          1,
+          4
+        ],
+        "scipy-RK45-10": [
+          1,
+          5
+        ],
+        "scipy-RK45-12": [
+          1,
+          33
+        ],
+        "scipy-RK45-13": [
+          0,
+          1284
+        ],
+        "scipy-DOP853-4": [
+          1,
+          21
+        ],
+        "scipy-DOP853-6": [
+          1,
+          21
+        ],
+        "scipy-DOP853-8": [
+          1,
+          21
+        ],
+        "scipy-DOP853-10": [
+          1,
+          21
+        ],
+        "scipy-DOP853-12": [
+          1,
+          41
+        ],
+        "scipy-DOP853-13": [
+          1,
+          533
+        ],
+        "scipy-Radau-4": [
+          1,
+          4
+        ],
+        "scipy-Radau-6": [
+          1,
+          4
+        ],
+        "scipy-Radau-8": [
+          1,
+          4
+        ],
+        "scipy-Radau-10": [
+          1,
+          4
+        ],
+        "scipy-Radau-12": [
+          1,
+          12
+        ],
+        "scipy-Radau-13": [
+          0,
+          1284
+        ],
+        "scipy-BDF-4": [
+          1,
+          4
+        ],
+        "scipy-BDF-6": [
+          1,
+          4
+        ],
+        "scipy-BDF-8": [
+          1,
+          4
+        ],
+        "scipy-BDF-10": [
+          1,
+          4
+        ],
+        "scipy-BDF-12": [
+          1,
+          4
+        ],
+        "scipy-BDF-13": [
+          1,
+          13
+        ],
+        "scipy-LSODA-4": [
+          1,
+          4
+        ],
+        "scipy-LSODA-6": [
+          1,
+          4
+        ],
+        "scipy-LSODA-8": [
+          1,
+          4
+        ],
+        "scipy-LSODA-10": [
+          1,
+          4
+        ],
+        "scipy-LSODA-12": [
+          1,
+          13
+        ],
+        "scipy-LSODA-13": [
+          1,
+          25
+        ],
+        "heyoka-f64-10-std": [
+          1,
+          165
+        ],
+        "heyoka-f64-10-high": [
+          1,
+          165
+        ],
+        "heyoka-f64-14-std": [
+          0,
+          1284
+        ],
+        "heyoka-f64-14-high": [
+          0,
+          1284
+        ],
+        "heyoka-f64-18-std": [
+          0,
+          1284
+        ],
+        "heyoka-f64-18-high": [
+          0,
+          1284
+        ],
+        "heyoka-f64-24-std": [
+          0,
+          1284
+        ],
+        "heyoka-f64-24-high": [
+          0,
+          1284
+        ],
+        "heyoka-f64-32-std": [
+          0,
+          1284
+        ],
+        "heyoka-f64-32-high": [
+          0,
+          1284
+        ],
+        "heyoka-ext-10-std": [
+          1,
+          165
+        ],
+        "heyoka-ext-10-high": [
+          1,
+          165
+        ],
+        "heyoka-ext-14-std": [
+          0,
+          1284
+        ],
+        "heyoka-ext-14-high": [
+          0,
+          1284
+        ],
+        "heyoka-ext-18-std": [
+          0,
+          1284
+        ],
+        "heyoka-ext-18-high": [
+          0,
+          1284
+        ],
+        "heyoka-ext-24-std": [
+          0,
+          1284
+        ],
+        "heyoka-ext-24-high": [
+          0,
+          1284
+        ],
+        "heyoka-ext-32-std": [
+          0,
+          1284
+        ],
+        "heyoka-ext-32-high": [
+          0,
+          1284
+        ],
+        "heyoka-f128-10-std": [
+          1,
+          165
+        ],
+        "heyoka-f128-10-high": [
+          1,
+          165
+        ],
+        "heyoka-f128-14-std": [
+          0,
+          1284
+        ],
+        "heyoka-f128-14-high": [
+          0,
+          1284
+        ],
+        "heyoka-f128-18-std": [
+          0,
+          1284
+        ],
+        "heyoka-f128-18-high": [
+          0,
+          1284
+        ],
+        "heyoka-f128-24-std": [
+          0,
+          1284
+        ],
+        "heyoka-f128-24-high": [
+          0,
+          1284
+        ],
+        "heyoka-f128-32-std": [
+          0,
+          1284
+        ],
+        "heyoka-f128-32-high": [
+          0,
+          1284
+        ]
+      },
+      "full": {
+        "solver": "heyoka-f128-32-high",
+        "runs": 779,
+        "ns": [
+          1941004,
+          1903698,
+          1892211,
+          1911850,
+          1837690,
+          1897231,
+          1938244,
+          2076998,
+          2053028
+        ]
+      },
+      "early": {
+        "solver": "scipy-RK45-4",
+        "runs": 100000,
+        "ns": [
+          1194436,
+          1237359,
+          1151501,
+          1226122,
+          1173256,
+          1152668,
+          1270603,
+          1264434,
+          1255806
+        ]
+      }
+    },
+    "duffing-rounding": {
+      "generate_ns": [
+        3126974830,
+        3107621067,
+        3133114873
+      ],
+      "verify_ns": [
+        16378197502,
+        16260311339,
+        16364928298
+      ],
+      "proof_bytes": 1414956,
+      "table_bytes": 20544,
+      "proof": "b5d1122eda79816b782599f098925dd4ebfdc3d91a10c4d5a5ead7f58874ad0c",
+      "table": "5bdf4225fa55bf748f9105449cc096f8773a189e83dd8290c5dbadd0aacc61ce",
+      "radius": "10218308660509/1393796574908163946345982392040522594123776",
+      "outputs": {
+        "rattle-rk4": [
+          1,
+          4
+        ],
+        "scipy-RK23-4": [
+          1,
+          4
+        ],
+        "scipy-RK23-6": [
+          1,
+          4
+        ],
+        "scipy-RK23-8": [
+          1,
+          4
+        ],
+        "scipy-RK23-10": [
+          1,
+          4
+        ],
+        "scipy-RK23-12": [
+          1,
+          4
+        ],
+        "scipy-RK23-13": [
+          1,
+          4
+        ],
+        "scipy-RK45-4": [
+          1,
+          4
+        ],
+        "scipy-RK45-6": [
+          1,
+          4
+        ],
+        "scipy-RK45-8": [
+          1,
+          4
+        ],
+        "scipy-RK45-10": [
+          1,
+          4
+        ],
+        "scipy-RK45-12": [
+          1,
+          4
+        ],
+        "scipy-RK45-13": [
+          1,
+          4
+        ],
+        "scipy-DOP853-4": [
+          1,
+          13
+        ],
+        "scipy-DOP853-6": [
+          1,
+          13
+        ],
+        "scipy-DOP853-8": [
+          1,
+          13
+        ],
+        "scipy-DOP853-10": [
+          1,
+          20
+        ],
+        "scipy-DOP853-12": [
+          1,
+          8
+        ],
+        "scipy-DOP853-13": [
+          1,
+          9
+        ],
+        "scipy-Radau-4": [
+          1,
+          4
+        ],
+        "scipy-Radau-6": [
+          1,
+          4
+        ],
+        "scipy-Radau-8": [
+          1,
+          4
+        ],
+        "scipy-Radau-10": [
+          1,
+          4
+        ],
+        "scipy-Radau-12": [
+          1,
+          4
+        ],
+        "scipy-Radau-13": [
+          1,
+          4
+        ],
+        "scipy-BDF-4": [
+          1,
+          4
+        ],
+        "scipy-BDF-6": [
+          1,
+          4
+        ],
+        "scipy-BDF-8": [
+          1,
+          4
+        ],
+        "scipy-BDF-10": [
+          1,
+          4
+        ],
+        "scipy-BDF-12": [
+          1,
+          4
+        ],
+        "scipy-BDF-13": [
+          1,
+          4
+        ],
+        "scipy-LSODA-4": [
+          1,
+          4
+        ],
+        "scipy-LSODA-6": [
+          1,
+          4
+        ],
+        "scipy-LSODA-8": [
+          1,
+          1
+        ],
+        "scipy-LSODA-10": [
+          1,
+          4
+        ],
+        "scipy-LSODA-12": [
+          1,
+          4
+        ],
+        "scipy-LSODA-13": [
+          1,
+          4
+        ],
+        "heyoka-f64-10-std": [
+          1,
+          105
+        ],
+        "heyoka-f64-10-high": [
+          1,
+          105
+        ],
+        "heyoka-f64-14-std": [
+          1,
+          534
+        ],
+        "heyoka-f64-14-high": [
+          1,
+          390
+        ],
+        "heyoka-f64-18-std": [
+          1,
+          405
+        ],
+        "heyoka-f64-18-high": [
+          1,
+          405
+        ],
+        "heyoka-f64-24-std": [
+          1,
+          863
+        ],
+        "heyoka-f64-24-high": [
+          1,
+          863
+        ],
+        "heyoka-f64-32-std": [
+          1,
+          424
+        ],
+        "heyoka-f64-32-high": [
+          1,
+          424
+        ],
+        "heyoka-ext-10-std": [
+          1,
+          105
+        ],
+        "heyoka-ext-10-high": [
+          1,
+          105
+        ],
+        "heyoka-ext-14-std": [
+          0,
+          1284
+        ],
+        "heyoka-ext-14-high": [
+          0,
+          1284
+        ],
+        "heyoka-ext-18-std": [
+          0,
+          1284
+        ],
+        "heyoka-ext-18-high": [
+          0,
+          1284
+        ],
+        "heyoka-ext-24-std": [
+          0,
+          1284
+        ],
+        "heyoka-ext-24-high": [
+          0,
+          1284
+        ],
+        "heyoka-ext-32-std": [
+          0,
+          1284
+        ],
+        "heyoka-ext-32-high": [
+          0,
+          1284
+        ],
+        "heyoka-f128-10-std": [
+          1,
+          105
+        ],
+        "heyoka-f128-10-high": [
+          1,
+          105
+        ],
+        "heyoka-f128-14-std": [
+          0,
+          1284
+        ],
+        "heyoka-f128-14-high": [
+          0,
+          1284
+        ],
+        "heyoka-f128-18-std": [
+          0,
+          1284
+        ],
+        "heyoka-f128-18-high": [
+          0,
+          1284
+        ],
+        "heyoka-f128-24-std": [
+          0,
+          1284
+        ],
+        "heyoka-f128-24-high": [
+          0,
+          1284
+        ],
+        "heyoka-f128-32-std": [
+          0,
+          1284
+        ],
+        "heyoka-f128-32-high": [
+          0,
+          1284
+        ]
+      },
+      "full": {
+        "solver": "heyoka-f128-32-high",
+        "runs": 779,
+        "ns": [
+          1728109,
+          1805996,
+          1838847,
+          1732554,
+          1846059,
+          1820238,
+          1874103,
+          1903326,
+          1912251
+        ]
+      },
+      "early": {
+        "solver": "scipy-RK45-4",
+        "runs": 100000,
+        "ns": [
+          1110543,
+          1208192,
+          1113801,
+          1193961,
+          1152427,
+          1152196,
+          1153291,
+          1173685,
+          1177086
+        ]
+      }
+    },
+    "logistic-demo": {
+      "generate_ns": [
+        107052849,
+        102226419,
+        101436486
+      ],
+      "verify_ns": [
+        7902518302,
+        7963665070,
+        7895330514
+      ],
+      "proof_bytes": 46511,
+      "table_bytes": 528,
+      "proof": "365cf11f26b235635ffa0cf383ce499dc25fa157783934b90debb7d7943ffe39",
+      "table": "b059de0e1639c5d9e8dc705a4f6b0731467544bc67192660afdd9ebe26e5bad7",
+      "radius": "66303954005477801699/22300745198530623141535718272648361505980416"
+    },
+    "predator-demo": {
+      "generate_ns": [
+        402235773,
+        401991884,
+        419534844
+      ],
+      "verify_ns": [
+        8402453945,
+        8494802048,
+        8392258027
+      ],
+      "proof_bytes": 162897,
+      "table_bytes": 2080,
+      "proof": "691f0edddf9e7522ff7b6a6ca92599e344b6257fbadf14a5019dc668465e9778",
+      "table": "3c672247e2266a6325614bb8616c94f1c5ea81f40ae6016074c56a795fc50097",
+      "radius": "24872337048042646393669/11150372599265311570767859136324180752990208"
+    },
+    "precision-demo": {
+      "generate_ns": [
+        3059632428,
+        3156034935,
+        3110471732
+      ],
+      "verify_ns": [
+        16227897874,
+        16109645476,
+        16259925368
+      ],
+      "proof_bytes": 1414986,
+      "table_bytes": 20544,
+      "proof": "c61ba270591b3f0f25047ad020c35d64cb4a083068d0f63865f25c75a9e28b31",
+      "table": "5a1ec78ad1f00db6cd6853f916b6222f7d093d66e778df6aa3d0ec23e3334f73",
+      "radius": "10218308660509/1393796574908163946345982392040522594123776"
+    },
+    "duffing-physical": {
+      "generate_ns": [
+        3138333629,
+        3072607860,
+        3092378786
+      ],
+      "verify_ns": [
+        16148759548,
+        15978800669,
+        16050919791
+      ],
+      "proof_bytes": 1381181,
+      "table_bytes": 10272,
+      "proof": "70a9bab2363cd499fb3f748b396a8baff5af41aa289f5b2273593b5078723ad9",
+      "table": "aff32cad8e64f3ebfbe72b7248d491aeb7ebf48b9f5dc84a8ac46b7a7d279aa5",
+      "radius": "10218308660509/1393796574908163946345982392040522594123776",
+      "outputs": {
+        "rattle-rk4": [
+          1,
+          2
+        ],
+        "scipy-RK23-4": [
+          1,
+          2
+        ],
+        "scipy-RK23-6": [
+          1,
+          2
+        ],
+        "scipy-RK23-8": [
+          1,
+          2
+        ],
+        "scipy-RK23-10": [
+          1,
+          2
+        ],
+        "scipy-RK23-12": [
+          1,
+          2
+        ],
+        "scipy-RK23-13": [
+          1,
+          2
+        ],
+        "scipy-RK45-4": [
+          1,
+          2
+        ],
+        "scipy-RK45-6": [
+          1,
+          2
+        ],
+        "scipy-RK45-8": [
+          1,
+          2
+        ],
+        "scipy-RK45-10": [
+          1,
+          2
+        ],
+        "scipy-RK45-12": [
+          1,
+          2
+        ],
+        "scipy-RK45-13": [
+          1,
+          2
+        ],
+        "scipy-DOP853-4": [
+          1,
+          7
+        ],
+        "scipy-DOP853-6": [
+          1,
+          7
+        ],
+        "scipy-DOP853-8": [
+          1,
+          7
+        ],
+        "scipy-DOP853-10": [
+          1,
+          10
+        ],
+        "scipy-DOP853-12": [
+          1,
+          4
+        ],
+        "scipy-DOP853-13": [
+          1,
+          5
+        ],
+        "scipy-Radau-4": [
+          1,
+          2
+        ],
+        "scipy-Radau-6": [
+          1,
+          2
+        ],
+        "scipy-Radau-8": [
+          1,
+          2
+        ],
+        "scipy-Radau-10": [
+          1,
+          2
+        ],
+        "scipy-Radau-12": [
+          1,
+          2
+        ],
+        "scipy-Radau-13": [
+          1,
+          2
+        ],
+        "scipy-BDF-4": [
+          1,
+          2
+        ],
+        "scipy-BDF-6": [
+          1,
+          2
+        ],
+        "scipy-BDF-8": [
+          1,
+          2
+        ],
+        "scipy-BDF-10": [
+          1,
+          2
+        ],
+        "scipy-BDF-12": [
+          1,
+          2
+        ],
+        "scipy-BDF-13": [
+          1,
+          2
+        ],
+        "scipy-LSODA-4": [
+          1,
+          2
+        ],
+        "scipy-LSODA-6": [
+          1,
+          2
+        ],
+        "scipy-LSODA-8": [
+          1,
+          1
+        ],
+        "scipy-LSODA-10": [
+          1,
+          2
+        ],
+        "scipy-LSODA-12": [
+          1,
+          2
+        ],
+        "scipy-LSODA-13": [
+          1,
+          2
+        ],
+        "heyoka-f64-10-std": [
+          1,
+          53
+        ],
+        "heyoka-f64-10-high": [
+          1,
+          53
+        ],
+        "heyoka-f64-14-std": [
+          1,
+          529
+        ],
+        "heyoka-f64-14-high": [
+          1,
+          417
+        ],
+        "heyoka-f64-18-std": [
+          1,
+          203
+        ],
+        "heyoka-f64-18-high": [
+          1,
+          203
+        ],
+        "heyoka-f64-24-std": [
+          0,
+          642
+        ],
+        "heyoka-f64-24-high": [
+          0,
+          642
+        ],
+        "heyoka-f64-32-std": [
+          1,
+          212
+        ],
+        "heyoka-f64-32-high": [
+          1,
+          212
+        ],
+        "heyoka-ext-10-std": [
+          1,
+          53
+        ],
+        "heyoka-ext-10-high": [
+          1,
+          53
+        ],
+        "heyoka-ext-14-std": [
+          0,
+          642
+        ],
+        "heyoka-ext-14-high": [
+          0,
+          642
+        ],
+        "heyoka-ext-18-std": [
+          0,
+          642
+        ],
+        "heyoka-ext-18-high": [
+          0,
+          642
+        ],
+        "heyoka-ext-24-std": [
+          0,
+          642
+        ],
+        "heyoka-ext-24-high": [
+          0,
+          642
+        ],
+        "heyoka-ext-32-std": [
+          0,
+          642
+        ],
+        "heyoka-ext-32-high": [
+          0,
+          642
+        ],
+        "heyoka-f128-10-std": [
+          1,
+          53
+        ],
+        "heyoka-f128-10-high": [
+          1,
+          53
+        ],
+        "heyoka-f128-14-std": [
+          0,
+          642
+        ],
+        "heyoka-f128-14-high": [
+          0,
+          642
+        ],
+        "heyoka-f128-18-std": [
+          0,
+          642
+        ],
+        "heyoka-f128-18-high": [
+          0,
+          642
+        ],
+        "heyoka-f128-24-std": [
+          0,
+          642
+        ],
+        "heyoka-f128-24-high": [
+          0,
+          642
+        ],
+        "heyoka-f128-32-std": [
+          0,
+          642
+        ],
+        "heyoka-f128-32-high": [
+          0,
+          642
+        ]
+      },
+      "full": {
+        "solver": "heyoka-f128-32-high",
+        "runs": 1558,
+        "ns": [
+          1996862,
+          1993005,
+          2036390,
+          2020498,
+          2090667,
+          1922155,
+          1868583,
+          1981898,
+          2054210
+        ]
+      },
+      "early": {
+        "solver": "scipy-RK45-4",
+        "runs": 100000,
+        "ns": [
+          756560,
+          707145,
+          721951,
+          703306,
+          707295,
+          707382,
+          703139,
+          744501,
+          776652
+        ]
+      }
+    }
+  },
+  "mp_sha256": "92b23b338f20126ccd276d6267ec3f487d5a1a31fa3e7f73e332cc87a37280b6"
+}

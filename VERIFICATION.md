@@ -65,6 +65,25 @@ For the driven Duffing oscillator, follow these definitions.
   and inequalities. No CAPD result, Taylor reference value, symbolic
   solution of the top or timing is a hypothesis of the polynomial proofs.
 
+## Tests of external solvers
+
+The [oracle](oracle/README.md) has two independent inputs. The first
+must be the exact byte serialization of a certified table. The other
+can be any list of bytes. [The theorem](oracle/theory/src/Compile.antt)
+applies to any result satisfying the [scan contract](oracle/specs/Lib.antt),
+including malformed input lengths, nonfinite data and the first finite
+value outside the tolerance. The Rattle build checks that contract.
+The theorem uses the same specification file under a standalone AnTT
+project name. It does not import a proof about the compiled process.
+
+The formal problem is the generated AnTT model. Check the translation
+from the chosen field, coefficients, time grid and output order.
+Receipt hashes and file names are outside the logic. The checker cannot
+tell whether a producer reported the intended times and units or ran
+any solver at all. The reported accuracy concerns the exact mathematical
+IVP and the actual bytes supplied, including any numerical errors made
+by the producer.
+
 ## Rechecking the mathematics
 
 Follow the [setup](README.md#try-the-proofs). From this library directory run

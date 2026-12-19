@@ -1,0 +1,13 @@
+-- A scalar model has one axis. Larger models use Systems.two and Systems.more.
+from convergence.Reconstruction use Axes
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.FieldLaws use ≤_refl
+
+abbrev pub single : Axes (Unit {0})
+single = record {
+  all = λ f. f tt;
+  extract = λ f h i. h;
+  upper = λ f. (f tt, λ i. ≤_refl _);
+  store = λ f. f;
+  largest = λ f. f tt;
+}

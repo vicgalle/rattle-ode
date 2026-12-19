@@ -1,0 +1,107 @@
+//! Scan a certified ODE benchmark table against untrusted binary64 samples.
+//! Both inputs are little-endian. No floating-point instructions are needed.
+#![targets("x86_64-linux")]
+#![total]
+
+use core::hint::black_box;
+use std::io::Read;
+use std::fs::File;
+use std::time::Instant;
+
+#[inline(always)]
+fn short(a: &[u8], i: usize) -> u16
+    requires { i + 2 ≤ length a.now }
+    ensures { result ≡ specs.short a.now i }
+{
+    a[i] as u16 + 256 * a[i + 1] as u16
+}
+
+#[inline(always)]
+fn half(a: &[u8], i: usize) -> u32
+    requires { i + 4 ≤ length a.now }
+    ensures { result ≡ specs.half a.now i }
+{
+    short(a, i) as u32 + 65536 * short(a, i + 2) as u32
+}
+
+#[inline(always)]
+fn word(a: &[u8], i: usize) -> u64
+    requires { i + 8 ≤ length a.now }
+    ensures { result ≡ specs.word a.now i }
+{
+    half(a, i) as u64 + 4294967296 * half(a, i + 4) as u64
+}
+
+#[inline(always)]
+fn key(b: u64) -> u64
+    ensures { result ≡ specs.key b }
+{
+    if b >= 9223372036854775808 {
+        18446744073709551615 - b
+    } else {
+        b + 9223372036854775808
+    }
+}
+
+#[inline(always)]
+fn test(table: &[u8], trace: &[u8], i: usize) -> u8
+    requires { 16 * i + 16 ≤ length table.now }
+    requires { 8 * i + 8 ≤ length trace.now }
+    ensures { result ≡ specs.test table.now trace.now i }
+    ensures { result ≤ 2 }
+{
+    let k = key(word(trace, 8 * i));
+    if k < 4503599627370496 || k > 18442240474082181119 {
+        return 2;
+    }
+    if k < word(table, 16 * i) || k > word(table, 16 * i + 8) {
+        return 1;
+    }
+    0
+}
+
+/// Return (status, scalar index). The pass index is the number of samples.
+/// Status 0 passes, 1 lies outside, 2 is nonfinite, 3 has malformed sizes.
+pub fn scan(table: &[u8], trace: &[u8]) -> (u8, usize)
+    ensures { specs.Report table.now trace.now result }
+{
+    let n = table.len() / 16;
+    if n == 0 || table.len() != 16 * n || trace.len() != 8 * n {
+        return (3, 0);
+    }
+    let mut i = 0;
+    'read: while i < n {
+        let status = test(table, trace, i);
+        if status != 0 {
+            return (status, i);
+        }
+        i += 1;
+    }
+    (0, n)
+}
+
+#[partial]
+#[unconfined]
+fn main() -> u8 {
+    let mut args = std::env::args().skip(1);
+    let mut table = Vec::new();
+    let mut trace = Vec::new();
+    File::open(&args.next().unwrap()).unwrap().read_to_end(&mut table).unwrap();
+    File::open(&args.next().unwrap()).unwrap().read_to_end(&mut trace).unwrap();
+    let (status, i) = scan(&table, &trace);
+    println!("{} {}", status, i);
+    if let Some(count) = args.next() {
+        let runs: u32 = count.parse().unwrap();
+        for _ in 0..9 {
+            let start = Instant::now();
+            for _ in 0..runs {
+                black_box(scan(black_box(&table), black_box(&trace)));
+            }
+            println!("ns {}", start.elapsed().as_nanos());
+        }
+    }
+    status
+}
+
+#[cfg(test)]
+mod tests;

@@ -21,6 +21,8 @@ PROJECTS = (
     "lab/specs",
     "motion/specs",
     "analysis/src",
+    "oracle/specs",
+    "oracle/theory/src",
 )
 REPO = ROOT.parents[2]
 

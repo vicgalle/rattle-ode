@@ -1,0 +1,44 @@
+//! Native tests of the exact byte interface, including special values.
+use crate::{key, scan, word};
+
+#[test]
+#[partial]
+fn ordered_keys() {
+    assert_eq!(key(9223372036854775808), 9223372036854775807);
+    assert_eq!(key(0), 9223372036854775808);
+    assert_eq!(key(1), 9223372036854775809);
+    assert_eq!(word(&[0, 1, 2, 3, 4, 5, 6, 7], 0), 506097522914230528);
+    assert_eq!(word(&[255; 8], 0), 18446744073709551615);
+}
+
+#[test]
+#[partial]
+fn first_bad_word() {
+    let mut table = Vec::new();
+    for _ in 0..3 {
+        table.extend_from_slice(&9223372036854775807u64.to_le_bytes());
+        table.extend_from_slice(&9223372036854775808u64.to_le_bytes());
+    }
+    let mut trace = [0u8; 24];
+    trace[7] = 128;
+    assert_eq!(scan(&table, &trace), (0, 3));
+    trace[8] = 1;
+    trace[23] = 127;
+    trace[22] = 248;
+    assert_eq!(scan(&table, &trace), (1, 1));
+    trace[8] = 0;
+    assert_eq!(scan(&table, &trace), (2, 2));
+    trace[22] = 240;
+    assert_eq!(scan(&table, &trace), (2, 2));
+    trace[23] = 255;
+    assert_eq!(scan(&table, &trace), (2, 2));
+}
+
+#[test]
+#[partial]
+fn bad_sizes() {
+    assert_eq!(scan(&[], &[]), (3, 0));
+    assert_eq!(scan(&[0; 15], &[0; 8]), (3, 0));
+    assert_eq!(scan(&[0; 16], &[0; 7]), (3, 0));
+    assert_eq!(scan(&[0; 16], &[0; 9]), (3, 0));
+}

@@ -1,0 +1,9 @@
+{
+  "variables": ["prey", "predator"],
+  "initial": [2, "1/2"],
+  "field": ["prey*(1-predator)", "predator*(prey-1)"],
+  "step": "1/64",
+  "steps": 64,
+  "atol": "1e-9",
+  "rtol": "1e-8"
+}

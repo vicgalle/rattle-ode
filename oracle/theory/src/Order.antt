@@ -1,0 +1,144 @@
+-- The sequence of finite binary64 keys is nondecreasing in real value.
+-- Consecutive keys at the origin denote negative and positive zero.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleFloats.Proofs.Fractions use //_mono, //_same
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Value use HasVal, IsFinite, signed, val
+from RattleIeee.Bits use of_bits, of_fields
+from RattleIeee.Float use Float, binary64, fin, inf, nan
+from RattleSep.Proofs.Ieee.Exact use HasValue, odd_sign
+from RattleSep.Proofs.Ieee.Fits use down_pos
+from native.Bool use eqb, leb
+from native.Nat use mul-le-mul_left, mul-le-mul_right, pow-le-pow_right, two-pow-succ
+from oracle use high, key, last, low, sign
+from reals.Rational.Rat use ℚ, ◌//◌, ◌≤◌ as ◌≤q◌
+from reals.Rational.RatLaws use //_nonneg
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ◌≡◌
+
+abbrev pub raw : ℕ → ℕ
+raw k = cond (leb sign k) (k - sign) (last - k)
+
+pub inverse : (b : ℕ) → b ≤ last → raw (key b) ≡ b
+inverse b h = grind_qf
+
+pub back : (k : ℕ) → k ≤ last → key (raw k) ≡ k
+back k h = grind_qf
+
+abbrev pub normal : ℕ → Type 0
+normal k = low ≤ k × k ≤ high
+
+abbrev pub bits : ℕ → Float
+bits b = of_bits binary64 b
+
+abbrev pub digit : ℕ
+digit = 4503599627370496
+
+abbrev units : ℕ → ℕ → ℕ
+units zero a = a * 2 ^ 0
+units (suc e) a = (digit + a) * 2 ^ e
+
+abbrev exponent : ℕ → ℕ
+exponent b = b % sign / digit
+
+abbrev count : ℕ → ℕ
+count b = units (exponent b) (b % digit)
+
+abbrev negative : ℕ → Bool
+negative b = leb sign b
+
+magnitude : (x : Float) (s : Bool) (m : ℕ)
+    → HasValue x s m (2 ^ 1074)
+    → HasVal x (signed s (m // (2 ^ 1074)))
+unfolding val
+magnitude (nan _ _ _) _ _ bad = absurd bad
+magnitude (inf _) _ _ bad = absurd bad
+magnitude (fin b n e) s m h = (tt, rw h.0 (ap (signed s) (//_same _ _ _ _ (down_pos e) omega h.1)))
+
+fields : (s : Bool) (e m : ℕ)
+    → e < 2047
+    → HasVal (of_fields binary64 s e m) (signed s (units e m // (2 ^ 1074)))
+fields s zero m h = magnitude _ _ _ (odd_sign 53 s m 0 1074)
+fields s (suc e) m h =
+    let real : eqb (suc e) 2047 ≡ false = grind_qf in
+    rw real (magnitude _ _ _ (odd_sign 53 s (digit + m) e 1074))
+
+pub exact : (b : ℕ)
+    → b ≤ last
+    → normal (key b)
+    → HasVal (bits b) (signed (negative b) (count b // (2 ^ 1074)))
+exact b h within = fields (negative b) (exponent b) (b % digit) grind_qf
+
+special : (s : Bool) (d : ℕ) → IsFinite (of_fields binary64 s 2047 d) → ⊥
+special s d ok = grind_qf
+
+pub finite : (b : ℕ) → b ≤ last → IsFinite (bits b) → normal (key b)
+finite b h f =
+    let split : (exponent b < 2047) ⊎ (exponent b ≡ 2047) = omega in
+    elim split [
+      | inl ok ↦ grind_qf
+      | inr eq ↦ absurd (special (negative b) (b % digit) (rw eq at f))
+    ]
+
+-- Across an exponent boundary even the largest significand is
+-- below the next implicit leading bit. Subnormals use exponent zero.
+grows :
+    (i a j b : ℕ) → a < digit → i * digit + a ≤ j * digit + b → b < digit → units i a ≤ units j b
+grows zero a zero b _ h _ = omega
+grows zero a (suc j) b small h _ =
+    let pow : 1 ≤ 2 ^ j = pow-le-pow_right {n = 2} omega {i = 0} omega in
+    omega only (small, mul-le-mul_left (digit + b) pow)
+grows (suc i) a zero b _ h small = absurd omega
+grows (suc i) a (suc j) b small h tall =
+    let order : (i ≡ j) ⊎ (suc i ≤ j) = omega in
+    elim order [
+      | inl same ↦ rw same (mul-le-mul_right (2 ^ j) (omega only (h, same)))
+      | inr lt ↦
+          let up = pow-le-pow_right {n = 2} omega lt in
+          let major : digit + a ≤ digit * 2 = omega only small in
+          let minor : digit ≤ digit + b = omega in
+          omega only (mul-le-mul_right (2 ^ i) major, two-pow-succ i, mul-le-mul_left digit up,
+            mul-le-mul_right (2 ^ j) minor)
+    ]
+
+order : (x y : ℕ) → x % sign ≤ y % sign → count x ≤ count y
+order x y h = grows (exponent x) (x % digit) (exponent y) (y % digit) omega omega omega
+
+abbrev pub number : ℕ → ℚ
+number k = val (bits (raw k))
+
+mod _ (p q : ℕ) (u : normal p) (v : normal q) (h : p ≤ q) where
+  abbrev x : ℕ
+  x = raw p
+
+  abbrev y : ℕ
+  y = raw q
+
+  mag : (a b : ℕ) → a % sign ≤ b % sign → count a // (2 ^ 1074) ≤q count b // (2 ^ 1074)
+  mag a b k = //_mono _ _ _ (order a b k)
+
+  pub monotone : number p ≤q number q
+  monotone =
+      let a = exact x grind_qf (rw (back p omega) u) in
+      let b = exact y grind_qf (rw (back q omega) v) in
+      let first : (p < sign) ⊎ (sign ≤ p) = omega in
+      let second : (q < sign) ⊎ (sign ≤ q) = omega in
+      rw (a.1, b.1)
+        (elim first [
+          | inl neg ↦
+              let nx : negative x ≡ true = grind_qf in
+              elim second [
+                | inl both ↦
+                    let ny : negative y ≡ true = grind_qf in
+                    rw (nx, ny) (lin (mag y x grind_qf) (reify atom) unfold follows in tt)
+                | inr cross ↦
+                    let ny : negative y ≡ false = grind_qf in
+                    rw (nx, ny)
+                      (lin (//_nonneg (count x) (2 ^ 1074) & //_nonneg (count y) (2 ^ 1074))
+                        (reify atom) unfold follows in tt)
+              ]
+          | inr pos ↦
+              let nx : negative x ≡ false = grind_qf in
+              let ny : negative y ≡ false = grind_qf in rw (nx, ny) (mag x y grind_qf)
+        ])

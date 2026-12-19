@@ -4,7 +4,7 @@ Solve $y' = f(y)$ in [Rattle](https://github.com/anthropics/rattle/tree/main/rat
 and use [AnTT](https://github.com/anthropics/rattle/tree/main/antt) to
 prove how far the computed answer can be from the true solution.
 
-[Try the proofs](#try-the-proofs) · [Compare solvers](#compare-the-solvers) · [Scientific examples](#can-you-prove-that-a-run-missed-its-target) · [Experiments](experiments/README.md) · [Proof guide](THEOREMS.md) · [What is verified](VERIFICATION.md)
+[Try the proofs](#try-the-proofs) · [Test another solver](oracle/README.md) · [Compare solvers](#compare-the-solvers) · [Scientific examples](#can-you-prove-that-a-run-missed-its-target) · [Experiments](experiments/README.md) · [Proof guide](THEOREMS.md) · [What is verified](VERIFICATION.md)
 
 ## Certified solutions
 
@@ -96,6 +96,20 @@ the error $E(t)$ at the **returned time**. Each passing step of size
 $s \in [q,H]$ must amplify distances by at most $e^{Ks}$, with truncation
 error at most $Cs^{p+1}$ and roundoff at most $\rho$. Here $K \gt 0$ is
 the stability rate and $q \gt 0$ is one tick.
+
+## Test another solver
+
+You can also check data from a solver written in Python, C or any
+other language. The [ODE test oracle](oracle/README.md) takes a polynomial
+equation and an accuracy target. AnTT proves a table of acceptable
+binary64 values once. Then a Rattle function can check each new trajectory
+and report the first value that misses the target.
+
+In the [Duffing test](oracle/study/README.md), four runs appeared to meet
+the accuracy target for position and velocity when compared with a
+reference rounded to double precision. The proof showed exactly where
+each one exceeded it. For an even tighter test we could prove that
+**no binary64 output** can meet the target at every sample.
 
 ## Try the proofs
 
@@ -352,6 +366,7 @@ Then run these commands from the directory containing `antt/`.
 ```sh
 cd rattle
 bazel test //examples/ode/...
+bazel build //examples/ode/oracle:oracle
 bazel run //examples/ode/lab:lab
 ```
 

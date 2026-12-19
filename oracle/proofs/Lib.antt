@@ -1,0 +1,11 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.oracle.specs use push
+from native.List use get_elem?-eq-get_or
+from Rattle.oracle.crate.needs {𝓁} use short-returns-goal
+
+pub ruleset default_tactic = (auto, push)
+
+pub short-returns : short-returns-goal
+short-returns known = grind (get_elem?-eq-get_or known.args.a.now 0)

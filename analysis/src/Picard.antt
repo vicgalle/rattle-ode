@@ -1,12 +1,11 @@
--- Existence on a certified step. A polynomial reconstruction is the
--- initial Picard iterate. A successful residual test keeps all iterates
+-- Existence on a certified step. A differentiable reconstruction is
+-- the initial Picard iterate. A successful residual test keeps all iterates
 -- in its tube and cuts the diameter of each successive tail in half.
 from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌ as ◌≤ℕ◌
 from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
 use convergence.Halving as H
 from convergence.Polynomial use
-    Expr, Inside, defect, eval, lip, lipschitz, lit, mag, magnitude, residual, var, ◌⊕◌, ◌⊗◌
-from convergence.Quintic use Curve, at_u, bounded, derivative, norm, slope
+    Expr, Inside, eval, lip, lipschitz, lit, mag, magnitude, var, ◌⊕◌, ◌⊗◌
 from convergence.UnitCalculus use
     Unit, differentiates, integrate, origin, primitive, regular, starts
 from reals.Analysis.Continuous use HasDeriv, Uniform, Uniform-add, Uniform-const
@@ -39,18 +38,24 @@ Upper I = (v : Vector I) → (b : ℝ) × ((i : I) → v i ≤ b)
 
 pub record Tube (I : Type 0) : Type 1 where
   pub field : I → Expr I
-  pub curve : I → Curve
+  pub curve : Path I
+  pub slope : Path I
+  pub norm : I → ℚ
+  pub residual : I → ℚ
+  pub derivative : (i : I) → Deriv 𝟘 𝟙 (curve i) (slope i)
+  pub bounded : (i : I) (t : ℝ) → Unit t → curve i t ≤± rat (norm i)
+  pub defect :
+      (i : I) (t : ℝ) → Unit t → eval (field i) (point I curve t) - slope i t ≤± rat (residual i)
   pub initial : Vector I
   pub box : I → ℚ
   pub previous : ℝ
   pub radius : ℝ
   pub nonneg : 𝟘 ≤ radius
   pub small : radius ≤ ½
-  pub start : (i : I) → initial i - at_u (curve i) 𝟘 ≤± previous
-  pub room : (i : I) → radius + rat (norm (curve i)) ≤ rat (box i)
+  pub start : (i : I) → initial i - curve i 𝟘 ≤± previous
+  pub room : (i : I) → radius + rat (norm i) ≤ rat (box i)
   pub shrinks : (i : I) → rat {R = ℝ} (lip (field i) box) ≤ ½
-  pub budget : (i : I)
-      → previous + (rat (lip (field i) box) * radius + rat (residual curve (field i) i)) ≤ radius
+  pub budget : (i : I) → previous + (rat (lip (field i) box) * radius + rat (residual i)) ≤ radius
 
 mod _ {I : Type 0} (x : Path I) (ux : (i : I) → Uniform 𝟘 𝟙 (x i)) where
   continuous : (e : Expr I) → Uniform 𝟘 𝟙 λ t. eval e (point I x t)
@@ -61,7 +66,7 @@ mod _ {I : Type 0} (x : Path I) (ux : (i : I) → Uniform 𝟘 𝟙 (x i)) where
 
 mod _ {I : Type 0} (w : Tube I) where
   abbrev pub center : Path I
-  center i t = at_u (w.curve i) t
+  center = w.curve
 
   abbrev pub rhs : Path I → Path I
   rhs x i t = eval (w.field i) (point I x t)
@@ -71,7 +76,7 @@ mod _ {I : Type 0} (w : Tube I) where
 
   inside : (x : Path I) → Close x → (t : ℝ) → Unit t → Inside w.box (point I x t)
   inside x close t ht i =
-      let h = ≤±-add _ _ _ _ (close t ht i) (bounded (w.curve i) t ht) in
+      let h = ≤±-add _ _ _ _ (close t ht i) (w.bounded i t ht) in
       let eq : x i t - center i t + center i t ≡ x i t = ring (reify atom) unfold alike in tt in
       ≤±_more _ _ _ (rw eq at h) (w.room i)
 
@@ -84,8 +89,7 @@ mod _ {I : Type 0} (w : Tube I) where
   first = record {
     path = center;
     uniform = λ i.
-        Uniform-of_HasDeriv 𝟘 𝟙 _ _ (zero-≤-one ℝ)
-          (HasDeriv-of_Deriv 𝟘 𝟙 _ _ (derivative (w.curve i)));
+        Uniform-of_HasDeriv 𝟘 𝟙 _ _ (zero-≤-one ℝ) (HasDeriv-of_Deriv 𝟘 𝟙 _ _ (w.derivative i));
     near = λ t ht i. ≤±-sub_self _ _ w.nonneg;
   }
 
@@ -101,21 +105,21 @@ mod _ {I : Type 0} (w : Tube I) where
 
     error : (i : I) (t : ℝ)
         → Unit t
-        → rhs x.path i t - slope (w.curve i) t
-          ≤± rat (lip (w.field i) w.box) * w.radius + rat (residual w.curve (w.field i) i)
+        → rhs x.path i t - w.slope i t
+          ≤± rat (lip (w.field i) w.box) * w.radius + rat (w.residual i)
     error i t ht =
         let h =
           lipschitz w.box _ (inside _ x.near t ht) _ (inside _ first.near t ht) w.radius
             (x.near t ht) (w.field i) in
-        let r = defect w.curve (w.field i) i t ht in
-        let eq : (rhs x.path i t - rhs center i t) + (rhs center i t - slope (w.curve i) t)
-            ≡ rhs x.path i t - slope (w.curve i) t =
+        let r = w.defect i t ht in
+        let eq : (rhs x.path i t - rhs center i t) + (rhs center i t - w.slope i t)
+            ≡ rhs x.path i t - w.slope i t =
           ring (reify atom) unfold alike in tt in
         rw eq at (≤±-add _ _ _ _ h r)
 
     invariant : Close image
     invariant t ht i =
-        let dg = HasDeriv-of_Deriv 𝟘 𝟙 _ _ (derivative (w.curve i)) in
+        let dg = HasDeriv-of_Deriv 𝟘 𝟙 _ _ (w.derivative i) in
         let start = rw (← image_start i) at (w.start i) in
         ≤±_more _ _ _ (integrate (image_deriv i) dg _ _ start (error i) t ht) (w.budget i)
 

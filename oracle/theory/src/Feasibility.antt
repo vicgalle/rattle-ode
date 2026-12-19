@@ -1,0 +1,99 @@
+-- When no binary64 value fits, printing more digits or changing the
+-- integrator cannot help. This statement quantifies over all words.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Value use IsFinite
+from conformance.Compile use Benchmark, Oracle, sample
+from conformance.Encoding use Table, cell
+from conformance.Order use back, bits, finite, raw
+from conformance.Segment use Solution
+from conformance.Window use Exact, Window, error, tolerance
+from native.Bool use leb
+from native.Nat use mul-le-mul_right, suc-mul
+from native.Rat.Dec use T, T-not, and_left, and_right, leb→le, le→leb
+from oracle use last, tag
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use ◌<◌, ◌≤◌
+from reals.Rational.Rat use ℚ
+from std.Bool use Bool, not, true, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub Possible : ℚ → ℚ → ℝ → Type 0
+Possible a r y = (b : ℕ) × (b ≤ℕ last) × IsFinite (bits b) × (error y b ≤ tolerance a r y)
+
+abbrev pub Impossible : ℚ → ℚ → ℝ → Type 0
+Impossible a r y = (b : ℕ) → b ≤ℕ last → IsFinite (bits b) → tolerance a r y < error y b
+
+mod _ {a r : ℚ} {w : Window} {y : ℝ} (checked : Exact a r w y) where
+  pub witness : w.0 ≤ℕ w.1 → Possible a r y
+  witness inside =
+      let h : raw w.0 ≤ℕ last = grind_qf only checked.fits in
+      let good : tag w (raw w.0) ≡ 0 =
+        rw (back w.0 checked.fits.0) (grind_qf only (checked.valid_left, inside)) in
+      let meets = checked.accept _ h good in (raw w.0, h, meets.0, meets.1)
+
+  pub impossible : w.1 <ℕ w.0 → Impossible a r y
+  impossible empty b h f = (checked.reject b h (grind_qf only (empty, finite b h f))).1
+
+abbrev can : Table → ℕ → Bool
+can t k = leb (cell t k).0 (cell t k).1
+
+abbrev pub possible_prefix : Table → ℕ → Bool
+possible_prefix t zero = true
+possible_prefix t (suc n) = can t n && possible_prefix t n
+
+prior : (t : Table) (n : ℕ) → T (possible_prefix t n) → (i : ℕ) → i <ℕ n → T (can t i)
+prior t zero _ i h = absurd omega
+prior t (suc n) h i hi =
+    let split : (i ≡ n) ⊎ (i <ℕ n) = omega in
+    elim split [
+      | inl last ↦ rw last (and_left _ _ h)
+      | inr prev ↦ prior t n (and_right _ _ h) i prev
+    ]
+
+mod _ {I : Type 0} (p : Benchmark I) (t : Table) (n : ℕ) (oracle : Oracle p t n) where
+  pub feasible :
+      T (possible_prefix t (suc n * p.cols))
+      → (sol : Solution p.model n) (j : ℕ) → j ≤ℕ n
+      → (i : ℕ) → i <ℕ p.cols
+      → Possible p.absolute p.relative (sample p t sol j i)
+  feasible ok sol j hj i hi =
+      let order : j * p.cols + i <ℕ suc n * p.cols =
+        omega only (hi, mul-le-mul_right p.cols hj, suc-mul n p.cols) in
+      witness (oracle.rows sol j hj i hi) (leb→le _ _ (prior t _ ok _ order))
+
+  pub first_empty : (j i : ℕ)
+      → j ≤ℕ n
+      → i <ℕ p.cols
+      → T (possible_prefix t (j * p.cols + i))
+      → T (not (can t (j * p.cols + i)))
+      → (sol : Solution p.model n)
+      → Impossible p.absolute p.relative (sample p t sol j i)
+        × ((k l : ℕ)
+            → k ≤ℕ n
+            → l <ℕ p.cols
+            → k * p.cols + l <ℕ j * p.cols + i
+            → Possible p.absolute p.relative (sample p t sol k l))
+  first_empty j i hj hi ok bad sol =
+      let c = cell t (j * p.cols + i) in
+      let no : c.0 ≤ℕ c.1 → ⊥ = λ h. T-not _ bad (le→leb _ _ h) in
+      (impossible (oracle.rows sol j hj i hi) (omega only no),
+        λ k l hk hl h. witness (oracle.rows sol k hk l hl) (leb→le _ _ (prior t _ ok _ h)))
+
+  abbrev pub Attainable : Type 1
+  Attainable =
+      (sol : Solution p.model n) (j : ℕ)
+      → j ≤ℕ n
+      → (i : ℕ) → i <ℕ p.cols
+      → Possible p.absolute p.relative (sample p t sol j i)
+
+  abbrev pub Barrier : ℕ → ℕ → Type 1
+  Barrier j i =
+      (sol : Solution p.model n)
+      → Impossible p.absolute p.relative (sample p t sol j i)
+        × ((k l : ℕ)
+            → k ≤ℕ n
+            → l <ℕ p.cols
+            → k * p.cols + l <ℕ j * p.cols + i
+            → Possible p.absolute p.relative (sample p t sol k l))

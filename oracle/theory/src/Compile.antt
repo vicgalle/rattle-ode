@@ -1,0 +1,153 @@
+-- Build one exact test oracle per benchmark, independent of the program
+-- that will be tested. The table is time-major, including time zero.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from conformance.Encoding use BytesOnly, Table, cell, pack
+use conformance.Segment as S
+from conformance.Verdict use Verdict, verified
+use conformance.Window as W
+use convergence.Flow as F
+use convergence.Mesh as M
+from convergence.PowerSeries use Poly
+from native.Bool use eqb
+from native.List use length
+from native.Nat use div-add-mod', div-lt_iff_lt-mul, mod-lt, mul-pos
+from native.Rat.Dec use T, and_left, and_right, eqb→eq
+from oracle use Bytes, Report
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use In, rat, 𝟘
+from reals.Field.FieldLaws use ≤_refl
+from reals.Field.Size use ≤±-sub_self
+from reals.Rational.Rat use ℚ, 𝟘 as z
+from std.Bool use Bool, true, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev all : ℕ → (ℕ → Bool) → Bool
+all zero f = true
+all (suc n) f = f n && all n f
+
+each : (n : ℕ) (f : ℕ → Bool) → T (all n f) → (i : ℕ) → i < n → T (f i)
+each zero f pass i h = absurd omega
+each (suc n) f pass i h =
+    let split : (i ≡ n) ⊎ (i < n) = omega in
+    elim split [
+      | inl last ↦ rw last (and_left _ _ pass)
+      | inr prev ↦ each n f (and_right _ _ pass) i prev
+    ]
+
+pub record Benchmark (I : Type 0) : Type 1 where
+  pub model : S.Model I
+  pub cols : ℕ
+  pub positive : 0 < cols
+  pub channel : ℕ → I
+  pub absolute : ℚ
+  pub relative : ℚ
+
+mod _ {I : Type 0} (p : Benchmark I) (table : Table) where
+  abbrev pub sample : {n : ℕ} → S.Solution p.model n → ℕ → ℕ → ℝ
+  sample sol j i = sol.path (p.channel i) (S.time p.model j)
+
+  abbrev pub target : {n : ℕ} → S.Solution p.model n → ℕ → ℝ
+  target sol k = sample sol (k / p.cols) (k % p.cols)
+
+  abbrev pub row : ℕ → (I → ℚ) → ℚ → Bool
+  row j x s =
+      all p.cols
+        λ i. W.check p.absolute p.relative (x (p.channel i)) s (cell table (j * p.cols + i))
+
+  abbrev Covers : {n : ℕ} → S.Solution p.model n → ℕ → Type 0
+  Covers sol j =
+      (i : ℕ)
+      → i < p.cols
+      → W.Exact p.absolute p.relative (cell table (j * p.cols + i)) (sample sol j i)
+
+  pub record Through (n : ℕ) (x : I → ℚ) (s : ℚ) : Type 1 where
+    pub solution : S.Solution p.model n
+    pub near : S.Near p.model n solution x s
+    pub rows : (j : ℕ) → j ≤ n → Covers solution j
+
+  here : {n : ℕ} (x : I → ℚ) (s : ℚ) (sol : S.Solution p.model n)
+      → S.Near p.model n sol x s
+      → T (row n x s)
+      → Covers sol n
+  here {n} x s sol near ok i h =
+      let test : ℕ → Bool =
+        λ l. W.check p.absolute p.relative (x (p.channel l)) s (cell table (n * p.cols + l)) in
+      W.prove _ _ _ _ _ (each p.cols test ok i h) _ (near (p.channel i))
+
+  pub begin : T (row 0 p.model.initial z) → Through 0 p.model.initial z
+  begin ok =
+      let init : I → ℝ = λ i. rat {R = ℝ} (p.model.initial i) in
+      let sol : S.Solution p.model 0 = rw (M.begin p.model.h) (F.begin p.model.field init) in
+      let close : S.Near p.model 0 sol p.model.initial z =
+        λ i. rw (M.begin p.model.h, sol.initial i) (≤±-sub_self _ _ (≤_refl _)) in
+      record {
+        solution = sol;
+        near = close;
+        rows = λ j h. let e : j ≡ 0 = omega in rw e (here _ _ sol close ok);
+      }
+
+  pub step : {n : ℕ} {x : I → ℚ} {s : ℚ}
+      → Through n x s
+      → (y : I → ℚ) (b : ℚ) (tail : I → Poly) → T (S.check p.model x s y b tail)
+      → T (row (suc n) y b)
+      → Through (suc n) y b
+  step {n} {x} {s} past y b tail ok good =
+      let sol = S.longer p.model x s y b tail ok n past.solution past.near in
+      let close = S.at_end p.model x s y b tail ok n past.solution past.near in
+      let prior : (j : ℕ) → j ≤ n → Covers sol j = λ j h i l.
+        let eq =
+          S.same_past p.model x s y b tail ok n past.solution past.near (S.time p.model j)
+            (M.ordered p.model.h p.model.ready j n h) (p.channel i) in
+        rw eq (past.rows j h i l) in
+      record {
+        solution = sol;
+        near = close;
+        rows = λ j h.
+            let split : (j ≤ n) ⊎ (j ≡ suc n) = omega in
+            elim split [ inl early ↦ prior j early | inr last ↦ rw last (here _ _ sol close good) ];
+      }
+
+  pub record Oracle (n : ℕ) : Type 1 where
+    pub solution : S.Solution p.model n
+    pub unique : (other : S.Solution p.model n) (t : ℝ)
+        → In 𝟘 (S.time p.model n) t
+        → (i : I) → other.path i t ≡ solution.path i t
+    pub layout : length table ≡ suc n * p.cols
+    pub rows : (other : S.Solution p.model n) (j : ℕ) → j ≤ n → Covers other j
+    pub decide : (other : S.Solution p.model n) (trace : Bytes)
+        → BytesOnly trace
+        → (out : ℕ × ℕ) → Report (pack table) trace out
+        → Verdict p.absolute p.relative (suc n * p.cols) (target other) trace out
+
+  pub issue : {n : ℕ} {x : I → ℚ} {s : ℚ}
+      → Through n x s
+      → T (eqb (length table) (suc n * p.cols))
+      → Oracle n
+  issue {n} cert h =
+      let layout = eqb→eq (length table) (suc n * p.cols) h in
+      let unique = λ (other : S.Solution p.model n).
+        F.unique p.model.axes.upper p.model.field other cert.solution in
+      let covers : (other : S.Solution p.model n) (j : ℕ) → j ≤ n → Covers other j =
+        λ other j hj i hi.
+          let in_time : In 𝟘 (S.time p.model n) (S.time p.model j) =
+            (M.nonnegative p.model.h p.model.ready j, M.ordered p.model.h p.model.ready j n hj) in
+          rw (unique other (S.time p.model j) in_time (p.channel i)) (cert.rows j hj i hi) in
+      let every : (other : S.Solution p.model n) (k : ℕ)
+          → k < length table
+          → W.Exact p.absolute p.relative (cell table k) (target other k) =
+        λ other k hk.
+          let j : k / p.cols < suc n = (div-lt_iff_lt-mul p.positive).1 (rw layout at hk) in
+          rw (div-add-mod' k p.cols) at
+            (covers other (k / p.cols) omega (k % p.cols) (mod-lt k p.positive)) in
+      let positive : 0 < length table = rw layout (mul-pos omega p.positive) in
+      record {
+        solution = cert.solution;
+        unique = unique;
+        layout = layout;
+        rows = covers;
+        decide = λ other trace valid out r. rw layout at (
+            verified p.absolute p.relative table positive (target other) (every other) trace valid
+              out r);
+      }
