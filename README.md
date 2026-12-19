@@ -124,7 +124,9 @@ nearest double for each sample, two extra bits per double suffice.
 Both widths are [optimal](THEOREMS.md#how-much-information-does-a-test-need)
 for independent entries in the worst case. In the [study](oracle/study/README.md),
 testing against nearest doubles alone let 15 of 624 distinct files
-pass incorrectly and hid the first failure in 137 others.
+pass incorrectly and hid the first failure in 137 others. It also
+[changed which solver tolerance passed](oracle/study/README.md#which-settings-would-you-pick)
+in 18 of 72 sweeps of heyoka settings.
 
 You can also [choose the ULP budgets](oracle/README.md#choose-the-ulp-budgets)
 you want to test. A 65-bit entry can handle every integer threshold

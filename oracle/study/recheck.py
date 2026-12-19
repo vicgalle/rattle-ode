@@ -153,6 +153,9 @@ THEOREMS = [
     "WholeUlps.storage",
     "WholeUlps.optimal",
     "WholeUlps.strict",
+    "WholeUlps.one_guard",
+    "WholeUlps.two_guards",
+    "WholeUlps.collision",
     "Projection.dyadic",
     "Projection.integers",
     "Projection.layout",
@@ -264,6 +267,55 @@ from std.List use [], ◌∷◌
         yield module
 
 
+def apex_proof():
+    """A separate, deliberately selected test for the spacing change at 1."""
+    from model import Model
+    from certificate import with_claim
+    from guards import APEX
+
+    p = Model.load(HERE / "examples/apex.json")
+    proposal = propose(p, 4, 192, encoding("ulp"))
+    data = proposal.pack()
+    ref, minimum, _, _ = optimum(data)
+    claim = scores(data, ref, APEX)
+    require(
+        claim == dict(score=10240, witness=1, reference=12288, reference_index=1),
+        "apex score",
+    )
+    base = render(p, proposal, data, 192, "ulp")
+    source = with_claim(
+        with_reference_checks(base, p.steps, minimum), APEX, claim, p.steps
+    )
+    source = fixed_ulp.with_table(source, fixed_ulp.pack(data), p.steps)
+    return (
+        """use conformance.WholeUlps as Whole
+use conformance.LocalStorage as Local
+from conformance.Encoding use cell
+from conformance.Ticks use tick
+from conformance.Window use error
+from oracle use level
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use ◌≤◌
+"""
+        + source
+        + """
+pub odd_false_pass : (sol : Solution problem.model 1)
+    → let w = cell table 1 in
+      let x = get_or candidate 1 0 in
+      Local.Pass (Local.side_of w) (Whole.odd 8192 (Local.index w)) x 8192
+        × (error (target problem table sol 1) x ≤ tick (level w) 8192 → ⊥)
+odd_false_pass sol =
+    let w = cell table 1 in
+    let x = get_or candidate 1 0 in
+    let v = Whole.collision.2 in
+    let m = Local.decision w _ (certified.cells sol 1 omega) x v.0 v.1 8192 omega in
+    let q = Local.query (Local.side_of w) (Local.index w) x 8192
+      Whole.collision.1 v.0 v.1 omega in
+    (Whole.collision.5, λ h. Whole.collision.6 (q.0 (m.1 h)))
+"""
+    )
+
+
 def generate(folder, out, jobs, files):
     folder.mkdir()
     root = manifest(folder)
@@ -280,6 +332,12 @@ def generate(folder, out, jobs, files):
             modules.append("pub mod " + module)
             names.extend("benchmark." + module + "." + t for t in tests)
     if files:
+        (root.parent / "FileApex.antt").write_text(apex_proof())
+        modules.append("pub mod FileApex")
+        names.extend(
+            "benchmark.FileApex." + t
+            for t in ("claim", "odd_false_pass", "exact_bytes", "one_ulp")
+        )
         for module in trace_modules(root.parent, out):
             modules.append("pub mod " + module)
             names.append("benchmark." + module + ".claim")

@@ -1,0 +1,36 @@
+problem,sha256,mode,bits,outcome,index,proxy_index,settings
+top,706cadadaa18dd7209a3da0f0de6a8e9f353ec4addca3ba5c731e4e1c5f6385a,nearest,64,false_pass,844,1539,heyoka-ext-18-std heyoka-ext-32-std
+top,706cadadaa18dd7209a3da0f0de6a8e9f353ec4addca3ba5c731e4e1c5f6385a,nearest,65,false_pass,844,1539,heyoka-ext-18-std heyoka-ext-32-std
+top,706cadadaa18dd7209a3da0f0de6a8e9f353ec4addca3ba5c731e4e1c5f6385a,nearest,66,false_pass,844,1539,heyoka-ext-18-std heyoka-ext-32-std
+top,706cadadaa18dd7209a3da0f0de6a8e9f353ec4addca3ba5c731e4e1c5f6385a,nearest,67,false_pass,844,1539,heyoka-ext-18-std heyoka-ext-32-std
+lorenz,4aeb227c290141457e1548106a47716a52d3928cc1de54490901b18c50f59c55,nearest,64,false_pass,913,1539,heyoka-f64-14-std
+lorenz,b3ff8e4c2de298763390a3e1e4a7681e96aec1c5d031a2839016e257c5bf3f98,nearest,64,false_pass,940,1539,heyoka-f64-14-high
+lorenz,1c981af74c669740ca39532f3fcc0c2846627c964786c6e95f1bde5169272f39,nearest,64,false_pass,729,1539,heyoka-f64-18-std
+lorenz,d3effe0d8210684851222a94bbbcc182282299e2522101ae44bb9039ad857c14,nearest,64,false_pass,767,1539,heyoka-f64-18-high
+lorenz,1624b28c82b084b29e792e45a838ab8aeba4e2cfd83828f86c1af9e7decd1c50,nearest,64,false_pass,844,1539,heyoka-f64-24-std
+lorenz,4aeb227c290141457e1548106a47716a52d3928cc1de54490901b18c50f59c55,nearest,65,false_pass,913,1539,heyoka-f64-14-std
+lorenz,1c981af74c669740ca39532f3fcc0c2846627c964786c6e95f1bde5169272f39,nearest,65,false_pass,729,1539,heyoka-f64-18-std
+lorenz,d3effe0d8210684851222a94bbbcc182282299e2522101ae44bb9039ad857c14,nearest,65,false_pass,767,1539,heyoka-f64-18-high
+lorenz,d3effe0d8210684851222a94bbbcc182282299e2522101ae44bb9039ad857c14,nearest,66,false_pass,767,1539,heyoka-f64-18-high
+lorenz,d3effe0d8210684851222a94bbbcc182282299e2522101ae44bb9039ad857c14,nearest,67,false_pass,767,1539,heyoka-f64-18-high
+logistic,244df018b3f34ffdef4118c2fdb9685959b3c3bc1eb8661741230a863e827b6f,nearest,64,false_pass,31,33,heyoka-f64-18-std
+logistic,244df018b3f34ffdef4118c2fdb9685959b3c3bc1eb8661741230a863e827b6f,nearest,65,false_pass,31,33,heyoka-f64-18-std
+logistic,244df018b3f34ffdef4118c2fdb9685959b3c3bc1eb8661741230a863e827b6f,nearest,66,false_pass,31,33,heyoka-f64-18-std
+logistic,244df018b3f34ffdef4118c2fdb9685959b3c3bc1eb8661741230a863e827b6f,nearest,67,false_pass,31,33,heyoka-f64-18-std
+logistic,244df018b3f34ffdef4118c2fdb9685959b3c3bc1eb8661741230a863e827b6f,nearest,68,false_pass,31,33,heyoka-f64-18-std
+predator,e5960f012a54bebace6221fc38d382242fd4fdb0354266bc664ba6412b4713f1,nearest,64,false_pass,41,130,heyoka-f64-18-std
+predator,5e6b27509548f6c896567a4e334951877b9c589608dc4bf988e39c92fdaf08b0,nearest,64,false_pass,41,130,heyoka-f64-18-high
+predator,2f8274a4a23a58f1e202e56a2552ada9645a207e4c42b02265c6ef9c2a03efc4,nearest,64,false_pass,71,130,heyoka-f64-24-high
+predator,546af1bebfebe3bcff258b3d87cb2383d77116bfc8b3d3bda61b5a5022093b95,nearest,64,false_pass,35,130,heyoka-ext-14-std heyoka-ext-14-high heyoka-f128-14-std heyoka-f128-14-high
+predator,e5960f012a54bebace6221fc38d382242fd4fdb0354266bc664ba6412b4713f1,nearest,65,false_pass,41,130,heyoka-f64-18-std
+predator,5e6b27509548f6c896567a4e334951877b9c589608dc4bf988e39c92fdaf08b0,nearest,65,false_pass,41,130,heyoka-f64-18-high
+predator,546af1bebfebe3bcff258b3d87cb2383d77116bfc8b3d3bda61b5a5022093b95,nearest,65,false_pass,35,130,heyoka-ext-14-std heyoka-ext-14-high heyoka-f128-14-std heyoka-f128-14-high
+predator,e5960f012a54bebace6221fc38d382242fd4fdb0354266bc664ba6412b4713f1,nearest,66,false_pass,41,130,heyoka-f64-18-std
+predator,5e6b27509548f6c896567a4e334951877b9c589608dc4bf988e39c92fdaf08b0,nearest,66,false_pass,41,130,heyoka-f64-18-high
+predator,546af1bebfebe3bcff258b3d87cb2383d77116bfc8b3d3bda61b5a5022093b95,nearest,66,false_pass,35,130,heyoka-ext-14-std heyoka-ext-14-high heyoka-f128-14-std heyoka-f128-14-high
+vdp,60c191bdd15627a33c97b7a51637281c4462982662dce8455741671f1e705e63,nearest,64,false_pass,385,514,heyoka-f64-32-high
+vdp,60c191bdd15627a33c97b7a51637281c4462982662dce8455741671f1e705e63,nearest,65,false_pass,385,514,heyoka-f64-32-high
+kepler,918a87b3c09944fc350962837a21adbe96a75d5c2c830d999af02a2c2bfcf85d,nearest,64,false_pass,277,1285,heyoka-ext-14-std heyoka-ext-14-high heyoka-f128-14-std heyoka-f128-14-high
+kepler,918a87b3c09944fc350962837a21adbe96a75d5c2c830d999af02a2c2bfcf85d,nearest,65,false_pass,277,1285,heyoka-ext-14-std heyoka-ext-14-high heyoka-f128-14-std heyoka-f128-14-high
+brusselator,e88f6f7914470863a677e4cfdaff5ff750fd26f9c0985d8a821a3565fe2fded3,nearest,64,false_pass,803,2580,heyoka-ext-14-std heyoka-ext-14-high
+brusselator,fe533e4a3f746c9658af9268f03c6f697beb9535ab60146554855875601f468a,nearest,64,false_pass,803,2580,heyoka-f128-14-std heyoka-f128-14-high

@@ -67,6 +67,66 @@ reject a good one. This holds for future submissions too, provided
 both tests use the spacing at the true sample. The 1.953125 ULP
 example above uses a budget between such multiples.
 
+### Which settings would you pick?
+
+All 15 false passes at one ULP came from heyoka. The same 15 files
+arose from 24 runs across seven problems. Every genuine pass was
+also from heyoka. This is a question about testing near the accuracy
+limit of the output format. We are not ranking solvers.
+
+For each problem, precision and high-accuracy setting we tried
+heyoka tolerances $10^{-j}$ for $j=10,14,18,24,32$. In an exploratory
+analysis we picked the loosest tested tolerance that passed at one ULP.
+The [choice](results/settings.csv) changed in 18 of the 72 sweeps
+when we used nearest doubles. In 15 a tighter setting did pass.
+In three none passed. On Lorenz in binary64, for example, the
+rounded test selected $10^{-14}$ in both accuracy modes. The first
+passing setting was $10^{-32}$ in both. The settings are correlated
+and errors need not decrease monotonically with the tolerance.
+
+Would one or two extra fraction bits in the reference work? We
+retained the binary64 sign and exponent fields, gave every test the
+true solution's spacing and performed the comparisons exactly. We
+required both endpoints from CAPD-MP to give the same rounded value.
+
+| Reference | Bits | Changed scalar tests | False passes | Delayed first failures | Changed choices |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Nearest, ties to even | 64 | 12,211 | 15 | 137 | 18 |
+| Nearest, ties to even | 65 | 6,119 | 10 | 97 | 14 |
+| Nearest, ties to even | 66 | 2,968 | 6 | 73 | 8 |
+| Round to odd | 65 | 0 | 0 | 0 | 0 |
+| Round to odd | 66 | 0 | 0 | 0 | 0 |
+
+The scalar column counts positions out of 12,245 where some finite
+binary64 candidate would change the answer. The next two columns
+count the 624 distinct files. A delay includes only files rejected
+by both tests. There were no false failures here. The last column
+counts the 72 setting sweeps. See [all widths](results/guards.csv)
+and [affected files and solver settings](results/guard_cases.csv).
+
+### A test at a spacing change
+
+The [proof](../../THEOREMS.md#would-extra-precision-work) predicts
+exactly where rounding to odd with one extra bit can fail. To exercise
+that case we constructed a separate [constant-acceleration problem](../examples/apex.json).
+Write $u=2^{-52}$. With $x'=v/2$, $v'=-4$, $x(0)=3u/4$ and $v(0)=4$,
+the position peaks at $x(1)=1+3u/4$. The 65-bit round-to-odd reference
+is $1+u/2$. Radau returned $1-u/2$, exactly one ULP from that reference
+and **1.25 ULP** from the solution.
+
+We selected this run after varying the acceleration, velocity scale,
+solver and requested tolerances. It is excluded from all counts above.
+The [replay](guards.py) includes the two archived position words.
+`FileApex.odd_false_pass` proves the opposing verdicts at the second
+word. To recheck the file with AnTT, run
+
+```sh
+python3 -B oracle/study/guards.py --proof
+```
+
+Add `--solve` to rerun SciPy 1.18.1 Radau with `rtol=1e-10`
+and `atol=1e-13`. A different build may change the output bits.
+
 ### All possible budgets
 
 Let $C$ be the true score and $R$ the score against a nearest double,
@@ -312,7 +372,7 @@ above uses a separate reader and reports the first failure.
 
 ## Reproduce
 
-From `rattle/examples/ode` with Python 3.10 or later, the first eight
+From `rattle/examples/ode` with Python 3.10 or later, the first nine
 commands only use the standard library. The last requires [both AnTT
 kernels on Linux](../../VERIFICATION.md#rechecking-the-mathematics).
 
@@ -323,16 +383,18 @@ python3 -B "$study/validate.py"
 python3 -B "$study/ranges.py"
 python3 -B "$study/residuals.py"
 python3 -B "$study/one_ulp.py"
+python3 -B "$study/guards.py"
 python3 -B "$study/resolutions.py"
 python3 -B "$study/toy.py"
 python3 -B "$study/pack.py"
 python3 -B "$study/recheck.py" --jobs 8 --compare "$study/results/statements.json"
 ```
 
-Both kernels checked 1,371 modules in this replay. The 1,494 selected
+Both kernels checked 1,372 modules in this replay. The 1,501 selected
 statements include 1,095 individual [file attestations](../theory/src/Receipt.antt)
-and verify the expanded entries and queries for integer budgets through
-512 ULP and sixteenths of a ULP on every grid.
+on the 12 grids and one separate apex attestation. They verify the
+expanded entries and queries for integer budgets through 512 ULP
+and sixteenths of a ULP on every grid.
 The [statement hashes](results/statements.json) identify each one by
 problem, mode and the first 16 hexadecimal digits of the input SHA-256.
 
@@ -343,6 +405,7 @@ the deduplicated analysis. `residuals.py` runs the correction experiment.
 `one_ulp.py` reconstructs the cutoffs, packed tables, supplements and
 timed inputs. Add `--binary ../../bazel-bin/examples/ode/oracle/one/oneulp`
 to check all 795 runs with the native packed reader.
+`guards.py` replays the extra precision and setting choices.
 `resolutions.py` checks integer maxima of 1, 2, 512 and $2^{51}-1$
 and all 13 dyadic resolutions. Pass `--binary PATH` to run the native
 meter on the expanded tables too. `toy.py` independently enumerates
@@ -394,6 +457,7 @@ python3 -B "$study/ranges.py" --out "$out" --write
 python3 -B "$study/residuals.py" --out "$out" --write
 taskset -c "$cpu" python3 -B "$study/one_ulp.py" --out "$out" --binary "$one" --baseline "$binary" --timings "$out/one_ulp_timings.json"
 python3 -B "$study/one_ulp.py" --out "$out" --binary "$one" --write
+python3 -B "$study/guards.py" --out "$out" --write
 python3 -B "$study/resolutions.py" --out "$out" --binary "$binary" --write
 python3 -B "$study/recheck.py" --jobs 8 --out "$out" --hashes "$out/statements.json"
 ```

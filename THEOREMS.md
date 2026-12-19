@@ -930,6 +930,27 @@ solution. The returned sample refutes every smaller permitted budget.
 The representative's fine score can change. The compiler checks
 the expanded entries against the projection when building or auditing.
 
+#### Would extra precision work?
+
+Consider [rounding to odd](https://doi.org/10.1109/TC.2007.70819).
+Keep exact values. Otherwise choose the odd significand among the
+two bracketing values. With one extra fraction bit this leaves the
+original doubles fixed and sends every open gap to its midpoint.
+
+For integer budgets 0 through $K$, [WholeUlps.one_guard](oracle/theory/src/WholeUlps.antt)
+gives a necessary and sufficient condition for that replacement to
+preserve every test. In the first $K$ gaps above each spacing increase,
+the magnitude must stay out of the open half farther from zero.
+Elsewhere the replacement works. `two_guards` proves that two extra
+bits always work in the supported range. The second bit lets the
+midpoint remain exact and keeps values on either side separate.
+
+There is a limit even if we allow a custom decoder for a conventional
+round-to-odd reference. At $u=2^{-52}$ the targets $1+u/4$ and
+$1+3u/4$ give the same 54-bit significand. For $x=1-u/2$, one error
+is $3u/4$ and the other is $5u/4$. The one-ULP answers differ.
+See `WholeUlps.collision` and the [Radau example](oracle/study/README.md#a-test-at-a-spacing-change).
+
 #### Absolute error
 
 Here is what the [proof](oracle/theory/src/Storage.antt) counts.

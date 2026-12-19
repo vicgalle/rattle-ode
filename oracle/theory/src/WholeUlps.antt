@@ -540,3 +540,92 @@ strict k cap next =
     let no_v = rw (r, j) at (midpoint (k + 1) 0 v next b (grind_qf only cap)) in
     (a, b, valid 0 previous_one omega omega, same, yes_z.1 omega,
       λ bad. absurd (omega only (cap, no_v.0 bad)))
+
+-- On the magnitude axis, round to odd at a grid size of g half
+-- ticks. Keep the even multiples of g. Every interior point between
+-- consecutive even multiples maps to their odd midpoint. All cuts
+-- are on whole fine ticks, so the certified index suffices.
+abbrev pub odd : ℕ → ℕ → ℕ
+odd g z = 2 * g * (z / (2 * g)) + cond (eqb (z % (2 * g)) 0) 0 g
+
+abbrev pub Rounded : ℕ → ℕ → Window → ℝ → Type 0
+Rounded k g w y = let s = side_of w in let j = odd g (index w) in Agree k w y (cell s j) (value s j)
+
+-- Sharing the split-gap data is exactly what a replacement needs.
+replacement : (k : ℕ)
+    → Supported k
+    → (w : Window) (y : ℝ) → Target w y
+    → Binade (level w) y
+    → (v : ℕ) → Good (side_of w) v
+    → Agree k w y (cell (side_of w) v) (value (side_of w) v) ↔ Same k (index w) v
+replacement k cap w y ta ua v b =
+    let s = side_of w in
+    let z = index w in
+    let a = (shape w y ta (recognize w y ta ua)).0 in
+    let tb = certified s v b in
+    let ub = calibrate true _ _ tb (local s v b) in
+    let tests = classify k cap _ _ _ _ ta tb ua ub in
+    let right = original k s v b in
+    (λ same.
+        let eq = same_code k s z s v cap a b (tests.0 same ∙ right) in
+        decode k z v cap eq.1 (omega only a) (omega only b),
+      λ h.
+        let eq : serial k s z ≡ serial k s v = rw (encode k z v h) refl in tests.1 (eq ∙ sym right))
+
+-- One extra bit is exact for every integer query through k precisely
+-- when the target is outside the far half of the first k gaps after
+-- a spacing increase. This includes the midpoint in the safe half.
+abbrev pub Safe : ℕ → ℕ → Type 0
+Safe k z = split k z ≡ true → rest z ≤ 8192
+
+pub one_guard : (k : ℕ)
+    → Supported k
+    → (w : Window) (y : ℝ) → Target w y
+    → Binade (level w) y
+    → Rounded k 8192 w y ↔ Safe k (index w)
+one_guard k cap w y a u =
+    let z = index w in
+    let j = odd 8192 z in
+    let h = (shape w y a (recognize w y a u)).0 in
+    let b : Good (side_of w) j = grind_qf only h in
+    let rule = replacement k cap w y a u j b in
+    (λ r d. ((rule.0 r).2 d).1 grind_qf,
+      λ safe.
+        rule.1 (grind_qf, (λ e. grind_qf only e, λ e. grind_qf only e),
+          λ d. (λ _. grind_qf, λ _. safe d)))
+
+-- Two extra bits preserve every comparison even in the split gaps.
+pub two_guards : (k : ℕ)
+    → Supported k
+    → (w : Window) (y : ℝ) → Target w y
+    → Binade (level w) y
+    → Rounded k 4096 w y
+two_guards k cap w y a u =
+    let z = index w in
+    let j = odd 4096 z in
+    let h = (shape w y a (recognize w y a u)).0 in
+    let b : Good (side_of w) j = grind_qf only h in
+    let rule = replacement k cap w y a u j b in
+    rule.1 (grind_qf, (λ e. grind_qf only e, λ e. grind_qf only e),
+      λ _. (λ e. grind_qf only e, λ e. grind_qf only e))
+
+-- On either side of the midpoint above 1, the 54-bit significands
+-- coincide. Even a decoder seeing all those bits cannot distinguish
+-- the answers for the binary64 predecessor of 1 at one ULP.
+pub collision :
+    let a = lower_target 0 in
+    let b = upper_target 0 in
+    Good 0 a
+    × Good 0 b
+    × Valid previous_one
+    × (odd 8192 a ≡ odd 8192 b)
+    × Pass 0 a previous_one 8192
+    × Pass 0 (odd 8192 b) previous_one 8192
+    × (Pass 0 b previous_one 8192 → ⊥)
+collision =
+    let cap : Supported 1 = omega in
+    let p = midpoint 1 0 (lower_target 0) cap omega refl in
+    let q = midpoint 1 0 (upper_target 0) cap omega refl in
+    let r = midpoint 1 0 (odd 8192 (upper_target 0)) cap omega refl in
+    (omega, omega, valid 0 previous_one omega omega, refl, p.1 omega, r.1 omega,
+      λ h. absurd (omega only (q.0 h)))

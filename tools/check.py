@@ -491,6 +491,20 @@ MUTATIONS = (
         "strict",
     ),
     (
+        "oracle/theory/src/WholeUlps.antt",
+        "Safe k z = split k z ≡ true → rest z ≤ 8192",
+        "Safe k z = split k z ≡ true → rest z < 8192",
+        "oracle/theory/src/WholeUlps.antt",
+        "one_guard",
+    ),
+    (
+        "oracle/theory/src/WholeUlps.antt",
+        "→ Rounded k 4096 w y",
+        "→ Rounded k 8192 w y",
+        "oracle/theory/src/WholeUlps.antt",
+        "two_guards",
+    ),
+    (
         "oracle/theory/src/Projection.antt",
         "(out.0 ≤n k) ↔ Meets",
         "(out.0 <n k) ↔ Meets",
