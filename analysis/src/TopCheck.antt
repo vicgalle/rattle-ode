@@ -1,15 +1,15 @@
--- Check the actual binary64 trace against rational bounds for exp(t).
--- Multiplication by the common denominator avoids division in the audit.
+-- Audit the actual binary64 Euler top trajectory, starting with the
+-- rounded input fractions. All polynomial work here is rational.
 from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌ as ◌≤ℕ◌
-from RattleFloats.Ieee use Float, finite
+from RattleFloats.Ieee use finite
 from RattleFloats.Value use IsFinite, val
 from convergence.Audit use audit, covers, join
 from convergence.Enclosure use is_finite
-from convergence.PopulationCheck use lower, upper
+from convergence.Quintic use Curve, fit, norm, residual, variation
 from lab.Top use Spin, half, plus, radius, start, third
 from native.Rat.Dec use T, and_left, and_right
 from ode use iterate, rk4
-from reals.Rational.Rat use computes, leb, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌//◌, ◌≤◌
+from reals.Rational.Rat use computes, leb, max, nat, neg, reduce, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
 from reals.Rational.RatLaws use leb→≤
 from std.Bool use Bool, ◌&&◌
 from std.Path use refl, ◌≡◌
@@ -20,49 +20,67 @@ step = rk4 plus half third
 abbrev pub run : ℕ → Spin
 run = iterate step start
 
-abbrev pub time : ℕ → ℚ
-time n = nat n * (1 // 64)
+abbrev pub h : ℚ
+h = 1 // 64
 
-abbrev pub den : ℚ → ℚ
-den u = nat 9 + u * u
+-- Pick the higher coefficients by matching successive powers of u in
+-- X' = -h X Y and Y' = h X². The residual test checks the finished
+-- polynomials independently of how these coefficients were chosen.
+abbrev pub curves : Spin → Spin → Curve × Curve
+curves p q =
+    let x = val p.0 in
+    let y = val p.1 in
+    let a = reduce (neg (h * (x * y))) in
+    let b = reduce (h * (x * x)) in
+    let c = reduce (neg ((1 // 128) * (a * y + x * b))) in
+    let d = reduce (h * (a * x)) in
+    let e = reduce (neg ((1 // 192) * (c * y + a * b + x * d))) in
+    let f = reduce ((1 // 192) * (nat 2 * x * c + a * a)) in
+    let g = reduce (neg ((1 // 256) * (e * y + c * b + a * d + x * f))) in
+    let i = reduce ((1 // 128) * (x * e + a * c)) in
+    let j = reduce (neg ((1 // 320) * (g * y + e * b + c * d + a * f + x * i))) in
+    let k = reduce ((1 // 320) * (nat 2 * (x * g + a * e) + c * c)) in
+    (fit x (val q.0) c e g j, fit y (val q.1) d f i k)
 
-abbrev pub side : ℚ → ℚ
-side u = nat 6 * u
+abbrev pub square : ℚ → ℚ
+square x = x * x
 
--- Compare y+1 to 2 exp(2t) / D. The shift keeps all multipliers positive.
-abbrev pub middle : ℚ → ℚ
-middle u = nat 2 * (u * u)
+-- Candidate squared-error envelope. Every step checks it has enough
+-- headroom to absorb the local defect and the growth of earlier errors.
+abbrev pub budget : ℕ → ℚ
+budget n =
+    (1 // 1000000000000000000)
+    * ((3 // 1000) * nat (suc n) + nat 54 * square (square (nat n * (1 // 128))))
 
-abbrev pub slack : ℚ
-slack = nat 9 * val radius
+abbrev pub rate : Curve → Curve → ℚ
+rate p q = h * (𝟙 + norm p + nat 2 * max 𝟘 (variation q - q.0))
 
-abbrev test : Float → ℚ → (ℚ → ℚ) → ℚ → ℚ → Bool
-test x shift num lo hi =
-    let w = val x + shift in
-    (finite x && leb 𝟘 w)
-    && (leb (w * den hi) (num lo + slack) && leb (num hi) (w * den lo + slack))
+abbrev pub source : Curve → Curve → ℚ
+source p q = nat 64 * (square (residual p h p q) + square (residual q (neg h) p p))
 
-abbrev pub Checked : Float → ℚ → (ℚ → ℚ) → ℚ → ℚ → Type 0
-Checked x shift num lo hi =
-    let w = val x + shift in
-    IsFinite x × (𝟘 ≤ w) × (w * den hi ≤ num lo + slack) × (num hi ≤ w * den lo + slack)
+abbrev stable : ℚ → Bool
+stable k = leb 𝟘 k && leb k (1 // 2)
 
-checked :
-    (x : Float) (s : ℚ) (num : ℚ → ℚ) (lo hi : ℚ) → T (test x s num lo hi) → Checked x s num lo hi
-checked x s num lo hi h =
-    let a = and_left _ _ h in
-    let b = and_right _ _ h in
-    (is_finite x (and_left _ _ a), leb→≤ _ _ (and_right _ _ a), leb→≤ _ _ (and_left _ _ b),
-      leb→≤ _ _ (and_right _ _ b))
+abbrev enough : ℕ → Curve → Curve → Bool
+enough n p q = leb (budget n + source p q) ((𝟙 - rate p q) * budget (suc n))
+
+abbrev pub test : ℕ → Curve → Curve → Bool
+test n p q = stable (rate p q) && (enough n p q && leb (budget (suc n)) (square (val radius)))
+
+pub capped : (n : ℕ) (p q : Curve) → T (test n p q) → budget (suc n) ≤ square (val radius)
+capped n p q ok = leb→≤ _ _ (and_right (enough n p q) _ (and_right (stable (rate p q)) _ ok))
+
+abbrev good : Spin → Bool
+good p =
+    (finite p.0 && (finite p.1 && finite p.2))
+    && (leb (val p.0) (val p.2) && leb (val p.2) (val p.0))
 
 abbrev next : ℕ × Spin → ℕ × Spin
 next p = (suc p.0, step p.1)
 
-abbrev test_all : ℕ × Spin → Bool
-test_all p =
-    let lo = lower (time p.0) in
-    let hi = upper (time p.0) in
-    (test p.1.0 𝟘 side lo hi && test p.1.1 𝟙 middle lo hi) && test p.1.2 𝟘 side lo hi
+abbrev check : ℕ × Spin → Bool
+check s =
+    let p = s.1 in let q = step p in let (a, b) = curves p q in (good p && good q) && test s.0 a b
 
 abbrev trace : ℕ → ℕ × Spin
 trace = iterate next (0, start)
@@ -71,26 +89,79 @@ index : (n : ℕ) → trace n ≡ (n, run n)
 index zero = refl
 index (suc n) = rw (index n) refl
 
-block0 : T (audit next test_all (trace 0) 64).1
+block0 : T (audit next check (trace 0) 12).1
 unfolding val computes
 block0 = tt
 
-block64 : T (audit next test_all (trace 64) 64).1
+block12 : T (audit next check (trace 12) 12).1
 unfolding val computes
-block64 = tt
+block12 = tt
 
-passes : T (audit next test_all (0, start) 128).1
-passes = join next test_all (0, start) 64 64 block0 block64
+block24 : T (audit next check (trace 24) 12).1
+unfolding val computes
+block24 = tt
 
-pub sampled : (n : ℕ)
-    → n ≤ℕ 128
-    → let lo = lower (time n) in
-      let hi = upper (time n) in
-      Checked (run n).0 𝟘 side lo hi
-      × Checked (run n).1 𝟙 middle lo hi
-      × Checked (run n).2 𝟘 side lo hi
-sampled n hn =
-    let h = rw (index n) at (covers next test_all (0, start) 128 passes n hn) in
-    let a = and_left _ _ h in
-    (checked _ _ side _ _ (and_left _ _ a), checked _ _ middle _ _ (and_right _ _ a),
-      checked _ _ side _ _ (and_right _ _ h))
+block36 : T (audit next check (trace 36) 12).1
+unfolding val computes
+block36 = tt
+
+block48 : T (audit next check (trace 48) 12).1
+unfolding val computes
+block48 = tt
+
+block60 : T (audit next check (trace 60) 12).1
+unfolding val computes
+block60 = tt
+
+block72 : T (audit next check (trace 72) 12).1
+unfolding val computes
+block72 = tt
+
+block84 : T (audit next check (trace 84) 12).1
+unfolding val computes
+block84 = tt
+
+block96 : T (audit next check (trace 96) 12).1
+unfolding val computes
+block96 = tt
+
+block108 : T (audit next check (trace 108) 12).1
+unfolding val computes
+block108 = tt
+
+block120 : T (audit next check (trace 120) 7).1
+unfolding val computes
+block120 = tt
+
+passes : T (audit next check (0, start) 127).1
+passes =
+    let to24 = join next check (0, start) 12 12 block0 block12 in
+    let to36 = join next check (0, start) 24 12 to24 block24 in
+    let to48 = join next check (0, start) 36 12 to36 block36 in
+    let to60 = join next check (0, start) 48 12 to48 block48 in
+    let to72 = join next check (0, start) 60 12 to60 block60 in
+    let to84 = join next check (0, start) 72 12 to72 block72 in
+    let to96 = join next check (0, start) 84 12 to84 block84 in
+    let to108 = join next check (0, start) 96 12 to96 block96 in
+    let to120 = join next check (0, start) 108 12 to108 block108 in
+    join next check (0, start) 120 7 to120 block120
+
+abbrev pub Valid : Spin → Type 0
+Valid p = IsFinite p.0 × IsFinite p.1 × IsFinite p.2 × (val p.0 ≤ val p.2) × (val p.2 ≤ val p.0)
+
+valid : (p : Spin) → T (good p) → Valid p
+valid p ok =
+    let a = and_left _ _ ok in
+    let b = and_right _ _ a in
+    let c = and_right _ _ ok in
+    (is_finite _ (and_left _ _ a), is_finite _ (and_left _ _ b), is_finite _ (and_right _ _ b),
+      leb→≤ _ _ (and_left _ _ c), leb→≤ _ _ (and_right _ _ c))
+
+pub segment : (n : ℕ)
+    → n ≤ℕ 127
+    → let p = run n in
+      let q = step p in let (a, b) = curves p q in Valid p × Valid q × T (test n a b)
+segment n hn =
+    let ok = rw (index n) at (covers next check (0, start) 127 passes n hn) in
+    let pair = and_left _ _ ok in
+    (valid _ (and_left _ _ pair), valid _ (and_right _ _ pair), and_right _ _ ok)

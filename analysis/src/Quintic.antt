@@ -1,0 +1,120 @@
+-- Polynomial reconstruction with two prescribed endpoints. The four
+-- higher coefficients are free. The linear term absorbs the endpoint gap.
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub
+from RattleFloats.Solve.Real use alike, atom, ring
+from convergence.Hermite use horner, single
+from reals.Analysis.Deriv use Deriv, constant, identity, plus, same, times
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌
+from reals.Field.Size use In, ◌≤±◌
+from reals.Rational.Rat use abs, nat, reduce, ℚ, ◌*◌ as ◌*q◌, ◌+◌ as ◌+q◌, ◌-◌ as ◌-q◌
+from reals.Rational.RatLaws use reduce_lem
+from std.Path use refl, ◌≡◌
+
+abbrev pub Curve : Type 0
+Curve = ℚ × ℚ × ℚ × ℚ × ℚ × ℚ
+
+abbrev pub fit : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → Curve
+fit a b c d e f = (a, reduce (b -q a -q c -q d -q e -q f), c, d, e, f)
+
+abbrev pub tail : Curve → ℝ → ℝ
+tail p u = rat p.1 + (rat p.2 + (rat p.3 + (rat p.4 + rat p.5 * u) * u) * u) * u
+
+abbrev pub at_u : Curve → ℝ → ℝ
+at_u p u = rat p.0 + tail p u * u
+
+abbrev pub slope : Curve → ℝ → ℝ
+slope p u =
+    rat p.1
+    + (whole 2 * rat p.2
+        + (whole 3 * rat p.3 + (whole 4 * rat p.4 + whole 5 * rat p.5 * u) * u) * u)
+      * u
+
+pub left : (p : Curve) → at_u p 𝟘 ≡ rat p.0
+left p = ring (reify atom) unfold alike in tt
+
+pub right : (a b c d e f : ℚ) → at_u (fit a b c d e f) 𝟙 ≡ rat b
+right a b c d e f = simp (reduce_lem, rat-sub) (ring (reify atom) unfold alike in tt)
+
+pub derivative : (p : Curve) → Deriv 𝟘 𝟙 (at_u p) (slope p)
+derivative p =
+    let e = plus (constant (rat p.4)) (times (constant (rat p.5)) identity) in
+    let d = plus (constant (rat p.3)) (times e identity) in
+    let c = plus (constant (rat p.2)) (times d identity) in
+    let b = plus (constant (rat p.1)) (times c identity) in
+    same _ _ (λ _ _. refl) (λ u _. ring (reify atom) unfold alike in tt)
+      (plus (constant (rat p.0)) (times b identity))
+
+abbrev pub variation : Curve → ℚ
+variation p = abs p.1 +q (abs p.2 +q (abs p.3 +q (abs p.4 +q abs p.5)))
+
+pub varies : (p : Curve) (u : ℝ) → In 𝟘 𝟙 u → tail p u ≤± rat (variation p)
+varies p u hu = horner u hu p.1 (horner u hu p.2 (horner u hu p.3 (horner u hu p.4 (single p.5))))
+
+abbrev pub norm : Curve → ℚ
+norm p = abs p.0 +q variation p
+
+pub bounded : (p : Curve) (u : ℝ) → In 𝟘 𝟙 u → at_u p u ≤± rat (norm p)
+bounded p u hu = horner u hu p.0 (varies p u hu)
+
+-- Coefficients of P' + c X Y, including the product terms up to degree ten.
+abbrev Poly : Type 0
+Poly = ℚ × ℚ × ℚ × ℚ × ℚ × ℚ × ℚ × ℚ × ℚ × ℚ × ℚ
+
+abbrev product : Curve → ℚ → Curve → Curve → Poly
+product p c x y = (p.1 +q c *q (x.0 *q y.0), nat 2 *q p.2 +q c *q (x.0 *q y.1 +q x.1 *q y.0),
+    nat 3 *q p.3 +q c *q (x.0 *q y.2 +q x.1 *q y.1 +q x.2 *q y.0),
+    nat 4 *q p.4 +q c *q (x.0 *q y.3 +q x.1 *q y.2 +q x.2 *q y.1 +q x.3 *q y.0),
+    nat 5 *q p.5 +q c *q (x.0 *q y.4 +q x.1 *q y.3 +q x.2 *q y.2 +q x.3 *q y.1 +q x.4 *q y.0),
+    c *q (x.0 *q y.5 +q x.1 *q y.4 +q x.2 *q y.3 +q x.3 *q y.2 +q x.4 *q y.1 +q x.5 *q y.0),
+    c *q (x.1 *q y.5 +q x.2 *q y.4 +q x.3 *q y.3 +q x.4 *q y.2 +q x.5 *q y.1),
+    c *q (x.2 *q y.5 +q x.3 *q y.4 +q x.4 *q y.3 +q x.5 *q y.2),
+    c *q (x.3 *q y.5 +q x.4 *q y.4 +q x.5 *q y.3), c *q (x.4 *q y.5 +q x.5 *q y.4),
+    c *q (x.5 *q y.5))
+
+abbrev size : Poly → ℚ
+size r =
+    abs r.0
+    +q (abs r.1
+        +q (abs r.2
+            +q (abs r.3
+                +q (abs r.4
+                    +q (abs r.5
+                        +q (abs r.6 +q (abs r.7 +q (abs r.8 +q (abs r.9 +q (abs r.10))))))))))
+
+abbrev value : Poly → ℝ → ℝ
+value r u =
+    rat r.0
+    + (rat r.1
+        + (rat r.2
+            + (rat r.3
+                + (rat r.4
+                    + (rat r.5
+                        + (rat r.6 + (rat r.7 + (rat r.8 + (rat r.9 + (rat r.10) * u) * u) * u) * u)
+                          * u)
+                      * u)
+                  * u)
+              * u)
+          * u)
+      * u
+
+small : (r : Poly) (u : ℝ) → In 𝟘 𝟙 u → value r u ≤± rat (size r)
+small r u hu = horner u hu r.0 (
+    horner u hu r.1 (
+      horner u hu r.2 (
+        horner u hu r.3 (
+          horner u hu r.4 (
+            horner u hu r.5 (
+              horner u hu r.6
+                (horner u hu r.7 (horner u hu r.8 (horner u hu r.9 (single r.10))))))))))
+
+mod _ (p : Curve) (c : ℚ) (x y : Curve) where
+  abbrev pub residual : ℚ
+  residual = size (product p c x y)
+
+  expand : (u : ℝ) → value (product p c x y) u ≡ slope p u + rat c * (at_u x u * at_u y u)
+  expand u = simp (rat-add, rat-mul) (ring (reify atom) unfold alike in tt)
+
+  pub defect : (u : ℝ) → In 𝟘 𝟙 u → slope p u + rat c * (at_u x u * at_u y u) ≤± rat residual
+  defect u hu = rw (← expand u) (small _ u hu)

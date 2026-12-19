@@ -1,0 +1,125 @@
+-- Properties of every solution of the scaled Euler equations with this
+-- initial state. No numerical trace or explicit trajectory is used here.
+from RattleFloats.Solve.Real use alike, atom, follows, lin, of_≡, ring, ◌&◌, ◌✕◌
+from convergence.Energy use cross, equal, gronwall
+from reals.Analysis.Deriv use Deriv, antitone, minus, monotone, plus, same, scaled, times
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_field
+from reals.Field.CompleteField use In, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_antisymm, ≤_refl
+from reals.Field.Size use square_nonneg, zero-≤-one, ◌≤±◌
+from reals.Rational.Rat use ◌//◌
+from std.Path use refl, ◌≡◌
+
+abbrev pub stop : ℝ
+stop = whole 2
+
+pub record Solution (x y z : ℝ → ℝ) : Type 1 where
+  pub initial : (x 𝟘 ≡ rat (3 // 5)) × (y 𝟘 ≡ neg (rat (4 // 5))) × (z 𝟘 ≡ rat (3 // 5))
+  pub first : Deriv 𝟘 stop x λ t. neg (y t * z t)
+  pub second : Deriv 𝟘 stop y λ t. z t * x t
+  pub third : Deriv 𝟘 stop z λ t. neg (x t * y t)
+
+pub origin : In 𝟘 stop 𝟘
+origin = (≤_refl _, lin (zero-≤-one ℝ) (reify atom) unfold follows in tt)
+
+unit : (a b : ℝ) → a * a + b * b ≤ 𝟙 → a ≤± 𝟙
+unit a b h = (lin (square_nonneg (a + 𝟙) & square_nonneg b & h) (reify atom) unfold follows in tt,
+    lin (square_nonneg (a - 𝟙) & square_nonneg b & h) (reify atom) unfold follows in tt)
+
+mod _ {x y z : ℝ → ℝ} (s : Solution x y z) where
+  pub circle : (t : ℝ) → In 𝟘 stop t → (x t * x t + y t * y t) ≡ 𝟙
+  circle t ht =
+      let d = plus (times s.first s.first) (times s.second s.second) in
+      let hi =
+        antitone d 𝟘 t origin ht ht.0 λ _ _. lin (zero-≤-one ℝ) (reify atom) unfold follows in tt in
+      let lo =
+        monotone d 𝟘 t origin ht ht.0 λ _ _. lin (zero-≤-one ℝ) (reify atom) unfold follows in tt in
+      ≤_antisymm _ _ (lin (rw (s.initial.0, s.initial.1) at hi) (reify atom) unfold follows in tt)
+        (lin (rw (s.initial.0, s.initial.1) at lo) (reify atom) unfold follows in tt)
+
+  pub bounds : (t : ℝ) → In 𝟘 stop t → (x t ≤± 𝟙) × (y t ≤± 𝟙)
+  bounds t ht =
+      let h = of_≡ (circle t ht) in
+      (unit _ (y t) (lin h (reify atom) unfold follows in tt),
+        unit _ (x t) (lin h (reify atom) unfold follows in tt))
+
+  -- (x-z)' = y(x-z), and x-z starts at zero.
+  pub symmetry : (t : ℝ) → In 𝟘 stop t → z t ≡ x t
+  symmetry t ht =
+      let d = plus s.third (minus s.first) in
+      equal _ _ (
+        gronwall stop (whole 2) origin.1 (times d d)
+          (rw (s.initial.2, s.initial.0) (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt))
+          (λ u hu.
+            lin ((bounds u hu).1.1 ✕ square_nonneg (z u - x u)) (reify atom) unfold follows in tt)
+          t ht)
+
+  pub ordered : (a b : ℝ) → In 𝟘 stop a → In 𝟘 stop b → a ≤ b → y a ≤ y b
+  ordered a b ha hb h = monotone s.second a b ha hb h λ u hu.
+      let inside : In 𝟘 stop u = (lin (ha.0 & hu.0) (reify atom) unfold follows in tt,
+        lin (hb.1 & hu.1) (reify atom) unfold follows in tt) in
+      rw (symmetry u inside) (square_nonneg _)
+
+pub unique : {x y z p q r : ℝ → ℝ}
+    → Solution x y z
+    → Solution p q r
+    → (t : ℝ) → In 𝟘 stop t
+    → (x t ≡ p t) × (y t ≡ q t) × (z t ≡ r t)
+unique {x} {y} {z} {p} {q} {r} f g t ht =
+    let a = plus f.first (minus g.first) in
+    let b = plus f.second (minus g.second) in
+    let bound =
+      gronwall stop (whole 3) (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt)
+        (plus (times a a) (times b b))
+        (rw (f.initial.0, f.initial.1, g.initial.0, g.initial.1)
+          (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt))
+        (λ u hu.
+          let i = x u - p u in
+          let j = y u - q u in
+          let box = bounds g u hu in
+          rw (symmetry f u hu, symmetry g u hu)
+            (lin (cross i j _ _ box.0 & box.1.0 ✕ square_nonneg i & square_nonneg j) (reify atom)
+              unfold follows in tt))
+        t ht in
+    let same =
+      equal (x t) (p t)
+        (lin (bound & square_nonneg (y t - q t)) (reify atom) unfold follows in tt) in
+    (same, equal _ _ (lin (bound & square_nonneg (x t - p t)) (reify atom) unfold follows in tt),
+      rw (symmetry f t ht, symmetry g t ht) same)
+
+mod _ {x y z : ℝ → ℝ} (s : Solution x y z) where
+  -- An actual rigid body with principal moments (24,25,27). The three
+  -- body-frame angular momentum derivatives obey Euler's zero-torque law.
+  abbrev pub omega1 : ℝ → ℝ
+  omega1 t = whole 15 * x t
+
+  abbrev pub omega2 : ℝ → ℝ
+  omega2 t = whole 18 * y t
+
+  abbrev pub omega3 : ℝ → ℝ
+  omega3 t = whole 10 * z t
+
+  pub physical :
+      Deriv 𝟘
+        (whole 2)
+        (λ t. whole 24 * omega1 t)
+        (λ t. (whole 25 - whole 27) * omega2 t * omega3 t)
+      × Deriv 𝟘
+          (whole 2)
+          (λ t. whole 25 * omega2 t)
+          (λ t. (whole 27 - whole 24) * omega3 t * omega1 t)
+      × Deriv 𝟘
+          (whole 2)
+          (λ t. whole 27 * omega3 t)
+          λ t. (whole 24 - whole 25) * omega1 t * omega2 t
+  physical =
+      let a = s.first in
+      let b = s.second in
+      let c = s.third in
+      (same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt)
+          (scaled (whole 24) (scaled (whole 15) a)),
+        same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt)
+          (scaled (whole 25) (scaled (whole 18) b)),
+        same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt)
+          (scaled (whole 27) (scaled (whole 10) c)))

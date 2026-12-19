@@ -1,19 +1,16 @@
 -- Bounds intrinsic to the differential equation, independent of the RK4
 -- trace. The forward estimate works on any interval of existence.
-from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌, ◌✕◌
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌
+from convergence.Energy use cross, equal, gronwall
 from convergence.Lorenz use Solution, stop
-from convergence.LorenzEnergy use cross, energy, fx, fy, fz
-from reals.Analysis.Deriv use
-    Deriv, after, antitone, constant, identity, minus, plus, rises_at_most, scaled, times
-from reals.Analysis.Exp use exp, exp-pos, exp_deriv, exp_nonneg
+from convergence.LorenzEnergy use energy, fx, fy, fz
+from reals.Analysis.Deriv use Deriv, constant, minus, plus, rises_at_most, times
 from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use In, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
-from reals.Field.FieldLaws use not-≤_of_<, ≤_antisymm, ≤_of_not-lt, ≤_refl, ≤_trans
-from reals.Field.Size use mul_cancel, square_nonneg, zero-≤-one, ◌≤±◌
-from reals.Field.Strict use square-pos
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_field
+from reals.Field.CompleteField use In, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_refl
+from reals.Field.Size use square_nonneg, zero-≤-one, ◌≤±◌
 from reals.Rational.Rat use ◌//◌
-from std.Logic use inl, inr
 from std.Path use ◌≡◌
 
 pub forward : (b : ℝ) (x y z : ℝ → ℝ)
@@ -38,34 +35,6 @@ small : (a : ℝ) → a * a ≤ whole 1612 → a ≤± whole 41
 small a h = (lin (square_nonneg (a + whole 41) & h) (reify atom) unfold follows in tt,
     lin (square_nonneg (a - whole 41) & h) (reify atom) unfold follows in tt)
 
--- A nonnegative squared distance starting at zero cannot increase
--- if its derivative is at most 82 times its current value.
-gronwall : {e d : ℝ → ℝ}
-    → Deriv 𝟘 stop e d
-    → e 𝟘 ≤ 𝟘
-    → ((u : ℝ) → In 𝟘 stop u → d u ≤ whole 82 * e u)
-    → (t : ℝ) → In 𝟘 stop t
-    → e t ≤ 𝟘
-gronwall {e} {d} de start rate t ht =
-    let k = neg (whole 82) in
-    let w = after (exp_deriv (neg (whole 11)) 𝟘) (scaled k identity) λ u hu.
-      (lin hu.1 (reify atom) unfold follows in tt, lin hu.0 (reify atom) unfold follows in tt) in
-    let fall =
-      antitone (times w de) 𝟘 t (≤_refl _, lin (zero-≤-one ℝ) (reify atom) unfold follows in tt) ht
-        ht.0
-        λ u hu.
-          let h = rate u (hu.0, ≤_trans _ _ _ hu.1 ht.1) in
-          lin (exp_nonneg (k * u) ✕ h) (reify atom) unfold follows in tt in
-    mul_cancel (exp (k * t)) _ _ (not-≤_of_< _ _ (exp-pos _))
-      (lin (fall & exp_nonneg (k * 𝟘) ✕ start) (reify atom) unfold follows in tt)
-
-equal : (p q : ℝ) → (p - q) * (p - q) ≤ 𝟘 → p ≡ q
-equal p q h =
-    let a : p - q ≤ 𝟘 = ≤_of_not-lt _ _ λ k. not-≤_of_< _ _ (square-pos _ (inr k)) h in
-    let b : 𝟘 ≤ p - q = ≤_of_not-lt _ _ λ k. not-≤_of_< _ _ (square-pos _ (inl k)) h in
-    ≤_antisymm _ _ (lin a (reify atom) unfold follows in tt)
-      (lin b (reify atom) unfold follows in tt)
-
 pub unique : (x y z p q r : ℝ → ℝ)
     → Solution x y z
     → Solution p q r
@@ -77,7 +46,7 @@ unique x y z p q r f g t ht =
     let c = plus f.third (minus g.third) in
     let de = plus (plus (times a a) (times b b)) (times c c) in
     let bound =
-      gronwall de
+      gronwall stop (whole 82) (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt) de
         (rw (f.initial.0, f.initial.1, f.initial.2, g.initial.0, g.initial.1, g.initial.2)
           (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt))
         (λ u hu.

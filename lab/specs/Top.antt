@@ -1,5 +1,6 @@
 -- Euler's equations in scaled body coordinates. The initial fractions
 -- are rounded in binary64, just like every subsequent RK4 operation.
+from Prim.Native.Nat use ℕ
 from RattleIeee.Arithmetic use add, div, mul
 from RattleIeee.Float use Float, binary64, fin
 from RattleIntegers.Integer use negsuc, pos
@@ -30,3 +31,7 @@ third p =
 
 abbrev pub radius : Float
 radius = fin false 1 (negsuc 26)
+
+-- Lower numerator, upper numerator and common denominator.
+abbrev pub reversal : ℕ × ℕ × ℕ
+reversal = (109861228, 109861230, 100000000)

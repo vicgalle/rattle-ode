@@ -1,185 +1,162 @@
--- Convert the trace inequalities to a bound in each body coordinate.
-from Prim.Native.Nat use ℕ, ◌≤◌ as ◌≤ℕ◌
+-- A posteriori error and sign change for every solution of the Euler top.
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌ as ◌≤ℕ◌
 from RattleFloats.Ieee use Float
-from RattleFloats.Proofs.Real use rat-add, rat-mul, rat_mono, ℝ_algebra
-from RattleFloats.Solve.Real use alike, atom, follows, lin, of_≡, ring, ◌&◌, ◌✕◌
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌
 from RattleFloats.Value use IsFinite, val
-use convergence.EulerTop as Top
-from convergence.PopulationCheck use lower, upper
-from convergence.PopulationInvariant use enclosed
+from convergence.Quintic use at_u, derivative, left, right
 from convergence.RoundedRun use value
-from convergence.TopCheck use Checked, den, middle, run, sampled, side, slack, time
+from convergence.TopCheck use Valid, budget, curves, h, run, segment, square, step
+from convergence.TopDynamics use Solution, stop, symmetry
+from convergence.TopEnergy use cap, energy, growth, propagate
 from lab.Top use radius
-from reals.Analysis.Exp use exp, exp_nonneg, exp_reflects
-from reals.Analysis.Log use exp-log, log
+from reals.Analysis.Deriv use Deriv, after, constant, identity, minus, plus, scaled, times
 from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use In, abs, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
-from reals.Field.FieldLaws use <_of_<_of_≤, not-≤_of_<, ≤_antisymm, ≤_of_<
-from reals.Field.Size use
-    abs-≤, mul_cancel, square_nonneg, whole_mono, whole_nonneg, zero-≤-one, ≤±_of_abs-≤
-from reals.Field.Strict use whole-suc-pos
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use In, abs, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_antisymm, ≤_refl, ≤_trans
+from reals.Field.Size use abs-≤, square_nonneg, whole-suc, whole_mono, whole_nonneg, zero-≤-one
 use reals.Rational.Rat as Q
-from reals.Rational.Rat use ℚ, ◌//◌
-from reals.Solver.Order use abs-mul, abs_of_nonneg
+from reals.Rational.Rat use ◌//◌
 from std.Path use refl, ◌≡◌
 
-abbrev pub Close : Float → ℝ → Type 0
-Close f target = IsFinite f × (abs (value f - target) ≤ value radius)
+abbrev pub time : ℕ → ℝ
+time n = whole n * rat h
+
+abbrev pub clock : ℕ → ℝ → ℝ
+clock n u = time n + rat h * u
+
+inside : (n : ℕ) → n ≤ℕ 127 → (u : ℝ) → In 𝟘 𝟙 u → In 𝟘 stop (clock n u)
+inside n hn u hu = (lin (whole_nonneg ℝ n & hu.0) (reify atom) unfold follows in tt,
+    lin (whole_mono ℝ n 127 hn & hu.1) (reify atom) unfold follows in tt)
+
+tick : (n : ℕ) → Deriv 𝟘 𝟙 (clock n) λ _. 𝟘 + rat h * 𝟙
+tick n = plus (constant _) (scaled _ identity)
+
+begin : (n : ℕ) → clock n 𝟘 ≡ time n
+begin n = ring (reify atom) unfold alike in tt
+
+finish : (n : ℕ) → clock n 𝟙 ≡ time (suc n)
+finish n = rw (whole-suc n) (ring (reify atom) unfold alike in tt)
 
 pub size : value radius ≡ rat (1 // 134217728)
 unfolding val
 size = refl
 
-coordinate : (f : Float) (s : ℚ) (num : ℚ → ℚ) (lo hi : ℚ) (target t : ℝ)
-    → Checked f s num lo hi
-    → In (rat (den lo)) (rat (den hi)) (Top.d t)
-    → In (rat (num lo)) (rat (num hi)) ((target + rat s) * Top.d t)
-    → Close f target
-coordinate f s num lo hi target t (finite, pos, a, b) (dl, dh) (nl, nh) =
-    let w = Q.◌+◌ (val f) s in
-    let hw = rw (rat-add (val f) s) at (rat_mono _ _ pos) in
-    let p =
-      rw (rat-mul w (den hi), rat-add (val f) s, rat-add (num lo) slack,
-          rat-mul (Q.nat 9) (val radius))
-        at (rat_mono _ _ a) in
-    let q =
-      rw (rat-add (Q.◌*◌ w (den lo)) slack, rat-mul w (den lo), rat-add (val f) s,
-          rat-mul (Q.nat 9) (val radius))
-        at (rat_mono _ _ b) in
-    let r : 𝟘 ≤ value radius = rw size (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt) in
-    let facts = p & q & nl & nh & hw ✕ dl & hw ✕ dh & Top.lower t ✕ r in
-    let d = Top.d t in
-    let e : abs (d * (value f - target)) ≤ d * value radius =
-      abs-≤ _ _ (lin facts (reify atom) unfold follows in tt,
-        lin facts (reify atom) unfold follows in tt) in
-    let pos_d = Top.positive t in
-    (finite,
-      mul_cancel d _ _ (not-≤_of_< _ _ pos_d)
-        (rw (abs-mul ℝ_algebra d _, abs_of_nonneg ℝ_algebra _ (≤_of_< _ _ pos_d)) at e))
+-- Include the rounding of 3/5 and -4/5 in the first budget.
+initial :
+    energy (rat (3 // 5) - value (run 0).0) (neg (rat (4 // 5)) - value (run 0).1) ≤ rat (budget 0)
+initial =
+    let a = Q.◌-◌ (3 // 5) (val (run 0).0) in
+    let b = Q.◌-◌ (Q.◌-◌ Q.𝟘 (4 // 5)) (val (run 0).1) in
+    let small = rat_mono (Q.◌+◌ (square a) (square b)) (budget 0) unfold val Q.computes in tt in
+    let e =
+      rw (rat-add _ _, rat-mul a a, rat-mul b b, rat-sub (3 // 5) _, rat-sub (Q.◌-◌ Q.𝟘 (4 // 5)) _,
+          rat-sub Q.𝟘 _)
+        at small in
+    lin e (reify atom) unfold follows in tt
 
-side_law : (t : ℝ) → (Top.x t + 𝟘) * Top.d t ≡ whole 6 * exp t
-side_law t =
-    let eq : (Top.x t + 𝟘) * Top.d t ≡ whole 6 * exp t * (Top.d t * Top.reciprocal t) =
-      ring (reify atom) unfold alike in tt in
-    rw (eq, Top.inverse t) (ring (reify atom) unfold alike in tt)
+limit : (n : ℕ) → n ≤ℕ 128 → rat (budget n) ≤ value radius * value radius
+limit zero _ = rw size (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt)
+limit (suc n) hn = cap n _ _ (segment n omega).2
 
-middle_law : (t : ℝ) → (Top.y t + 𝟙) * Top.d t ≡ whole 2 * (exp t * exp t)
-middle_law t =
-    let eq : (Top.y t + 𝟙) * Top.d t ≡ whole 2 * (exp t * exp t) * (Top.d t * Top.reciprocal t) =
-      ring (reify atom) unfold alike in tt in
-    rw (eq, Top.inverse t) (ring (reify atom) unfold alike in tt)
+valid : (n : ℕ) → n ≤ℕ 128 → Valid (run n)
+valid zero _ = (segment 0 omega).0
+valid (suc n) hn = (segment n omega).1
 
-square : (q : ℚ) → 𝟘 ≤ rat {R = ℝ} (Q.◌*◌ q q)
-square q = rw (rat-mul q q) (square_nonneg _)
+project : (a : ℝ) → a * a ≤ value radius * value radius → abs a ≤ value radius
+project a h =
+    let r = rat {R = ℝ} (1 // 134217728) in
+    let small = rw size at h in
+    rw size (
+      abs-≤ _ _ (lin (square_nonneg (a + r) & small) (reify atom) unfold follows in tt,
+        lin (square_nonneg (a - r) & small) (reify atom) unfold follows in tt))
 
-ranges : (lo hi : ℚ) (t : ℝ)
-    → 𝟘 ≤ rat {R = ℝ} lo
-    → rat lo ≤ exp t
-    → exp t ≤ rat hi
-    → In (rat (den lo)) (rat (den hi)) (Top.d t)
-      × In (rat (side lo)) (rat (side hi)) ((Top.x t + 𝟘) * Top.d t)
-      × In (rat (middle lo)) (rat (middle hi)) ((Top.y t + 𝟙) * Top.d t)
-ranges lo hi t positive a b =
-    let l = positive ✕ a & exp_nonneg t ✕ a in
-    let u = exp_nonneg t ✕ b & b ✕ b in
-    let dl : In (rat (den lo)) (rat (den hi)) (Top.d t) =
-      simp (rat-add, rat-mul)
-        (lin l (reify atom) unfold follows in tt, lin u (reify atom) unfold follows in tt) in
-    let nx : In (rat (side lo)) (rat (side hi)) ((Top.x t + 𝟘) * Top.d t) =
-      rw (side_law t, rat-mul _ lo, rat-mul _ hi)
-        (lin a (reify atom) unfold follows in tt, lin b (reify atom) unfold follows in tt) in
-    let ny : In (rat (middle lo)) (rat (middle hi)) ((Top.y t + 𝟙) * Top.d t) =
-      rw (middle_law t, rat-mul (Q.nat 2) _, rat-mul (Q.nat 2) _, rat-mul lo lo, rat-mul hi hi)
-        (lin l (reify atom) unfold follows in tt, lin u (reify atom) unfold follows in tt) in
-    (dl, nx, ny)
-
--- No hypotheses on the numerical trajectory. The trace starts at the
--- rounded (3/5,-4/5,3/5), while the real trajectory starts at exact fractions.
-pub certified : (n : ℕ)
-    → n ≤ℕ 128
-    → let t = rat (time n) in
-      let p = run n in Close p.0 (Top.x t) × Close p.1 (Top.y t) × Close p.2 (Top.z t)
-certified n hn =
-    let s = time n in
-    let t = rat {R = ℝ} s in
-    let lo = lower s in
-    let hi = upper s in
-    let h : 𝟘 ≤ t = rw (rat-mul _ _) (lin (whole_nonneg ℝ n) (reify atom) unfold follows in tt) in
-    let end : t ≤ whole 32 =
-      rw (rat-mul _ _) (lin (whole_mono ℝ n 128 hn) (reify atom) unfold follows in tt) in
-    let (a, b) = enclosed s h end in
-    let positive : 𝟘 ≤ rat {R = ℝ} lo = square _ in
-    let (dl, nx, ny) = ranges lo hi t positive a b in
-    let (cx, cy, cz) = sampled n hn in
-    (coordinate _ Q.𝟘 side lo hi _ t cx dl nx, coordinate _ Q.𝟙 middle lo hi _ t cy dl ny,
-      coordinate _ Q.𝟘 side lo hi _ t cz dl nx)
+abbrev pub Close : Float → ℝ → Type 0
+Close f target = IsFinite f × (abs (value f - target) ≤ value radius)
 
 abbrev pub demo : Float × Float × Float
 demo = ((run 70).1, (run 71).1, radius)
 
--- The sign change detected in the computed values survives the full error
--- budget. Keep strict margins on both sides of zero.
-abbrev pub before : ℝ
-before = rat (time 70)
+mod _ {x y z : ℝ → ℝ} (sol : Solution x y z) where
+  abbrev error : ℕ → ℝ
+  error n = let p = run n in energy (x (time n) - value p.0) (y (time n) - value p.1)
 
-abbrev pub after : ℝ
-after = rat (time 71)
+  abbrev pub between : ℕ → ℝ → ℝ
+  between n u =
+      let (p, q) = curves (run n) (step (run n)) in
+      energy (x (clock n u) - at_u p u) (y (clock n u) - at_u q u)
 
-left_sample : Q.◌≤◌ (Q.◌+◌ (val (run 70).1) (1 // 256)) Q.𝟘
-unfolding val Q.computes
-left_sample = tt
+  extend : (n : ℕ)
+      → n ≤ℕ 127
+      → error n ≤ rat (budget n)
+      → (u : ℝ) → In 𝟘 𝟙 u
+      → between n u ≤ rat (budget (suc n))
+  extend n hn old u hu =
+      let (p, q) = curves (run n) (step (run n)) in
+      let a = plus (after sol.first (tick n) (inside n hn)) (minus (derivative p)) in
+      let b = plus (after sol.second (tick n) (inside n hn)) (minus (derivative q)) in
+      let de = plus (times a a) (times b b) in
+      propagate n p q (segment n hn).2 de
+        (λ v.
+          lin (square_nonneg (x (clock n v) - at_u p v) & square_nonneg (y (clock n v) - at_u q v))
+            (reify atom) unfold follows in tt)
+        (λ v hv.
+          let t = clock n v in
+          rw (symmetry sol t (inside n hn v hv))
+            (lin (growth p q v hv (x t) (y t)) (reify atom) unfold follows in tt))
+        (rw (begin n, left p, left q) old) u hu
 
-right_sample : Q.◌≤◌ (1 // 128) (val (run 71).1)
-unfolding val Q.computes
-right_sample = tt
+  sampled : (n : ℕ) → n ≤ℕ 128 → error n ≤ rat (budget n)
+  sampled zero _ =
+      let t : time 0 ≡ 𝟘 = ring (reify atom) unfold alike in tt in
+      rw (t, sol.initial.0, sol.initial.1) initial
+  sampled (suc n) hn =
+      let p = run n in
+      let q = step p in
+      let bound = extend n omega (sampled n omega) 𝟙 (zero-≤-one ℝ, ≤_refl _) in
+      rw (finish n, right (val p.0) (val q.0) _ _ _ _, right (val p.1) (val q.1) _ _ _ _) at bound
 
-pub signs : (Top.y before + rat (1 // 512) ≤ 𝟘) × (rat (1 // 256) ≤ Top.y after)
-signs =
-    let l = rw (rat-add _ _) at (rat_mono _ _ left_sample) in
-    let r = rat_mono _ _ right_sample in
-    let a = ≤±_of_abs-≤ _ _ (rw size at (certified 70 omega).1.1) in
-    let b = ≤±_of_abs-≤ _ _ (rw size at (certified 71 omega).1.1) in
-    (lin (l & a.0 & a.1) (reify atom) unfold follows in tt,
-      lin (r & b.0 & b.1) (reify atom) unfold follows in tt)
+  pub continuous_bound :
+      (n : ℕ) → n ≤ℕ 127 → (u : ℝ) → In 𝟘 𝟙 u → between n u ≤ value radius * value radius
+  continuous_bound n hn u hu =
+      ≤_trans _ _ _ (extend n hn (sampled n omega) u hu) (limit (suc n) omega)
 
-abbrev pub crossing : ℝ
-crossing = log (whole 3) (whole-suc-pos ℝ 2)
+  pub certified : (n : ℕ)
+      → n ≤ℕ 128
+      → let t = time n in let p = run n in Close p.0 (x t) × Close p.1 (y t) × Close p.2 (z t)
+  certified n hn =
+      let t = time n in
+      let p = run n in
+      let ht : In 𝟘 stop t = (lin (whole_nonneg ℝ n) (reify atom) unfold follows in tt,
+        lin (whole_mono ℝ n 128 hn) (reify atom) unfold follows in tt) in
+      let (fx, fy, fz, l, r) = valid n hn in
+      let same : value p.2 ≡ value p.0 = ≤_antisymm _ _ (rat_mono _ _ r) (rat_mono _ _ l) in
+      let e = ≤_trans _ _ _ (sampled n hn) (limit n hn) in
+      let a =
+        project (value p.0 - x t)
+          (lin (e & square_nonneg (y t - value p.1)) (reify atom) unfold follows in tt) in
+      let b =
+        project (value p.1 - y t)
+          (lin (e & square_nonneg (x t - value p.0)) (reify atom) unfold follows in tt) in
+      ((fx, a), (fy, b), (fz, rw (symmetry sol t ht, same) a))
 
-at_crossing : exp crossing ≡ whole 3
-at_crossing = exp-log _ _
-
--- D(t) y(t) = (exp(t)-3)(exp(t)+3). Cancel the positive second factor.
-locate : (t : ℝ) → (Top.y t ≤ 𝟘 → t ≤ crossing) × (𝟘 ≤ Top.y t → crossing ≤ t)
-locate t =
-    let pos = ≤_of_< _ _ (Top.positive t) in
-    let law = of_≡ (middle_law t) in
-    let f = exp t + whole 3 in
-    let fp =
-      <_of_<_of_≤ 𝟘 (whole 3) f (whole-suc-pos ℝ 2)
-        (lin (exp_nonneg t) (reify atom) unfold follows in tt) in
-    let strong = not-≤_of_< _ _ fp in
-    (λ h. exp_reflects _ _ (
-        rw at_crossing
-          (mul_cancel f _ _ strong (lin (law & pos ✕ h) (reify atom) unfold follows in tt))),
-      λ h. exp_reflects _ _ (
-        rw at_crossing
-          (mul_cancel f _ _ strong (lin (law & pos ✕ h) (reify atom) unfold follows in tt))))
-
-pub event : In before after crossing × (Top.y crossing ≡ 𝟘) × ((t : ℝ) → Top.y t ≡ 𝟘 → t ≡ crossing)
-event =
-    let d = Top.d crossing in
-    let z : Top.y crossing * d ≡ 𝟘 =
-      let eq : Top.y crossing * d ≡ (exp crossing * exp crossing - whole 9) =
-        ≤_antisymm _ _ (lin (of_≡ (middle_law crossing)) (reify atom) unfold follows in tt)
-          (lin (of_≡ (middle_law crossing)) (reify atom) unfold follows in tt) in
-      rw (eq, at_crossing) (ring (reify atom) unfold alike in tt) in
-    let eq = of_≡ z in
-    let p = not-≤_of_< _ _ (Top.positive crossing) in
-    (((locate before).0 (lin signs.0 (reify atom) unfold follows in tt),
-        (locate after).1 (lin signs.1 (reify atom) unfold follows in tt)),
-      ≤_antisymm _ _ (mul_cancel d _ _ p (lin eq (reify atom) unfold follows in tt))
-        (mul_cancel d _ _ p (lin eq (reify atom) unfold follows in tt)),
-      λ t root.
-        ≤_antisymm _ _ ((locate t).0 (lin (of_≡ root) (reify atom) unfold follows in tt))
-          ((locate t).1 (lin (of_≡ root) (reify atom) unfold follows in tt)))
+  pub interpolated : (n : ℕ)
+      → n ≤ℕ 127
+      → (u : ℝ) → In 𝟘 𝟙 u
+      → let (p, q) = curves (run n) (step (run n)) in
+        let t = clock n u in
+        (abs (at_u p u - x t) ≤ value radius)
+        × (abs (at_u q u - y t) ≤ value radius)
+        × (abs (at_u p u - z t) ≤ value radius)
+  interpolated n hn u hu =
+      let (p, q) = curves (run n) (step (run n)) in
+      let t = clock n u in
+      let e = continuous_bound n hn u hu in
+      let a =
+        project (at_u p u - x t)
+          (lin (e & square_nonneg (y t - at_u q u)) (reify atom) unfold follows in tt) in
+      let b =
+        project (at_u q u - y t)
+          (lin (e & square_nonneg (x t - at_u p u)) (reify atom) unfold follows in tt) in
+      (a, b, rw (symmetry sol t (inside n hn u hu)) a)

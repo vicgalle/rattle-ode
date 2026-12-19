@@ -251,11 +251,26 @@ For the initial state $(3/5,-4/5,3/5)$, the `Euler top` line from
 | 70/64 | -0.004862250983992851 |
 | 71/64 | +0.010762295125258746 |
 
-The absolute error is at most $2^{-27}$ (about $7.45 \times 10^{-9}$),
-so both signs are reliable. The [proof](THEOREMS.md#torque-free-rigid-body)
-covers **all three components** at all 129 grid points, including the
-initial rounding. It also shows that the exact trajectory crosses $y=0$
-just once, at $t=\log 3$.
+The [residual check](THEOREMS.md#torque-free-rigid-body) fits a quintic
+curve through each pair of rounded samples. Each coordinate stays within
+$2^{-27}$ of the true solution at all 129 grid points and along the
+curve between them. The bound includes roundoff.
+
+Both signs are reliable, but the samples are $1/64$ of a time unit apart.
+How precisely can we locate the reversal without taking another step?
+
+The equations give $x=z$ and $x^2+y^2=1$ along this trajectory. So
+$y'=1-y^2$, which is very close to 1 near the crossing. Starting from the
+last negative sample, the [proof](analysis/src/TopEvent.antt#L130)
+shows there is exactly one reversal on $[0,2]$ and puts it in the interval
+
+$$
+1.09861228 \le t_\ast \le 1.09861230.
+$$
+
+The certificate uses the computed samples and the equations alone.
+As a [cross-check](analysis/src/EulerTop.antt#L108), the closed-form
+solution gives $t_\ast=\log 3$, inside the proved interval.
 
 ## More examples
 

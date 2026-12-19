@@ -40,11 +40,11 @@ derivative p =
 abbrev pub norm : Cubic → ℚ
 norm p = abs p.0 +q (abs p.1 +q (abs p.2 +q abs p.3))
 
-single : (a : ℚ) → rat {R = ℝ} a ≤± rat (abs a)
+pub single : (a : ℚ) → rat {R = ℝ} a ≤± rat (abs a)
 single a = rw (rat-abs ℝ_algebra a) (≤±-abs _)
 
 mod _ (u : ℝ) (hu : In 𝟘 𝟙 u) where
-  horner : (a : ℚ) {x : ℝ} {b : ℚ} → x ≤± rat b → rat a + x * u ≤± rat (abs a +q b)
+  pub horner : (a : ℚ) {x : ℝ} {b : ℚ} → x ≤± rat b → rat a + x * u ≤± rat (abs a +q b)
   horner a {x} {b} h =
       let small : u ≤± 𝟙 = (lin hu.0 (reify atom) unfold follows in tt, hu.1) in
       rw (rat-add _ _, ← mul-one (rat b)) (≤±-add _ _ _ _ (single a) (≤±-mul _ _ _ _ h small))

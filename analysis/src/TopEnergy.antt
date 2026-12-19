@@ -1,0 +1,98 @@
+-- Convert an exact residual check into a differential inequality on a
+-- single segment. True solutions have z = x, so two errors suffice.
+from Prim.Native.Nat use suc, ℕ
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌, ◌✕◌
+from RattleFloats.Value use val
+from convergence.Energy use advance, cross
+from convergence.Quintic use Curve, at_u, bounded, defect, residual, slope, variation, varies
+from convergence.TopCheck use budget, capped, h, rate, source, square, test
+from lab.Top use radius
+from native.Rat.Dec use T, and_left, and_right
+from reals.Analysis.Deriv use Deriv
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use In, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use not-≤_of_<
+from reals.Field.Size use mul_cancel, square_nonneg, zero-≤-one, ≤±-mul, ◌≤±◌
+from reals.Field.Strict use zero-lt-one
+use reals.Rational.Rat as Q
+from reals.Rational.RatLaws use leb→≤, ℚ_algebra
+from reals.Solver.Order use ≤-max_left, ≤-max_right
+
+abbrev pub energy : ℝ → ℝ → ℝ
+energy a b = a * a + b * b
+
+forcing : (a r m : ℝ) → r ≤± m → 𝟘 - whole 2 * a * r ≤ rat h * (a * a) + whole 64 * (m * m)
+forcing a r m hr =
+    lin (square_nonneg (a + whole 64 * r) & (≤±-mul _ _ _ _ hr hr).1) (reify atom)
+      unfold follows in tt
+
+abbrev dip : Curve → Q.ℚ
+dip q = Q.max Q.𝟘 (Q.◌-◌ (variation q) q.0)
+
+lower : (q : Curve) (u : ℝ) → In 𝟘 𝟙 u → (𝟘 ≤ rat {R = ℝ} (dip q)) × (neg (rat (dip q)) ≤ at_u q u)
+lower q u hu =
+    let positive = rat_mono _ _ (≤-max_left ℚ_algebra Q.𝟘 (Q.◌-◌ (variation q) q.0)) in
+    let bigger = rat_mono _ _ (≤-max_right ℚ_algebra Q.𝟘 (Q.◌-◌ (variation q) q.0)) in
+    let bound : u ≤± 𝟙 = (lin hu.0 (reify atom) unfold follows in tt, hu.1) in
+    let small = ≤±-mul _ _ _ _ (varies q u hu) bound in
+    (positive, lin (small.0 & rw (rat-sub _ _) at bigger) (reify atom) unfold follows in tt)
+
+-- For errors a = x - P and b = y - Q, the nonlinear contributions to
+-- E'/2 are h(-Q a² + P ab). The unknown true coordinates cancel.
+pub growth : (p q : Curve) (u : ℝ)
+    → In 𝟘 𝟙 u
+    → (x y : ℝ)
+    → let a = x - at_u p u in
+      let b = y - at_u q u in
+      whole 2 * (a * (neg (y * x) * rat h - slope p u) + b * (x * x * rat h - slope q u))
+      ≤ rat (rate p q) * energy a b + rat (source p q)
+growth p q u hu x y =
+    let a = x - at_u p u in
+    let b = y - at_u q u in
+    let (pos, lo) = lower q u hu in
+    let mixed = cross a b _ _ (bounded p u hu) in
+    let ra = forcing a _ _ (defect p h p q u hu) in
+    let rb = forcing b _ _ (defect q (Q.neg h) p p u hu) in
+    rw (rat-mul h _, rat-add _ _, rat-add Q.𝟙 _, rat-mul (Q.nat 2) _, rat-mul (Q.nat 64) _,
+        rat-add (square (residual p h p q)) _, rat-mul (residual p h p q) _,
+        rat-mul (residual q (Q.neg h) p p) _)
+      (lin (lo ✕ square_nonneg a & pos ✕ square_nonneg b & mixed & ra & rb) (reify atom)
+        unfold follows in tt)
+
+positive : (p q : Curve) → 𝟘 ≤ rat {R = ℝ} (source p q)
+positive p q =
+    let a = residual p h p q in
+    let b = residual q (Q.neg h) p p in
+    rw (rat-mul _ _, rat-add _ _, rat-mul a a, rat-mul b b)
+      (lin (square_nonneg (rat {R = ℝ} a) & square_nonneg (rat {R = ℝ} b)) (reify atom)
+        unfold follows in tt)
+
+pub cap : (n : ℕ) (p q : Curve)
+    → T (test n p q)
+    → rat {R = ℝ} (budget (suc n)) ≤ rat (val radius) * rat (val radius)
+cap n p q ok = rw (← rat-mul _ _) (rat_mono _ _ (capped n p q ok))
+
+pub propagate : {e d : ℝ → ℝ} (n : ℕ) (p q : Curve)
+    → T (test n p q)
+    → Deriv 𝟘 𝟙 e d
+    → ((u : ℝ) → 𝟘 ≤ e u)
+    → ((u : ℝ) → In 𝟘 𝟙 u → d u ≤ rat (rate p q) * e u + rat (source p q))
+    → e 𝟘 ≤ rat (budget n)
+    → (u : ℝ) → In 𝟘 𝟙 u
+    → e u ≤ rat (budget (suc n))
+propagate {e} {d} n p q ok de nonneg estimate old u hu =
+    let k = rate p q in
+    let range = and_left _ _ ok in
+    let a = rat_mono _ _ (leb→≤ _ _ (and_left _ _ range)) in
+    let b = rat_mono _ _ (leb→≤ _ _ (and_right _ _ range)) in
+    let pair = and_right _ _ ok in
+    let next = rat_mono _ _ (leb→≤ _ _ (and_left _ _ pair)) in
+    let step = rw (rat-add (budget n) _, rat-mul _ (budget (suc n)), rat-sub Q.𝟙 k) at next in
+    let bound =
+      advance (rat k) _ (a, lin (b & zero-≤-one ℝ) (reify atom) unfold follows in tt) (positive p q)
+        de nonneg estimate u hu in
+    mul_cancel (𝟙 - rat k) _ _
+      (λ bad. not-≤_of_< _ _ (zero-lt-one ℝ) (lin (b & bad) (reify atom) unfold follows in tt))
+      (lin (bound & old & step) (reify atom) unfold follows in tt)

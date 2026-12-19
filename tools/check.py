@@ -114,6 +114,11 @@ def evaluate():
             "Lorenz ((x, y, z) at t=1/8, absolute radius)",
         ),
         (
+            "lab/specs/Top.antt",
+            "reversal",
+            "Euler top reversal (lower numerator, upper numerator, denominator)",
+        ),
+        (
             "analysis/src/TopCertificate.antt",
             "demo",
             "Euler top (y at 70/64, y at 71/64, absolute radius)",
@@ -198,6 +203,20 @@ parsed = elim (parse_items source tt) [ accepted _ ↦ true | refused _ ↦ fals
 # Each mutant must reach the intended theorem and be rejected there.
 # Parse errors, timeouts and exhausted kernel budgets do not count.
 MUTATIONS = (
+    (
+        "lab/specs/Top.antt",
+        "(109861228, 109861230, 100000000)",
+        "(109861229, 109861230, 100000000)",
+        "analysis/src/TopEvent.antt",
+        "refine",
+    ),
+    (
+        "analysis/src/TopCheck.antt",
+        "(3 // 1000)",
+        "(1 // 1000)",
+        "analysis/src/TopCheck.antt",
+        "block0",
+    ),
     (
         "analysis/src/Lorenz.antt",
         "598678 // 100000",
@@ -326,6 +345,15 @@ def negative_tests():
                 if target != ROOT and ROOT not in target.parents:
                     config["mounts"][name] = str(target)
             manifest.write_text(json.dumps(config))
+        # The numerical enclosure and zero crossing must still check when
+        # the optional analytical solution is completely unavailable.
+        formula = copy / "analysis/src/EulerTop.antt"
+        saved = formula.read_text()
+        formula.write_text("-- No closed form.\n")
+        success(invoke("check", "--no-cache", copy / "analysis/src/TopEvent.antt"))
+        formula.write_text(saved)
+        print("Verified the Euler top reversal without the closed form.", flush=True)
+
         for file, before, after, theorem_file, theorem in MUTATIONS:
             path = copy / file
             source = path.read_text()

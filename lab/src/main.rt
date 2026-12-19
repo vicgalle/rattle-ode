@@ -170,6 +170,8 @@ fn main() {
         "Euler top   y(70/64)={}   y(71/64)={}   radius={}",
         show(before.1), show(after.1), show(radius)
     );
+    let (lo, hi, denominator) = top::reversal_window();
+    println!("Euler top reversal   t in [{}, {}] / {}", lo, hi, denominator);
     let (point, bound) = lorenz::sample(128);
     println!(
         "Lorenz at t=1/8   x={}   y={}   z={}   radius={}",

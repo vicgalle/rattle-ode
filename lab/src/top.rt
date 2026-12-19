@@ -49,3 +49,11 @@ pub fn spin(n: u32) -> (Spin, Real)
     let y = MaybeNan::new(-4.0) / five;
     (integrate(&Classical(EulerTop), (x, y, x), n), MaybeNan::new(7.450580596923828e-9))
 }
+
+/// Precomputed enclosure of the unique zero of y on [0,2].
+/// The returned integers (lo, hi, d) represent [lo/d, hi/d].
+pub fn reversal_window() -> (u32, u32, u32)
+    ensures { result ≡ model.reversal }
+{
+    (109861228, 109861230, 100000000)
+}

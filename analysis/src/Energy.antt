@@ -1,0 +1,80 @@
+-- Scalar comparison lemmas for squared errors and uniqueness.
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌, ◌✕◌
+from reals.Analysis.Deriv use
+    Deriv, after, antitone, constant, identity, minus, plus, rises_at_most, scaled, times
+from reals.Analysis.Exp use exp, exp-pos, exp_deriv, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use In, neg, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use not-≤_of_<, ≤_antisymm, ≤_of_not-lt, ≤_refl, ≤_trans
+from reals.Field.Size use mul_cancel, square_nonneg, zero-≤-one, ◌≤±◌
+from reals.Field.Strict use square-pos
+from std.Logic use inl, inr
+from std.Path use ◌≡◌
+
+pub cross : (a b k m : ℝ) → k ≤± m → whole 2 * k * a * b ≤ m * (a * a + b * b)
+cross a b k m hk =
+    lin (hk.0 ✕ square_nonneg (a - b) & hk.1 ✕ square_nonneg (a + b)) (reify atom)
+      unfold follows in tt
+
+-- A nonnegative squared distance starting at zero cannot increase
+-- if its derivative is at most L times its current value.
+pub gronwall : {e d : ℝ → ℝ} (stop L : ℝ)
+    → 𝟘 ≤ L
+    → Deriv 𝟘 stop e d
+    → e 𝟘 ≤ 𝟘
+    → ((u : ℝ) → In 𝟘 stop u → d u ≤ L * e u)
+    → (t : ℝ) → In 𝟘 stop t
+    → e t ≤ 𝟘
+gronwall {e} {d} stop L pos de start rate t ht =
+    let k = neg L in
+    let w = after (exp_deriv (k * stop) 𝟘) (scaled k identity) λ u hu.
+      (lin (pos ✕ hu.1) (reify atom) unfold follows in tt,
+        lin (pos ✕ hu.0) (reify atom) unfold follows in tt) in
+    let fall =
+      antitone (times w de) 𝟘 t (≤_refl _, lin (ht.0 & ht.1) (reify atom) unfold follows in tt) ht
+        ht.0
+        λ u hu.
+          let h = rate u (hu.0, ≤_trans _ _ _ hu.1 ht.1) in
+          lin (exp_nonneg (k * u) ✕ h) (reify atom) unfold follows in tt in
+    mul_cancel (exp (k * t)) _ _ (not-≤_of_< _ _ (exp-pos _))
+      (lin (fall & exp_nonneg (k * 𝟘) ✕ start) (reify atom) unfold follows in tt)
+
+pub equal : (p q : ℝ) → (p - q) * (p - q) ≤ 𝟘 → p ≡ q
+equal p q h =
+    let a : p - q ≤ 𝟘 = ≤_of_not-lt _ _ λ k. not-≤_of_< _ _ (square-pos _ (inr k)) h in
+    let b : 𝟘 ≤ p - q = ≤_of_not-lt _ _ λ k. not-≤_of_< _ _ (square-pos _ (inl k)) h in
+    ≤_antisymm _ _ (lin a (reify atom) unfold follows in tt)
+      (lin b (reify atom) unfold follows in tt)
+
+-- Multiply E by 1 - rate * u. This gives a rational Grönwall bound at every
+-- point of the segment, including the endpoint used to start the next one.
+weighted : (rate source t e d : ℝ)
+    → In 𝟘 𝟙 rate
+    → 𝟘 ≤ source
+    → In 𝟘 𝟙 t
+    → 𝟘 ≤ e
+    → d ≤ rate * e + source
+    → (𝟘 - rate) * e + (𝟙 - rate * t) * d ≤ source
+weighted rate source t e d hk hs ht he hd =
+    let w : 𝟘 ≤ 𝟙 - rate * t = lin (hk.0 ✕ ht.1 & hk.1) (reify atom) unfold follows in tt in
+    lin (w ✕ hd & hk.0 ✕ hk.0 ✕ ht.0 ✕ he & hk.0 ✕ ht.0 ✕ hs) (reify atom) unfold follows in tt
+
+pub advance : {e d : ℝ → ℝ} (rate source : ℝ)
+    → In 𝟘 𝟙 rate
+    → 𝟘 ≤ source
+    → Deriv 𝟘 𝟙 e d
+    → ((t : ℝ) → 𝟘 ≤ e t)
+    → ((t : ℝ) → In 𝟘 𝟙 t → d t ≤ rate * e t + source)
+    → (u : ℝ) → In 𝟘 𝟙 u
+    → (𝟙 - rate) * e u ≤ e 𝟘 + source
+advance {e} {d} rate source hk hs de positive estimate u hu =
+    let weight : Deriv 𝟘 𝟙 (λ t. 𝟙 - rate * t) (λ _. 𝟘 - rate * 𝟙) =
+      plus (constant 𝟙) (minus (scaled rate identity)) in
+    let rise =
+      rises_at_most (times weight de) source 𝟘 u (≤_refl _, zero-≤-one ℝ) hu hu.0
+        λ t ht.
+          let inside : In 𝟘 𝟙 t = (ht.0, ≤_trans _ _ _ ht.1 hu.1) in
+          let bound = weighted rate source t _ _ hk hs inside (positive t) (estimate t inside) in
+          lin bound (reify atom) unfold follows in tt in
+    lin (rise & hk.0 ✕ hu.1 ✕ positive u & hu.1 ✕ hs) (reify atom) unfold follows in tt

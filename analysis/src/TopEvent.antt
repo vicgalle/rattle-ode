@@ -1,0 +1,143 @@
+-- Locate the unique reversal from the equations and the certified samples.
+from RattleFloats.Proofs.Real use rat_mono
+from RattleFloats.Solve.Real use alike, atom, follows, lin, multiple, of_≡, ring, ◌&◌, ◌✕◌
+from RattleFloats.Value use val
+from convergence.TopCertificate use certified, size, time
+from convergence.TopCheck use run
+from convergence.TopDynamics use Solution, circle, ordered, origin, stop, symmetry
+from lab.Top use reversal
+from reals.Analysis.Deriv use plus, rises, rises_at_most, scaled, times
+from reals.Analysis.Root use Increasing, preimage
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_field
+from reals.Field.CompleteField use In, neg, rat, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use not-lt_of_≤, ≤_antisymm, ≤_of_<, ≤_of_not-lt, ≤_refl
+from reals.Field.Size use square_nonneg, zero-≤-one, ≤±-mul, ≤±_of_abs-≤, ◌≤±◌
+from reals.Field.Strict use <_of_part_of_gap
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+from std.Path use ◌≡◌
+
+abbrev pub before : ℝ
+before = time 70
+
+abbrev pub next : ℝ
+next = time 71
+
+early : In 𝟘 stop before
+early = (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt,
+    lin (zero-≤-one ℝ) (reify atom) unfold follows in tt)
+
+late : In 𝟘 stop next
+late = (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt,
+    lin (zero-≤-one ℝ) (reify atom) unfold follows in tt)
+
+end : In 𝟘 stop stop
+end = (origin.1, ≤_refl _)
+
+-- Tight bounds on the magnitude of the negative sample before reversal.
+abbrev lo : ℝ
+lo = rat (4862243 // 1000000000)
+
+abbrev hi : ℝ
+hi = rat (4862259 // 1000000000)
+
+abbrev correction : ℝ → ℝ
+correction a = a + rat (1 // 3) * (a * a * a)
+
+mono : (a b : ℝ) → a ≤ b → correction a ≤ correction b
+mono a b h =
+    lin (h & h ✕ square_nonneg a & h ✕ square_nonneg b & h ✕ square_nonneg (a + b)) (reify atom)
+      unfold follows in tt
+
+abbrev pub Window : ℝ → Type 0
+Window t = In (rat (reversal.0 // reversal.2)) (rat (reversal.1 // reversal.2)) t
+
+mod _ {x y z : ℝ → ℝ} (s : Solution x y z) where
+  magnitude : In lo hi (neg (y before))
+  magnitude =
+      let a =
+        rat_mono (Q.neg (48622510 // 10000000000)) (val (run 70).1) unfold val Q.computes in tt in
+      let b =
+        rat_mono (val (run 70).1) (Q.neg (48622509 // 10000000000)) unfold val Q.computes in tt in
+      let d = ≤±_of_abs-≤ _ _ (rw size at (certified s 70 omega).1.1) in
+      (lin (b & d.0) (reify atom) unfold follows in tt,
+        lin (a & d.1) (reify atom) unfold follows in tt)
+
+  pub signs : (y before + rat (1 // 512) ≤ 𝟘) × (rat (1 // 256) ≤ y next)
+  signs =
+      let right = rat_mono (1 // 128) (val (run 71).1) unfold val Q.computes in tt in
+      let b = ≤±_of_abs-≤ _ _ (rw size at (certified s 71 omega).1.1) in
+      (lin magnitude.0 (reify atom) unfold follows in tt,
+        lin (right & b.1) (reify atom) unfold follows in tt)
+
+  -- The last sample also bounds y everywhere, since y' = x².
+  range : (t : ℝ) → In 𝟘 stop t → y t ≤± rat (4 // 5)
+  range t ht =
+      let last : time 128 ≡ stop = ring (reify atom) unfold alike in tt in
+      let a = rat_mono (val (run 128).1) (3 // 4) unfold val Q.computes in tt in
+      let b = ≤±_of_abs-≤ _ _ (rw (size, last) at (certified s 128 omega).1.1) in
+      (rw s.initial.1 at (ordered s _ _ origin ht ht.0),
+        lin (a & b.0 & ordered s _ _ ht end ht.1) (reify atom) unfold follows in tt)
+
+  separation : (a b : ℝ) → In 𝟘 stop a → In 𝟘 stop b → a ≤ b → rat (1 // 4) * (b - a) ≤ y b - y a
+  separation a b ha hb h = rises s.second _ a b ha hb h λ u hu.
+      let inside : In 𝟘 stop u = (lin (ha.0 & hu.0) (reify atom) unfold follows in tt,
+        lin (hb.1 & hu.1) (reify atom) unfold follows in tt) in
+      let box = range u inside in
+      rw (symmetry s u inside) (
+        lin (of_≡ (circle s u inside) & (≤±-mul _ _ _ _ box box).1) (reify atom)
+          unfold follows in tt)
+
+  pub increasing : Increasing 𝟘 stop y
+  increasing a b ha hb h =
+      <_of_part_of_gap 4 a b _ _ h
+        (lin (separation a b ha hb (≤_of_< _ _ h)) (reify atom) unfold follows in tt)
+
+  reflects : (a b : ℝ) → In 𝟘 stop a → In 𝟘 stop b → y a ≤ y b → a ≤ b
+  reflects a b ha hb h = ≤_of_not-lt _ _ λ k. not-lt_of_≤ _ _ h (increasing b a hb ha k)
+
+  -- Since y' = 1 - y², (y + y³/3)' = 1 - y⁴. From the last
+  -- negative sample to the root, the slope differs from 1 by at
+  -- most (1/200)^4. This narrows the bracket without more RK4 steps.
+  pub refine : (t : ℝ) → In 𝟘 stop t → y t ≡ 𝟘 → Window t
+  refine t ht root =
+      let a =
+        reflects before t early ht (rw root (lin signs.0 (reify atom) unfold follows in tt)) in
+      let d = s.second in
+      let poly = plus d (scaled (rat (1 // 3)) (times (times d d) d)) in
+      let upper = rises_at_most poly 𝟙 before t early ht a λ u hu.
+        let inside : In 𝟘 stop u = (lin (early.0 & hu.0) (reify atom) unfold follows in tt,
+          lin (ht.1 & hu.1) (reify atom) unfold follows in tt) in
+        let law = of_≡ (circle s u inside) in
+        rw (symmetry s u inside) (
+          lin (law & multiple (y u * y u) law & square_nonneg (y u * y u)) (reify atom)
+            unfold follows in tt) in
+      let lower = rises poly (𝟙 - rat (1 // 1600000000)) before t early ht a λ u hu.
+        let inside : In 𝟘 stop u = (lin (early.0 & hu.0) (reify atom) unfold follows in tt,
+          lin (ht.1 & hu.1) (reify atom) unfold follows in tt) in
+        let box : y u ≤± rat (1 // 200) =
+          (lin (magnitude.1 & ordered s _ _ early inside hu.0) (reify atom) unfold follows in tt,
+            lin (rw root at (ordered s _ _ inside ht hu.1)) (reify atom) unfold follows in tt) in
+        let sq = ≤±-mul _ _ _ _ box box in
+        let law = of_≡ (circle s u inside) in
+        rw (symmetry s u inside) (
+          lin (law & multiple (y u * y u) law & (≤±-mul _ _ _ _ sq sq).1) (reify atom)
+            unfold follows in tt) in
+      (lin (mono _ _ magnitude.0 & rw root at upper) (reify atom) unfold follows in tt,
+        lin (mono _ _ magnitude.1 & rw root at lower) (reify atom) unfold follows in tt)
+
+  pub event :
+      (t : ℝ) × In before next t × Window t × (y t ≡ 𝟘) × ((u : ℝ) → In 𝟘 stop u → y u ≡ 𝟘 → u ≡ t)
+  event =
+      let (t, ht, root) =
+        preimage 𝟘 stop y _ s.second increasing origin.1 𝟘
+          (lin (ordered s _ _ origin early early.0 & signs.0) (reify atom) unfold follows in tt,
+            lin (ordered s _ _ late end late.1 & signs.1) (reify atom) unfold follows in tt) in
+      let bracket : In before next t =
+        (reflects _ _ early ht (rw root (lin signs.0 (reify atom) unfold follows in tt)),
+          reflects _ _ ht late (rw root (lin signs.1 (reify atom) unfold follows in tt))) in
+      (t, bracket, refine t ht root, root,
+        λ u hu zero.
+          ≤_antisymm _ _ (reflects _ _ hu ht (rw (zero, root) (≤_refl _)))
+            (reflects _ _ ht hu (rw (root, zero) (≤_refl _))))

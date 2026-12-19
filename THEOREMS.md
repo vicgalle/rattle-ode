@@ -274,13 +274,13 @@ $E=e_x^2+e_y^2+e_z^2$. The cubic terms in $E'$ cancel. The only mixed
 terms from the field are $2h(38-P_z)e_x e_y$ and $2hP_y e_x e_z$.
 This is why the audit needs bounds on just two coordinates of the cubic.
 
-[The energy estimate](analysis/src/LorenzEnergy.antt#L46) gives
+[The energy estimate](analysis/src/LorenzEnergy.antt#L42) gives
 
 $$
 E'(u)\le E(u)/24 + 768\varepsilon^2.
 $$
 
-Applying the [mean value inequality](analysis/src/LorenzEnergy.antt#L80)
+Applying the [mean value inequality](analysis/src/Energy.antt#L63)
 to $(1-u/24)E(u)$ gives a rational recurrence for a bound on squared error.
 
 $$
@@ -295,8 +295,8 @@ follow by rational comparison, independently of how the executable prints floats
 
 ### Existence and uniqueness
 
-AnTT [proves uniqueness](analysis/src/LorenzFlow.antt#L69) on the certified
-interval. It also proves a [forward bound](analysis/src/LorenzFlow.antt#L19)
+AnTT [proves uniqueness](analysis/src/LorenzFlow.antt#L38) on the certified
+interval. It also proves a [forward bound](analysis/src/LorenzFlow.antt#L16)
 on any interval of existence starting at zero.
 
 $$
@@ -321,43 +321,87 @@ $$
 x'=-yz,\qquad y'=zx,\qquad z'=-xy.
 $$
 
-[`EulerTop.physical`](analysis/src/EulerTop.antt#L91) checks the three
-angular momentum equations after rescaling. In particular, a sign change
-of $y$ means a reversal of the second body-axis component of angular velocity.
-The angular momentum in the inertial frame remains constant.
+[The rescaling proof](analysis/src/TopDynamics.antt#L103) checks the three
+angular momentum equations. A change in the sign of $y$ means a reversal
+of the second body-axis component of angular velocity.
 
-We chose a trajectory with a closed form so the proof can compare every
-coordinate to the exact motion at the same time. For $u=e^t$ and $D=9+u^2$,
+The [Rattle example](lab/src/top.rt#L40) starts at $(3/5,-4/5,3/5)$
+and uses classical RK4 with $h=1/64$. For every solution of that initial
+value problem on $[0,2]$, [the certificate](analysis/src/TopCertificate.antt#L125)
+bounds the error in each component by $2^{-27}$ at all 129 samples.
+This includes the rounding of the initial fractions. The bound also holds
+[between samples](analysis/src/TopCertificate.antt#L144) for the polynomial
+curve described below.
+
+### Checking the trajectory
+
+The differential equations preserve
+[$x^2+y^2=1$](analysis/src/TopDynamics.antt#L31). The difference
+$w=z-x$ obeys $w'=yw$ with $w(0)=0$, so
+[$z=x$](analysis/src/TopDynamics.antt#L48) throughout the run.
+AnTT also checks [uniqueness](analysis/src/TopDynamics.antt#L64).
+
+RK4 still advances all three coordinates. [The audit](analysis/src/TopCheck.antt#L160)
+checks that each triple is finite and that its first and third entries
+agree. On each step it fits [two quintic polynomials](analysis/src/TopCheck.antt#L29)
+$P,Q$ through the rounded endpoints, using local time $u$ from 0 to 1.
+Matching powers in the equations supplies the higher coefficients. The
+linear terms make the curves land exactly on the next sample.
+
+The [residual check](analysis/src/Quintic.antt#L119) bounds the magnitude
+of each residual by the sum of the absolute values of its coefficients.
 
 $$
-x(t)=z(t)=\frac{6u}{D},\qquad y(t)=\frac{u^2-9}{D}.
+R_x=P'+hPQ,\qquad R_y=Q'-hP^2.
 $$
 
-[`initial` and `solution`](analysis/src/EulerTop.antt#L44) check the
-initial state $(3/5,-4/5,3/5)$ and differentiate this curve on $[0,2]$.
-The [Rattle solver](lab/src/top.rt#L40) advances all three components
-together with classical RK4 at $h=1/64$. It returns the triple and
-a shared absolute error radius. Callers must prove $n \le 128$.
-
-[`TopCheck`](analysis/src/TopCheck.antt) evaluates the [binary64 model](lab/specs/Top.antt)
-from the rounded fractions. At each sample it encloses $e^{n/64}$ using
-rational polynomials and five squarings. Multiplying through by $D$ avoids
-dividing bounds. For the middle component the check uses $y+1=2u^2/D$
-so that both sides stay nonnegative.
-
-[`certified`](analysis/src/TopCertificate.antt#L99) proves that each
-computed coordinate is finite and differs from its exact value by at most
-$2^{-27}$ at every grid point. [`signs`](analysis/src/TopCertificate.antt#L137)
-uses the two stored values and this radius to prove
+Let $a=x-P$, $b=y-Q$ and $E=a^2+b^2$. The
+[error identity](analysis/src/TopEnergy.antt#L44) in local time is
 
 $$
-y(70/64)\le -1/512,\qquad y(71/64)\ge 1/256.
+E'/2=h(-Qa^2+Pab)-aR_x-bR_y.
 $$
 
-[`event`](analysis/src/TopCertificate.antt#L169) proves that the unique
-zero is $\log 3$ and lies between those samples. This last result uses
-the continuous solution. The numerical error bound covers the grid points
-of this particular run.
+Each segment supplies rational bounds $E'\le kE+S$ with $0\le k\le 1/2$.
+The [same comparison argument](analysis/src/Energy.antt#L63) used for
+Lorenz gives $(1-k)E(u)\le E(0)+S$. The checker tests the
+[proposed squared-error bounds](analysis/src/TopCheck.antt#L50) directly.
+On each step it verifies $B_n+S\le(1-k)B_{n+1}$ and $B_{n+1}\le 2^{-54}$.
+[Induction](analysis/src/TopCertificate.antt#L110) then bounds the error throughout
+the run.
+
+### Timing the reversal
+
+The [certified signs](analysis/src/TopEvent.antt#L67) bracket the reversal
+between $70/64$ and $71/64$. Since $y'=x^2$, the middle coordinate is
+nondecreasing. Its initial value and the certified final sample give
+$|y|\le 4/5$, so $y'=1-y^2\ge 1/4$. There is exactly one zero on $[0,2]$.
+
+To [narrow the bracket](analysis/src/TopEvent.antt#L103), use the identity
+
+$$
+\frac{d}{dt}\left(y+\frac{y^3}{3}\right)=1-y^4.
+$$
+
+From the negative sample at $70/64$ to the zero, $|y|\le 1/200$.
+The derivative above lies between $1-(1/200)^4$ and 1. This gives
+[the interval](analysis/src/TopEvent.antt#L130) $[1.09861228,1.09861230]$
+without another RK4 step. [`reversal_window()`](lab/src/top.rt#L55)
+returns the two precomputed numerators and their common denominator.
+
+### Closed-form cross-check
+
+Only now do we use the explicit solution. For $v=e^t$ and $D=9+v^2$,
+
+$$
+x(t)=z(t)=\frac{6v}{D},\qquad y(t)=\frac{v^2-9}{D}.
+$$
+
+[`EulerTop.witness`](analysis/src/EulerTop.antt#L84) verifies that this
+curve solves the initial value problem, establishing existence in AnTT.
+[The cross-check](analysis/src/EulerTop.antt#L108) identifies the certified
+zero with $\log 3$. The test suite also checks the reversal proof with
+the closed-form module emptied.
 
 ## Oscillator and populations
 

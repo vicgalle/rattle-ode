@@ -1,14 +1,17 @@
--- Scaled torque-free Euler top. On this separatrix x=z and y changes
--- sign. First verify the real solution, independently of the RK4 trace.
+-- Optional closed-form cross-check. The residual and reversal proofs
+-- import only the differential equations, never this module.
 from RattleFloats.Solve.Real use alike, atom, follows, lin, of_≡, ring
+from convergence.TopDynamics use Solution
+from convergence.TopEvent use Window, before, event, next
 from reals.Analysis.Deriv use Deriv, after, constant, minus, plus, same, scaled, times
-from reals.Analysis.Exp use exp, exp-zero, exp_deriv
+from reals.Analysis.Exp use exp, exp-zero, exp_deriv, exp_injective, exp_nonneg
 from reals.Analysis.Inverse use Deriv-inv, IsInv-inv_from, inv_from
+from reals.Analysis.Log use exp-log, log
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from reals.Field.FieldLaws use <_of_<_of_≤, mul-inv, ≤_antisymm, ≤_refl
-from reals.Field.Size use square_nonneg
+from reals.Field.CompleteField use In, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use <_of_<_of_≤, mul-inv, not-≤_of_<, ≤_antisymm, ≤_refl
+from reals.Field.Size use mul_cancel, square_nonneg
 from reals.Field.Strict use whole-suc-pos
 from reals.Rational.Rat use ◌//◌
 from std.Logic use inr
@@ -77,29 +80,32 @@ solution =
         dy,
       same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt) dx)
 
--- An actual rigid body with principal moments (24,25,27). The three
--- body-frame angular momentum derivatives obey Euler's zero-torque law.
-abbrev pub omega1 : ℝ → ℝ
-omega1 t = whole 15 * x t
+-- This supplies an existence witness after the estimates have been proved.
+pub witness : Solution x y z
+witness = record { initial = initial; first = solution.0; second = solution.1; third = solution.2 }
 
-abbrev pub omega2 : ℝ → ℝ
-omega2 t = whole 18 * y t
+abbrev pub crossing : ℝ
+crossing = log (whole 3) (whole-suc-pos ℝ 2)
 
-abbrev pub omega3 : ℝ → ℝ
-omega3 t = whole 10 * z t
+-- Any zero of the explicit y has exp(t)² = 9 and hence exp(t) = 3.
+pub locate : (t : ℝ) → y t ≡ 𝟘 → t ≡ crossing
+locate t root =
+    let law : (y t + 𝟙) * d t ≡ whole 2 * (exp t * exp t) =
+      let eq : (y t + 𝟙) * d t ≡ whole 2 * (exp t * exp t) * (d t * reciprocal t) =
+        ring (reify atom) unfold alike in tt in
+      rw (eq, inverse t) (ring (reify atom) unfold alike in tt) in
+    let f = exp t + whole 3 in
+    let fp =
+      <_of_<_of_≤ 𝟘 (whole 3) f (whole-suc-pos ℝ 2)
+        (lin (exp_nonneg t) (reify atom) unfold follows in tt) in
+    let strong = not-≤_of_< _ _ fp in
+    let h = of_≡ (rw root at law) in
+    exp_injective t crossing (
+      rw (exp-log (whole 3) (whole-suc-pos ℝ 2)) (
+        ≤_antisymm _ _ (mul_cancel f _ _ strong (lin h (reify atom) unfold follows in tt))
+          (mul_cancel f _ _ strong (lin h (reify atom) unfold follows in tt))))
 
-pub physical :
-    Deriv 𝟘 (whole 2) (λ t. whole 24 * omega1 t) (λ t. (whole 25 - whole 27) * omega2 t * omega3 t)
-    × Deriv 𝟘
-        (whole 2)
-        (λ t. whole 25 * omega2 t)
-        (λ t. (whole 27 - whole 24) * omega3 t * omega1 t)
-    × Deriv 𝟘 (whole 2) (λ t. whole 27 * omega3 t) λ t. (whole 24 - whole 25) * omega1 t * omega2 t
-physical =
-    let (a, b, c) = solution in
-    (same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt)
-        (scaled (whole 24) (scaled (whole 15) a)),
-      same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt)
-        (scaled (whole 25) (scaled (whole 18) b)),
-      same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt)
-        (scaled (whole 27) (scaled (whole 10) c)))
+pub cross_check : In before next crossing × Window crossing × (y crossing ≡ 𝟘)
+cross_check =
+    let (t, bracket, window, zero, _) = event witness in
+    rw (← locate t zero) (bracket, window, zero)
