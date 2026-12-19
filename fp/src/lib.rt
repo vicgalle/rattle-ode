@@ -9,6 +9,11 @@ use steppers::{Embedded, Implicit, Separable, System, Third, Weighted};
 ghost { from RattleIeee.Float use Float };
 ghost { use Rattle.steppers.specs as methods };
 
+mod certified;
+pub use certified::{
+    integrate_with_budget, midpoint_growth, rk4_growth, dp5_growth, rk4_quadratic, Quadratic,
+};
+
 pub type Real = MaybeNan<f64>;
 
 /// A right-hand side y' = f(y).

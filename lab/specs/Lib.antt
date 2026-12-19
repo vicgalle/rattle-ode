@@ -32,13 +32,3 @@ tick = fin false 1 (negsuc 9)
 abbrev pub tolerance : Bool → Float
 tolerance false = fin false 1 (negsuc 15)
 tolerance true = fin false 1 (negsuc 31)
-
-abbrev pub small_step : Float
-small_step = fin false 1 (negsuc 7)
-
-abbrev pub large_step : Float
-large_step = fin false 1 (negsuc 6)
-
--- Second-order reaction with unit rate, y' = -y².
-abbrev pub quadratic : Float → Float
-quadratic y = mul binary64 (fin true 1 (pos 0)) (mul binary64 y y)

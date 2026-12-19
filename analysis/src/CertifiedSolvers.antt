@@ -1,0 +1,92 @@
+-- These plans instantiate the generic theorem with the exact step
+-- expressions and constants in the Rattle postconditions.
+from Prim.Native.Nat use ℕ
+from RattleFloats.Ieee use Float, canonical_nan, fin, inf
+from RattleIntegers.Integer use negsuc, pos
+from convergence.Certification use Plan, solve
+use convergence.Quadratic
+use convergence.Radius
+use convergence.RoundedRun
+from ode use dp54, rk2, rk4
+use odefloat as F
+from reals.Analysis.Exp use exp
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use whole, ◌*◌
+from reals.Rational.Rat use ◌//◌
+from std.Bool use false, true
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+abbrev pub midpoint_growth : Plan
+midpoint_growth = record {
+  grid = F.midpoint_growth rk2;
+  ref = λ n. exp (whole n * RoundedRun.small);
+  charge = 1 // 16777216;
+  fits = omega;
+  exact = Radius.rate24;
+  budget = RoundedRun.midpoint_prefix;
+}
+
+abbrev pub rk4_growth : Plan
+rk4_growth = record {
+  grid = F.rk4_growth rk4;
+  ref = λ n. exp (whole n * RoundedRun.small);
+  charge = 1 // 17592186044416;
+  fits = omega;
+  exact = Radius.rate44;
+  budget = RoundedRun.classical_prefix;
+}
+
+abbrev pub dp5_growth : Plan
+dp5_growth = record {
+  grid = F.dp5_growth dp54;
+  ref = λ n. exp (whole n * RoundedRun.large);
+  charge = 1 // 281474976710656;
+  fits = omega;
+  exact = Radius.rate48;
+  budget = RoundedRun.dormand_prince_prefix;
+}
+
+abbrev pub rk4_quadratic : Plan
+rk4_quadratic = record {
+  grid = F.rk4_quadratic rk4;
+  ref = λ n. Quadratic.curve (Quadratic.time n);
+  charge = 1 // 8796093022208;
+  fits = omega;
+  exact = Radius.rate43;
+  budget = Quadratic.prefix;
+}
+
+-- Exact boundary tests. Same tolerance, different horizons.
+abbrev at_half : Float
+at_half = fin false 1 (negsuc 36)
+
+abbrev at_one : Float
+at_one = fin false 1 (negsuc 35)
+
+abbrev pub demo : Option (Float × Float) × Option (Float × Float) × Option (Float × Float)
+demo = (solve rk4_growth 128 at_half, solve rk4_growth 256 at_half, solve rk4_growth 256 at_one)
+
+boundary : demo.2 ≡ some (fin false 1530256628714057 (negsuc 48), at_one)
+boundary = refl
+
+too_tight : demo.1 ≡ none
+too_tight = refl
+
+zero_steps : solve rk4_quadratic 0 (F.integer 0) ≡ some (F.integer 1, F.integer 0)
+zero_steps = refl
+
+outside : solve dp5_growth 129 (F.integer 1) ≡ none
+outside = refl
+
+negative : solve rk4_growth 0 (fin true 1 (pos 0)) ≡ none
+negative = refl
+
+infinite : solve midpoint_growth 1 (inf false) ≡ none
+infinite = refl
+
+unordered : solve rk4_growth 1 canonical_nan ≡ none
+unordered = refl
+
+bad_centre : F.enclose 256 F.rate43 1 (F.integer 1) (inf false) ≡ none
+bad_centre = refl

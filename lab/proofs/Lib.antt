@@ -1,3 +1,12 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.lab.crate.needs use fixed_growth-returns-goal
+from std.Path use refl
+
+pub fixed_growth-returns {𝓁} : fixed_growth-returns-goal {𝓁}
+fixed_growth-returns known =
+    rw (known.integrate-x.ensures.value, known.integrate-y.ensures.value,
+        known.integrate-z.ensures.value, known.new-one.ensures.value, known.new.ensures.value,
+        known.new-2.ensures.value)
+      refl

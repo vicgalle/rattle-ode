@@ -1,0 +1,59 @@
+-- The radius calculation itself must not round down. A rate which is a
+-- power of two in [2^-100, 1] permits exact scaling by any u32 step count.
+from Prim.Native.Nat use suc, zero, ℕ, ◌^◌, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Ieee use Float, binary64, fits
+from RattleFloats.Proofs.ErrorFree use Good
+from RattleFloats.Proofs.Powers use mul_power_exact
+from RattleFloats.Proofs.Whole use of_int_exact
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌, ◌✕◌
+from RattleFloats.Value use IsFinite, least_normal, val
+from RattleIntegers.Integer use pos
+use odefloat as F
+from reals.Rational.Rat use abs, computes, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use nat_mono, ℚ_algebra, ≤_antisymm
+from reals.Solver.Order use abs_of_nonneg
+from std.Path use refl, ◌≡◌
+
+abbrev pub Exact : Float → ℚ → Type 0
+Exact rate q =
+    (n : ℕ) → n ≤ℕ 4294967295 → IsFinite (F.duration rate n) × (val (F.duration rate n) ≡ nat n * q)
+
+pub power : (rate : Float) (s : ℕ) (q : ℚ)
+    → Good rate
+    → val rate ≡ q
+    → q ≡ 1 // (2 ^ s)
+    → 1 // 1267650600228229401496703205376 ≤ q
+    → q ≤ 𝟙
+    → IsFinite (F.duration rate 0) × (val (F.duration rate 0) ≡ nat 0 * q)
+    → Exact rate q
+power rate s q good v shape lo hi at_zero zero _ = at_zero
+power rate s q good v shape lo hi at_zero (suc k) last =
+    let n = suc k in
+    let (ok, eq) = of_int_exact (pos n) omega in
+    let nonneg : 𝟘 ≤ q = lin lo (reify atom) unfold follows in tt in
+    let lower = nat_mono 1 n omega ✕ nonneg in
+    let size : abs (val (F.integer n) * val rate) ≡ nat n * q =
+      rw (eq, v) (abs_of_nonneg ℚ_algebra _ (lin (lower & lo) (reify atom) unfold follows in tt)) in
+    let small : least_normal binary64 ≤ abs (val (F.integer n) * val rate) =
+      rw size (lin (lower & lo) (reify atom) unfold follows in tt) in
+    let upper = nat_mono n 4294967295 last ✕ nonneg in
+    let (finite, exact) =
+      mul_power_exact (F.integer n) rate s 0 ok good (rw (v, shape) refl) small
+        (rw size (lin (upper & hi) (reify atom) unfold follows in tt)) in
+    (finite.0, rw (exact, eq, v) refl)
+
+pub rate24 : Exact F.rate24 (1 // 16777216)
+unfolding val fits computes
+rate24 = power F.rate24 24 _ (tt, tt) refl refl tt tt (tt, ≤_antisymm _ _ tt tt)
+
+pub rate43 : Exact F.rate43 (1 // 8796093022208)
+unfolding val fits computes
+rate43 = power F.rate43 43 _ (tt, tt) refl refl tt tt (tt, ≤_antisymm _ _ tt tt)
+
+pub rate44 : Exact F.rate44 (1 // 17592186044416)
+unfolding val fits computes
+rate44 = power F.rate44 44 _ (tt, tt) refl refl tt tt (tt, ≤_antisymm _ _ tt tt)
+
+pub rate48 : Exact F.rate48 (1 // 281474976710656)
+unfolding val fits computes
+rate48 = power F.rate48 48 _ (tt, tt) refl refl tt tt (tt, ≤_antisymm _ _ tt tt)

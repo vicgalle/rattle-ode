@@ -8,10 +8,10 @@ from RattleIntegers.Integer use pos
 use convergence.Enclosure as B
 from convergence.Enclosure use Near, certificate, constant, product, variable
 from convergence.ScalarStages use Close, Input, Model, eta, rk4_error
-from lab use quadratic, small_step
 from ode use iterate, rk4
 from ode64 use one
 use odefloat as F
+from odefloat use quadratic, small_step
 from reals.Rational.Rat use abs, computes, nat, neg, ℚ, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
 from reals.Rational.RatLaws use ℚ_algebra
 from reals.Solver.Order use abs-≤

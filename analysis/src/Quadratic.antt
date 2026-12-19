@@ -181,10 +181,10 @@ invariant (suc n) hn =
       rw (whole-suc n) (ring (reify atom) unfold alike in tt) in
     (f, rw (t, b) (accumulate _ x (value (step (run n))) _ lo (grid n omega).0 end ih e))
 
-pub certified : (n : ℕ)
+pub prefix : (n : ℕ)
     → n ≤ℕ 256
-    → IsFinite (run n) × (abs (value (run n) - curve (time n)) ≤ rat (1 // 34359738368))
-certified n hn =
+    → IsFinite (run n) × (abs (value (run n) - curve (time n)) ≤ whole n * rat (1 // 8796093022208))
+prefix n hn =
     let (f, bound) = invariant n hn in
     let x = value (run n) in
     let t = time n in
@@ -194,7 +194,14 @@ certified n hn =
         ring (reify atom) unfold alike in tt in
       rw (e, id) refl in
     let p = rw eq at (expand t (x - curve t) (grid n hn).0) in
-    (f, lin (p & bound & whole_mono ℝ n 256 hn) (reify atom) unfold follows in tt)
+    (f, lin (p & bound) (reify atom) unfold follows in tt)
+
+pub certified : (n : ℕ)
+    → n ≤ℕ 256
+    → IsFinite (run n) × (abs (value (run n) - curve (time n)) ≤ rat (1 // 34359738368))
+certified n hn =
+    let (f, e) = prefix n hn in
+    (f, lin (e & whole_mono ℝ n 256 hn) (reify atom) unfold follows in tt)
 
 pub endpoint : run 256 ≡ fin false 2251799813688433 (negsuc 51)
 endpoint = refl

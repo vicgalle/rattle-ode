@@ -22,10 +22,10 @@ from std.Path use refl, ◌≡◌
 
 abbrev pub fixed_growth : ℕ → ℕ → Float × Float × Float
 fixed_growth n m =
-    let half = F.times (F.half lab.small_step) in
+    let half = F.times (F.half F.small_step) in
     let a = rk2 F.plus half in
     let b = rk4 F.plus half F.third in
-    let c = λ (y : Float). (dp54 (F.times lab.large_step) F.mix y).0 in
+    let c = λ (y : Float). (dp54 (F.times F.large_step) F.mix y).0 in
     (iterate a one n, iterate b one n, iterate c one m)
 
 fixed_models : (n m : ℕ)
@@ -74,11 +74,11 @@ decay_model : (n : ℕ) → iterate (F.decay (F.integer 9)) (F.integer 1) n ≡ 
 decay_model n = refl
 
 implicit_model :
-    (n : ℕ) → picard (F.correction (λ y. y) lab.large_step) (F.integer 1) n ≡ RoundedPicard.run n
+    (n : ℕ) → picard (F.correction (λ y. y) F.large_step) (F.integer 1) n ≡ RoundedPicard.run n
 implicit_model n = refl
 
 reaction_model : (n : ℕ)
-    → let half = F.slope lab.quadratic (F.half lab.small_step) in
+    → let half = F.slope F.quadratic (F.half F.small_step) in
       iterate (rk4 F.plus half F.third) (F.integer 1) n ≡ QuadraticField.run n
 reaction_model n = refl
 

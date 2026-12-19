@@ -135,7 +135,7 @@ pub trait Embedded<T: Copy> {
 pub fn attempt<T: Copy, S: Embedded<T>>(s: &S, left: u64, width: u64, y: T) -> (u64, u64, T)
     requires { (0 < width) × (width ≤ left) × (left ≤ 4294967295) }
     ensures update {
-        result ≡ specs.Adaptive.attempt (S-Embedded.estimates s.now) (S-Embedded.within s.now)
+        result ≡ specs.attempt (S-Embedded.estimates s.now) (S-Embedded.within s.now)
           (left, width, y)
     }
     ensures bounds { (result.1 ≤ result.0) × (result.0 ≤ left) }
@@ -154,12 +154,12 @@ pub fn attempt<T: Copy, S: Embedded<T>>(s: &S, left: u64, width: u64, y: T) -> (
 /// even a single tick failed the tolerance test. A first width of 0 selects 1.
 pub fn adaptive<T: Copy, S: Embedded<T>>(s: &S, y: T, ticks: u32, first: u32) -> (u64, T)
     ensures endpoint {
-        result ≡ specs.Adaptive.result_at (S-Embedded.estimates s.now) (S-Embedded.within s.now)
+        result ≡ specs.result_at (S-Embedded.estimates s.now) (S-Embedded.within s.now)
           ticks first y
     }
     ensures status {
         (result.0 ≤ ticks) × (result.0 < ticks →
-          specs.Adaptive.passes (S-Embedded.estimates s.now) (S-Embedded.within s.now)
+          specs.passes (S-Embedded.estimates s.now) (S-Embedded.within s.now)
             1 result.1 ≡ false)
     }
 {

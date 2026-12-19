@@ -11,7 +11,7 @@ from convergence.Binary64 use initial
 from convergence.Enclosure use Near
 from convergence.Stages use
     Step, a2, a4, a5, fifth, fifth_error, fourth, fourth_error, second, second_error, u, v
-from convergence.Taylor use p7, seventh_exp, tight8
+from convergence.Taylor use p7, seventh_exp, tight6, tight8
 from ode use iterate
 from ode64 use one
 from reals.Analysis.Exp use exp, exp-add, exp-zero, exp_lower, exp_mono, exp_nonneg
@@ -19,7 +19,8 @@ from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
 from reals.Field.CompleteField use abs, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
 from reals.Field.FieldLaws use zero-mul, ≤_refl
-from reals.Field.Size use abs-≤, whole-suc, whole_mono, zero-≤-one, ≤±_of_abs-≤, ≤±_of_≤-add
+from reals.Field.Size use
+    ^_mono, abs-≤, whole-suc, whole_mono, whole_nonneg, zero-≤-one, ≤±_of_abs-≤, ≤±_of_≤-add
 use reals.Rational.Rat as Q
 from reals.Rational.Rat use ℚ, ◌//◌
 from reals.Solver.Order use abs-mul, abs_nonneg, abs_of_nonneg
@@ -95,6 +96,14 @@ abbrev pub Certified : (Float → Float) → ℕ → ℝ → ℝ → Type 0
 Certified step n h tol =
     IsFinite (run step n) × (abs (value (run step n) - exp (whole n * h)) ≤ tol)
 
+-- On the unit interval each positive power t^k is at most t.
+-- A linear majorant lets the runtime report a smaller radius at earlier times.
+linear_exp : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → exp t - 𝟙 ≤ rat (7 // 4) * t
+linear_exp t lo hi =
+    let powers = λ (k : ℕ). ^_mono t 𝟙 k lo hi ✕ lo in
+    lin (tight6 t lo hi & lo & powers 1 & powers 2 & powers 3 & powers 4 & powers 5) (reify atom)
+      unfold follows in tt
+
 mod _ (step : Float → Float) (a rho : ℚ) (h tol : ℝ) (one_step : Step step a rho) (hh : 𝟘 ≤ h)
     (lo : 𝟘 ≤ tol) (hi : tol ≤ rat (1 // 4))
     (budget : Budget h (rat a) (rat rho) (allowance tol)) where
@@ -123,6 +132,14 @@ mod _ (step : Float → Float) (a rho : ℚ) (h tol : ℝ) (one_step : Step step
   pub certified : (n : ℕ) → whole n * h ≤ 𝟙 → Certified step n h tol
   certified n ht = let (f, err) = invariant n ht in (f, (bound_size _ _ tol ht lo hi err).0)
 
+  pub prefix :
+      (rate : ℝ) → h * tol ≤ rate → (n : ℕ) → whole n * h ≤ 𝟙 → Certified step n h (whole n * rate)
+  prefix rate charge n ht =
+      let (f, err) = invariant n ht in
+      let nn = whole_nonneg ℝ n in
+      let start : 𝟘 ≤ whole n * h = lin (nn ✕ hh) (reify atom) unfold follows in tt in
+      (f, lin (err & linear_exp _ start ht ✕ lo & nn ✕ charge) (reify atom) unfold follows in tt)
+
 -- Check both sides using the rational enclosure for exp(h).
 
 budget_from_series : (h a rho B : ℝ)
@@ -145,32 +162,55 @@ large = rat (1 // 128)
 
 -- For each grid point, both finiteness and an absolute error bound relative
 -- to the real solution. The constants include discretization and roundoff.
-pub midpoint : (n : ℕ) → n ≤ℕ 256 → Certified second n small (rat (1 // 65536))
-midpoint n hn =
+pub midpoint_prefix : (n : ℕ) → n ≤ℕ 256 → Certified second n small (whole n * rat (1 // 16777216))
+midpoint_prefix n hn =
     let p = zero-≤-one ℝ in
-    certified second a2 u small _ second_error (lin p (reify atom) unfold follows in tt)
+    prefix second a2 u small (rat (1 // 65536)) second_error
       (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
+      (lin p (reify atom) unfold follows in tt)
       (budget_from_series _ _ _ _ (lin p (reify atom) unfold follows in tt)
         (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
         (lin p (reify atom) unfold follows in tt))
-      n (lin (whole_mono ℝ n 256 hn) (reify atom) unfold follows in tt)
+      _ (lin p (reify atom) unfold follows in tt) n
+      (lin (whole_mono ℝ n 256 hn) (reify atom) unfold follows in tt)
+
+pub classical_prefix :
+    (n : ℕ) → n ≤ℕ 256 → Certified fourth n small (whole n * rat (1 // 17592186044416))
+classical_prefix n hn =
+    let p = zero-≤-one ℝ in
+    prefix fourth a4 u small (rat (1 // 68719476736)) fourth_error
+      (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
+      (lin p (reify atom) unfold follows in tt)
+      (budget_from_series _ _ _ _ (lin p (reify atom) unfold follows in tt)
+        (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
+        (lin p (reify atom) unfold follows in tt))
+      _ (lin p (reify atom) unfold follows in tt) n
+      (lin (whole_mono ℝ n 256 hn) (reify atom) unfold follows in tt)
+
+pub dormand_prince_prefix :
+    (n : ℕ) → n ≤ℕ 128 → Certified fifth n large (whole n * rat (1 // 281474976710656))
+dormand_prince_prefix n hn =
+    let p = zero-≤-one ℝ in
+    prefix fifth a5 v large (rat (1 // 2199023255552)) fifth_error
+      (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
+      (lin p (reify atom) unfold follows in tt)
+      (budget_from_series _ _ _ _ (lin p (reify atom) unfold follows in tt)
+        (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
+        (lin p (reify atom) unfold follows in tt))
+      _ (lin p (reify atom) unfold follows in tt) n
+      (lin (whole_mono ℝ n 128 hn) (reify atom) unfold follows in tt)
+
+pub midpoint : (n : ℕ) → n ≤ℕ 256 → Certified second n small (rat (1 // 65536))
+midpoint n hn =
+    let (f, e) = midpoint_prefix n hn in
+    (f, lin (e & whole_mono ℝ n 256 hn) (reify atom) unfold follows in tt)
 
 pub classical : (n : ℕ) → n ≤ℕ 256 → Certified fourth n small (rat (1 // 68719476736))
 classical n hn =
-    let p = zero-≤-one ℝ in
-    certified fourth a4 u small _ fourth_error (lin p (reify atom) unfold follows in tt)
-      (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
-      (budget_from_series _ _ _ _ (lin p (reify atom) unfold follows in tt)
-        (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
-        (lin p (reify atom) unfold follows in tt))
-      n (lin (whole_mono ℝ n 256 hn) (reify atom) unfold follows in tt)
+    let (f, e) = classical_prefix n hn in
+    (f, lin (e & whole_mono ℝ n 256 hn) (reify atom) unfold follows in tt)
 
 pub dormand_prince : (n : ℕ) → n ≤ℕ 128 → Certified fifth n large (rat (1 // 2199023255552))
 dormand_prince n hn =
-    let p = zero-≤-one ℝ in
-    certified fifth a5 v large _ fifth_error (lin p (reify atom) unfold follows in tt)
-      (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
-      (budget_from_series _ _ _ _ (lin p (reify atom) unfold follows in tt)
-        (lin p (reify atom) unfold follows in tt) (lin p (reify atom) unfold follows in tt)
-        (lin p (reify atom) unfold follows in tt))
-      n (lin (whole_mono ℝ n 128 hn) (reify atom) unfold follows in tt)
+    let (f, e) = dormand_prince_prefix n hn in
+    (f, lin (e & whole_mono ℝ n 128 hn) (reify atom) unfold follows in tt)

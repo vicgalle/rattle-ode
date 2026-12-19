@@ -76,6 +76,57 @@ The resulting global bound is
 `(exp(2T) − 1) exp(T) h⁵ / 7200`.
 The [Taylor estimates](analysis/src/Taylor.antt) use derivative inequalities.
 
+## Certified fixed-step solutions
+
+The [Rattle functions](fp/src/certified.rt) and their [AnTT proofs](analysis/src/CertifiedSolvers.antt)
+share a [grid](fp/specs/Lib.antt) containing the initial value, the
+binary64 step, a maximum count $N$ and a rate $r$. The driver computes the
+radius $nr$ before running the solver. It returns a centre and radius to
+avoid rounding either endpoint of the enclosure inward.
+
+[`Certification.Plan`](analysis/src/Certification.antt#L142) pairs that
+grid with a reference sequence and proofs of two facts.
+
+1. [`Radius.Exact`](analysis/src/Radius.antt) proves that computing
+   `float(n) * rate` in binary64 gives the exact real product $nr$. The
+   supplied rates are powers of two. The proof covers all unsigned 32-bit
+   counts, including zero.
+2. [`Budget`](analysis/src/Certification.antt#L46) proves that at every
+   $n \le N$ the iterate is finite and its error against the reference
+   is at most $nr$. For an ODE, use the solution samples $y(nh)$ as the
+   reference and justify that solution separately.
+
+[`certified`](analysis/src/Certification.antt#L153) proves that a successful
+request returns finite values and encloses the reference within the finite
+tolerance. [`complete`](analysis/src/Certification.antt#L158) proves that
+every in-range request with finite tolerance at least $nr$ succeeds.
+At zero steps the radius is zero. A refusal says what the bound can certify,
+even if the actual error happens to be smaller.
+
+### Proving a budget for another equation
+
+Start with [`from_steps`](analysis/src/Certification.antt#L53). Suppose the
+initial value is exact and the machine iterates stay finite through step $N$.
+Let $e^b$ bound how much one exact-arithmetic step amplifies distances,
+$\delta$ bound local truncation on the reference, and $\rho$ bound
+roundoff at each computed input. Take $b,\delta,\rho \ge 0$. Any rate satisfying
+
+$$
+r \ge e^{Nb}(\delta+\rho)
+$$
+
+gives a valid linear budget. For RK4 one choice is $b=Lh$ and
+$\delta=Ch^5$. Choose a representable rate rounding **up** and prove the
+scaling exact. The [binary64 proof library](#using-the-binary64-proof-library)
+helps bound $\rho$. The low-level `integrate_with_budget` checks the
+arithmetic and tolerance at runtime. Supplying a rate alone cannot
+establish its mathematical validity.
+
+The built-in solvers use tighter estimates. For growth, the [prefix proofs](analysis/src/RoundedRun.antt)
+use $e^t-1 \le 7t/4$ on $[0,1]$ to scale the bound to the requested time.
+For quadratic decay, [`Quadratic.prefix`](analysis/src/Quadratic.antt)
+uses the bound on the residual $(1+t)y-1$ directly.
+
 ## Adaptive integration
 
 [`result_status`](specs/Adaptive.antt) works for **any** trial pair and

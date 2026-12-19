@@ -26,6 +26,9 @@ pub mod ScalarStages
 pub mod QuadraticField
 pub mod Quadratic
 pub mod RoundedRun
+pub mod Radius
+pub mod Certification
+pub mod CertifiedSolvers
 pub mod RoundedVerlet
 pub mod RoundedDecay
 pub mod RoundedPicard

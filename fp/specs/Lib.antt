@@ -5,7 +5,9 @@ from RattleIeee.Compare use le, lt
 from RattleIeee.Convert use of_int
 from RattleIeee.Float use Float, binary64, canonicalize, fin, inf, neg, with_sign
 from RattleIntegers.Integer use negsuc, pos
+from native.Bool use leb
 from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Option use Option, none, some
 
 abbrev pub plus : Float → Float → Float
 plus = add binary64
@@ -64,3 +66,83 @@ drift h v q = plus q (times h v)
 -- Direct backward Euler for y' = -lambda y, z = lambda h.
 abbrev pub decay : Float → Float → Float
 decay z y = div binary64 y (plus (fin false 1 (pos 0)) z)
+
+-- A closed interval represented by its centre and radius. No rounding of
+-- endpoints. The same guard is used before the potentially long iteration.
+abbrev pub permits : ℕ → ℕ → Float → Float → Bool
+permits limit n radius tol =
+    leb n limit && lt tol (inf false) && le (integer 0) radius && le radius tol
+
+abbrev pub enclose : ℕ → Float → ℕ → Float → Float → Option (Float × Float)
+enclose limit rate n tol x =
+    let r = duration rate n in
+    cond (permits limit n r tol && lt (with_sign false x) (inf false)) (some (x, r)) none
+
+abbrev pub quadratic : Float → Float
+quadratic y = times (fin true 1 (pos 0)) (times y y)
+
+abbrev pub small_step : Float
+small_step = fin false 1 (negsuc 7)
+
+abbrev pub large_step : Float
+large_step = fin false 1 (negsuc 6)
+
+abbrev pub rate24 : Float
+rate24 = fin false 1 (negsuc 23)
+
+abbrev pub rate44 : Float
+rate44 = fin false 1 (negsuc 43)
+
+abbrev pub rate48 : Float
+rate48 = fin false 1 (negsuc 47)
+
+abbrev pub rate43 : Float
+rate43 = fin false 1 (negsuc 42)
+
+-- These grids are shared by the Rattle contracts and the standalone
+-- proofs. Pass the library's step functions just as in trials above.
+pub record Grid : Type 0 where
+  pub initial : Float
+  pub step : Float → Float
+  pub limit : ℕ
+  pub rate : Float
+
+abbrev pub request :
+    ((Float → Float) → Float → ℕ → Float) → Grid → ℕ → Float → Option (Float × Float)
+request iterate grid n tol = enclose grid.limit grid.rate n tol (iterate grid.step grid.initial n)
+
+abbrev pub midpoint_growth : ((Float → Float → Float) → (Float → Float) → Float → Float) → Grid
+midpoint_growth rk2 = record {
+  initial = integer 1;
+  step = rk2 plus (times (half small_step));
+  limit = 256;
+  rate = rate24;
+}
+
+abbrev pub Classical : Type 0
+Classical = (Float → Float → Float) → (Float → Float) → (Float → Float) → Float → Float
+
+abbrev pub rk4_growth : Classical → Grid
+rk4_growth rk4 = record {
+  initial = integer 1;
+  step = rk4 plus (times (half small_step)) third;
+  limit = 256;
+  rate = rate44;
+}
+
+abbrev pub dp5_growth :
+    ((Float → Float) → (Float → Bool → ℕ → ℕ → Float → Float) → Float → Float × Float) → Grid
+dp5_growth dp54 = record {
+  initial = integer 1;
+  step = λ y. (dp54 (times large_step) mix y).0;
+  limit = 128;
+  rate = rate48;
+}
+
+abbrev pub rk4_quadratic : Classical → Grid
+rk4_quadratic rk4 = record {
+  initial = integer 1;
+  step = rk4 plus (slope quadratic (half small_step)) third;
+  limit = 256;
+  rate = rate43;
+}

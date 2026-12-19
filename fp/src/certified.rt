@@ -1,0 +1,79 @@
+//! Fixed grids with a proved bound on the error at every prefix.
+use crate::{Field, Growth, Real, Scalar};
+use core::num::MaybeNan;
+use core::num::casts::FloatCast;
+use steppers::{Classical, DormandPrince, Midpoint, Step, integrate};
+
+ghost { use Rattle.steppers.specs as methods };
+
+/// Return (centre, absolute radius), or None before integration if the
+/// requested grid or tolerance is outside the budget. The caller must
+/// justify this budget for the step, initial value and horizon. See
+/// Certification.sound. Use the four wrappers below for proved budgets.
+pub fn integrate_with_budget<S: Step<Real>>(
+    s: &S, initial: Real, steps: u32, limit: u32, rate: Real, tolerance: Real,
+) -> Option<(Real, Real)>
+    ensures {
+        result ≡ specs.enclose limit rate steps tolerance
+            (methods.iterate (S-Step.advance s.now) initial steps)
+    }
+{
+    let count: Real = steps.cast();
+    let radius = count * rate;
+    if steps <= limit && tolerance < MaybeNan::new(f64::INFINITY)
+        && MaybeNan::new(0.0) <= radius && radius <= tolerance {
+        let centre = integrate(s, initial, steps);
+        if centre.abs() < MaybeNan::new(f64::INFINITY) {
+            return Some((centre, radius));
+        }
+    }
+    None
+}
+
+/// y' = -y².
+#[derive(Clone, Copy)]
+pub struct Quadratic;
+
+impl Field for Quadratic {
+    ghost rhs = { λ _. specs.quadratic };
+
+    fn eval(&self, y: Real) -> Real {
+        MaybeNan::new(-1.0) * (y * y)
+    }
+}
+
+/// Exponential growth from 1, h = 1/256, through t = 1. Radius = steps * 2^(-24).
+pub fn midpoint_growth(steps: u32, tolerance: Real) -> Option<(Real, Real)>
+    ensures { result ≡ specs.request methods.iterate (specs.midpoint_growth methods.rk2) steps tolerance }
+{
+    let s = Scalar { field: Growth, step: MaybeNan::new(0.00390625) };
+    let rate = MaybeNan::new(5.960464477539063e-08);
+    integrate_with_budget(&Midpoint(s), MaybeNan::new(1.0), steps, 256, rate, tolerance)
+}
+
+/// Exponential growth from 1, h = 1/256, through t = 1. Radius = steps * 2^(-44).
+pub fn rk4_growth(steps: u32, tolerance: Real) -> Option<(Real, Real)>
+    ensures { result ≡ specs.request methods.iterate (specs.rk4_growth methods.rk4) steps tolerance }
+{
+    let s = Scalar { field: Growth, step: MaybeNan::new(0.00390625) };
+    let rate = MaybeNan::new(5.684341886080802e-14);
+    integrate_with_budget(&Classical(s), MaybeNan::new(1.0), steps, 256, rate, tolerance)
+}
+
+/// Exponential growth from 1, h = 1/128, through t = 1. Radius = steps * 2^(-48).
+pub fn dp5_growth(steps: u32, tolerance: Real) -> Option<(Real, Real)>
+    ensures { result ≡ specs.request methods.iterate (specs.dp5_growth methods.dp54) steps tolerance }
+{
+    let s = Scalar { field: Growth, step: MaybeNan::new(0.0078125) };
+    let rate = MaybeNan::new(3.552713678800501e-15);
+    integrate_with_budget(&DormandPrince(s), MaybeNan::new(1.0), steps, 128, rate, tolerance)
+}
+
+/// Quadratic decay from 1, h = 1/256, through t = 1. Radius = steps * 2^(-43).
+pub fn rk4_quadratic(steps: u32, tolerance: Real) -> Option<(Real, Real)>
+    ensures { result ≡ specs.request methods.iterate (specs.rk4_quadratic methods.rk4) steps tolerance }
+{
+    let s = Scalar { field: Quadratic, step: MaybeNan::new(0.00390625) };
+    let rate = MaybeNan::new(1.1368683772161603e-13);
+    integrate_with_budget(&Classical(s), MaybeNan::new(1.0), steps, 256, rate, tolerance)
+}

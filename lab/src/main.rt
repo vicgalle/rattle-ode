@@ -4,7 +4,7 @@
 #![total]
 
 use core::num::MaybeNan;
-use odefloat::{Adaptive, Decay, Field, Growth, Oscillator, Real, Scalar};
+use odefloat::{Adaptive, Decay, Growth, Oscillator, Quadratic, Real, Scalar};
 use steppers::{
     BackwardEuler, Classical, DormandPrince, Midpoint, System, Third, Verlet, adaptive, integrate,
 };
@@ -13,25 +13,14 @@ ghost { from RattleIeee.Float use Float };
 ghost { use Rattle.steppers.specs as methods };
 ghost { use Rattle.odefloat.specs as fp };
 
-#[derive(Clone, Copy)]
-struct Reaction;
-
-impl Field for Reaction {
-    ghost rhs = { λ _. specs.quadratic };
-
-    fn eval(&self, y: Real) -> Real {
-        MaybeNan::new(-1.0) * (y * y)
-    }
-}
-
 /// Unit-rate quadratic decay, y' = -y². The solution from 1 is 1/(1+t).
 pub fn reaction(n: u32) -> Real
     ensures {
-        let half = fp.slope specs.quadratic (fp.half specs.small_step) in
+        let half = fp.slope fp.quadratic (fp.half fp.small_step) in
         result ≡ methods.iterate (methods.rk4 fp.plus half fp.third) (fp.integer 1) n
     }
 {
-    let s = Scalar { field: Reaction, step: MaybeNan::new(0.00390625) };
+    let s = Scalar { field: Quadratic, step: MaybeNan::new(0.00390625) };
     integrate(&Classical(s), MaybeNan::new(1.0), n)
 }
 
@@ -92,7 +81,7 @@ pub fn decay(n: u32) -> Real
 pub fn automatic(fifth: bool, ticks: u32, first: u32) -> (u64, Real)
     ensures {
         let pair = fp.trials methods.rk21 methods.dp54 (λ y. y) specs.tick fifth in
-        result ≡ methods.Adaptive.result_at pair (fp.accept (specs.tolerance fifth))
+        result ≡ methods.result_at pair (fp.accept (specs.tolerance fifth))
           ticks first (fp.integer 1)
     }
 {
@@ -104,10 +93,10 @@ pub fn automatic(fifth: bool, ticks: u32, first: u32) -> (u64, Real)
 
 pub fn fixed_growth(n: u32, m: u32) -> (Real, Real, Real)
     ensures {
-        let half = fp.times (fp.half specs.small_step) in
+        let half = fp.times (fp.half fp.small_step) in
         let a = methods.rk2 fp.plus half in
         let b = methods.rk4 fp.plus half fp.third in
-        let c = λ (y : Float). (methods.dp54 (fp.times specs.large_step) fp.mix y).0 in
+        let c = λ (y : Float). (methods.dp54 (fp.times fp.large_step) fp.mix y).0 in
         let one = fp.integer 1 in
         result ≡ (methods.iterate a one n, methods.iterate b one n, methods.iterate c one m)
     }
@@ -123,7 +112,7 @@ pub fn fixed_growth(n: u32, m: u32) -> (Real, Real, Real)
 
 pub fn implicit_growth(corrections: u32) -> Real
     ensures {
-        result ≡ methods.picard (fp.correction (λ y. y) specs.large_step) (fp.integer 1) corrections
+        result ≡ methods.picard (fp.correction (λ y. y) fp.large_step) (fp.integer 1) corrections
     }
 {
     let s = Scalar { field: Growth, step: MaybeNan::new(0.0078125) };
@@ -137,11 +126,32 @@ fn show(x: Real) -> f64 {
 }
 
 #[unconfined]
+#[partial]
+fn report(answer: Option<(Real, Real)>) {
+    match answer {
+        Some((y, radius)) => println!("   {} +/- {}", show(y), show(radius)),
+        None => println!("   No certificate for this request"),
+    }
+}
+
+#[unconfined]
+#[partial]
 fn main() {
     let one = MaybeNan::new(1.0);
     let (x, y, z) = fixed_growth(256, 128);
     println!("Growth at t=1    midpoint {}   RK4 {}   DP5 {}", show(x), show(y), show(z));
     println!("Quadratic decay at t=1   RK4 {}   exact 0.5", show(reaction(256)));
+    println!("RK4 growth, tolerance 1e-10 at t=1");
+    let answer = odefloat::rk4_growth(256, MaybeNan::new(1.0e-10));
+    report(answer);
+    println!("Growth, tolerance 1e-12 at t=1 (RK4, DP5)");
+    let tight = MaybeNan::new(1.0e-12);
+    report(odefloat::rk4_growth(256, tight));
+    report(odefloat::dp5_growth(128, tight));
+    println!("Midpoint growth and RK4 quadratic decay, tolerance 1e-4 at t=1");
+    let loose = MaybeNan::new(0.0001);
+    report(odefloat::midpoint_growth(256, loose));
+    report(odefloat::rk4_quadratic(256, loose));
     let (a, high) = automatic(false, 1024, 1024);
     let (b, best) = automatic(true, 1024, 1024);
     println!("Midpoint/Euler   {}/1024 ticks   y={}", a, show(high));

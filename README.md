@@ -4,13 +4,44 @@ Solve $y' = f(y)$ in [Rattle](https://github.com/anthropics/rattle/tree/main/rat
 and use [AnTT](https://github.com/anthropics/rattle/tree/main/antt) to
 prove how far the computed answer can be from the true solution.
 
-The [general theorems](THEOREMS.md#fixed-step-error-and-convergence) bound
-how errors accumulate over many steps. In the [quadratic decay example](#use-your-own-equation),
-RK4 takes 256 steps of size $1/256$ for $y'=-y^2$ with $y(0)=1$.
-The proof puts the error below $3 \times 10^{-11}$ at every step,
-including 64-bit roundoff.
+[Certified solutions](#certified-solutions) · [Compare the solvers](#compare-the-solvers) · [Try the proofs](#try-the-proofs) · [Use your own equation](#use-your-own-equation) · [Theorem guide](THEOREMS.md)
 
-[Compare the solvers](#compare-the-solvers) · [Try the proofs](#try-the-proofs) · [Use your own equation](#use-your-own-equation) · [Theorem guide](THEOREMS.md)
+## Certified solutions
+
+How close is the answer to $y(1)$? For $y'=y$ starting at 1, you can ask
+RK4 for a value with an absolute error of at most $10^{-10}$.
+
+```rust
+use core::num::MaybeNan;
+
+let answer = odefloat::rk4_growth(256, MaybeNan::new(1.0e-10));
+```
+
+The result is `Some((2.718281828453785, 1.4551915228366852e-11))`.
+The second number is a **proved error bound**, including 64-bit roundoff.
+For any successful call to the four functions below, the [guarantee](analysis/src/Certification.antt#L153) is
+
+$$
+\lvert \text{value} - y(nh) \rvert \le \text{radius} \le \text{tolerance}.
+$$
+
+Each function takes a step count $n$ and an absolute tolerance. The initial
+value is 1. Choose any grid point from $t=0$ through $t=1$.
+
+| Function in `odefloat` | Equation | Step size | Radius after $n$ steps |
+| --- | --- | ---: | ---: |
+| [`midpoint_growth`](fp/src/certified.rt#L46) | $y'=y$ | $1/256$ | $n \cdot 2^{-24}$ |
+| [`rk4_growth`](fp/src/certified.rt#L55) | $y'=y$ | $1/256$ | $n \cdot 2^{-44}$ |
+| [`dp5_growth`](fp/src/certified.rt#L64) | $y'=y$ | $1/128$ | $n \cdot 2^{-48}$ |
+| [`rk4_quadratic`](fp/src/certified.rt#L73) | $y'=-y^2$ | $1/256$ | $n \cdot 2^{-43}$ |
+
+Ask for $10^{-12}$ instead and `rk4_growth(256, …)` returns `None` before
+taking a step. The proof cannot certify that tolerance on this grid.
+For the same endpoint, `dp5_growth(128, …)` succeeds. Requests outside the
+grid and nonfinite tolerances also return `None`.
+
+The [general theorems](THEOREMS.md#fixed-step-error-and-convergence) apply
+to other equations once you establish the bounds they require.
 
 ## What happens if you halve the step size?
 
@@ -81,8 +112,9 @@ git clone https://github.com/vicgalle/rattle-ode.git rattle/examples/ode
 python3 rattle/examples/ode/tools/check.py --examples
 ```
 
-AnTT checks the solver models. Verification of the Rattle implementations
-against their contracts is still pending.
+AnTT checks the numerical proofs. The [native build](#build-and-test)
+also checks the Rattle implementations against their contracts. Both use
+the same [grid definitions](fp/specs/Lib.antt).
 
 ### Exponential growth
 
@@ -92,9 +124,9 @@ three approximations to $e$.
 
 | Method | Steps | Value at $t = 1$ | Absolute error at every step |
 | --- | ---: | ---: | ---: |
-| [Midpoint](analysis/src/RoundedRun.antt#L148) | 256 | 2.7182749357407454 | $\le 2^{-16}$ |
-| [Classical RK4](analysis/src/RoundedRun.antt#L158) | 256 | 2.718281828453785 | $\le 2^{-36}$ |
-| [Dormand–Prince 5](analysis/src/RoundedRun.antt#L168) | 128 | 2.7182818284590637 | $\le 2^{-41}$ |
+| [Midpoint](analysis/src/RoundedRun.antt#L203) | 256 | 2.7182749357407454 | $\le 2^{-16}$ |
+| [Classical RK4](analysis/src/RoundedRun.antt#L208) | 256 | 2.718281828453785 | $\le 2^{-36}$ |
+| [Dormand–Prince 5](analysis/src/RoundedRun.antt#L213) | 128 | 2.7182818284590637 | $\le 2^{-41}$ |
 
 For RK4, the [exact-arithmetic proof](analysis/src/Growth.antt#L110) gives
 $L=1$ and $C=e$ on $[0,1]$. The IEEE 754 binary64 proof gets a tighter bound by
@@ -129,25 +161,27 @@ grid, replace `Classical` with `Midpoint` in the import and the call.
 
 ## Use your own equation
 
-For a scalar equation, implement [`Field`](fp/src/lib.rt#L15). Its `eval`
+For a scalar equation, implement [`Field`](fp/src/lib.rt#L20). Its `eval`
 method computes the derivative and its ghost function `rhs` describes the
 calculation to AnTT. Pass your field to `Scalar` in place of `Growth`.
 
 For a worked nonlinear example, follow the proof of $y'=-y^2$ from $y(0)=1$.
 
-1. [`Reaction`](lab/src/main.rt#L17) implements the derivative in Rattle.
+1. [`Quadratic`](fp/src/certified.rt#L35) implements the derivative in Rattle.
 2. [`QuadraticField`](analysis/src/QuadraticField.antt) bounds the field
    and its rounding error over the range of inputs the solver uses.
-3. [`Quadratic.certified`](analysis/src/Quadratic.antt#L184) proves that
+3. [`Quadratic.certified`](analysis/src/Quadratic.antt#L199) proves that
    the RK4 iterates stay in range and within $2^{-35}$ of $1/(1+t)$
    at every step through $t=1$ with $h=1/256$.
 
-The [binary64 proof guide](THEOREMS.md#using-the-binary64-proof-library)
-lists the assumptions you need to check for a new field.
+To return a certified radius for your own equation, see
+[how to prove a budget](THEOREMS.md#certified-fixed-step-solutions).
+The generic `integrate_with_budget` function checks the requested tolerance.
+You supply the proof that your budget covers the numerical error.
 
 ## Adaptive steps
 
-[`Adaptive`](fp/src/lib.rt#L89) compares two estimates of the next value.
+[`Adaptive`](fp/src/lib.rt#L94) compares two estimates of the next value.
 Set `fifth` to `true` for Dormand–Prince 5(4) or `false` for midpoint/Euler
 2(1). If the estimates differ by more than the tolerance, the solver tries
 a shorter step.
@@ -156,7 +190,7 @@ a shorter step.
 fails the test, it stops at the last accepted state. **Check `elapsed`**
 before using `value` as the answer at the requested time.
 
-For [exponential growth](lab/src/main.rt#L92), a tick lasts $1/1024$ time
+For [exponential growth](lab/src/main.rt#L81), a tick lasts $1/1024$ time
 units. The [binary64 proof](analysis/src/AdaptiveGrowth.antt#L146) covers
 any initial step size and any target through tick 1,024. Both solvers reach
 the target. Midpoint/Euler at tolerance $2^{-16}$ has absolute error at most

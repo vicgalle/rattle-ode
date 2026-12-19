@@ -109,6 +109,11 @@ def evaluate():
         ("analysis/src/Checks.antt", "example", "Two steps (midpoint, RK4)"),
         ("analysis/src/Examples.antt", "fixed", "Growth (midpoint, RK4, DP5)"),
         (
+            "analysis/src/CertifiedSolvers.antt",
+            "demo",
+            "Certified RK4 (half time, too tight, full time)",
+        ),
+        (
             "analysis/src/Examples.antt",
             "adaptive",
             "Adaptive growth (ticks, value) for RK2 and DP5",
@@ -183,6 +188,20 @@ parsed = elim (parse_items source tt) [ accepted _ ↦ true | refused _ ↦ fals
 # Each mutant must reach the intended theorem and be rejected there.
 # Parse errors, timeouts and exhausted kernel budgets do not count.
 MUTATIONS = (
+    (
+        "fp/specs/Lib.antt",
+        "rate = rate44;",
+        "rate = rate48;",
+        "analysis/src/CertifiedSolvers.antt",
+        "rk4_growth",
+    ),
+    (
+        "fp/specs/Lib.antt",
+        "le radius tol",
+        "le radius radius",
+        "analysis/src/CertifiedSolvers.antt",
+        "too_tight",
+    ),
     (
         "specs/Methods.antt",
         "(plus k3 k3)",

@@ -1,0 +1,179 @@
+-- Soundness of the fixed-grid API. A user supplies one error budget for
+-- the chosen system, method, initial value and maximum number of steps.
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Ieee use Float, fin, inf, le, lt, nan, with_sign
+from RattleFloats.Proofs.Bounds use true_of_T, val_mono
+from RattleFloats.Proofs.FloatOps use abs_val, le_iff
+from RattleFloats.Proofs.Real use rat-mul, rat_mono, rat_reflects
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from RattleFloats.Value use IsFinite, val
+from convergence use scalar
+from convergence.Radius use Exact
+from convergence.RoundedRun use value
+from native.Bool use leb
+from ode use iterate
+use odefloat as F
+from reals.Analysis.Exp use exp, exp-add, exp_lower, exp_mono, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use abs, rat, whole, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.Size use whole-suc, whole_mono, whole_nonneg
+from reals.Rational.Rat use ℚ
+from std.Bool use Bool, cond, false, false≢true, true, ◌&&◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+-- The growth envelope w can account for amplification over the whole
+-- horizon. For example, take w(k) = a^k * (delta + rho) for a >= 1.
+pub accumulate : (err w : ℕ → ℝ) (a delta rho rate : ℝ) (limit : ℕ)
+    → err 0 ≤ 𝟘
+    → 𝟘 ≤ a
+    → ((k : ℕ) → k <ℕ limit → err (suc k) ≤ a * err k + delta + rho)
+    → ((k : ℕ) → k <ℕ limit → a * w k ≤ w (suc k))
+    → ((k : ℕ) → k <ℕ limit → delta + rho ≤ w (suc k))
+    → ((k : ℕ) → k ≤ℕ limit → w k ≤ rate)
+    → (n : ℕ) → n ≤ℕ limit
+    → err n ≤ whole n * rate
+accumulate err w a delta rho rate limit init pos step amplify cost cap n hn =
+    lin (go n hn & whole_nonneg ℝ n ✕ cap n hn) (reify atom) unfold follows in tt
+  where
+    go : (k : ℕ) → k ≤ℕ limit → err k ≤ whole k * w k
+    go zero _ = lin init (reify atom) unfold follows in tt
+    go (suc k) hk = rw (whole-suc k) (
+        lin (step k hk & pos ✕ go k omega & whole_nonneg ℝ k ✕ amplify k hk & cost k hk)
+          (reify atom) unfold follows in tt)
+
+abbrev pub Budget : ℕ → ℚ → (ℕ → Float) → (ℕ → ℝ) → Type 0
+Budget limit q run ref =
+    (n : ℕ) → n ≤ℕ limit → IsFinite (run n) × (abs (value (run n) - ref n) ≤ whole n * rat q)
+
+-- A reusable way to discharge a Plan's budget using only one-step facts.
+-- b is the log of a stability bound (e.g. L*h). The local error delta
+-- is measured on the reference, the roundoff rho at the computed input.
+pub from_steps :
+    (limit : ℕ) (q : ℚ) (run : ℕ → Float) (ref : ℕ → ℝ) (advance : ℝ → ℝ) (b delta rho : ℝ)
+    → value (run 0) ≡ ref 0
+    → ((k : ℕ) → k ≤ℕ limit → IsFinite (run k))
+    → 𝟘 ≤ b
+    → 𝟘 ≤ delta
+    → 𝟘 ≤ rho
+    → ((x y : ℝ) → abs (advance x - advance y) ≤ exp b * abs (x - y))
+    → ((k : ℕ) → k <ℕ limit → abs (advance (ref k) - ref (suc k)) ≤ delta)
+    → ((k : ℕ) → k <ℕ limit → abs (value (run (suc k)) - advance (value (run k))) ≤ rho)
+    → exp (whole limit * b) * (delta + rho) ≤ rat q
+    → Budget limit q run ref
+from_steps limit q run ref advance b delta rho init finite_run hb hd hr stable local rounded cap =
+    let y = λ (k : ℕ). value (run k) in
+    let err = λ (k : ℕ). abs (y k - ref k) in
+    let w = λ (k : ℕ). exp (whole k * b) * (delta + rho) in
+    let cost : 𝟘 ≤ delta + rho = lin (hd & hr) (reify atom) unfold follows in tt in
+    let next : (k : ℕ) → k <ℕ limit → err (suc k) ≤ exp b * err k + delta + rho = λ k hk.
+      let z = ref (suc k) in
+      let a = advance (y k) in
+      let c = advance (ref k) in
+      lin
+        (scalar.triangle (y (suc k)) a z
+          & scalar.triangle a c z
+          & stable (y k) (ref k)
+          & local k hk
+          & rounded k hk)
+        (reify atom) unfold follows in tt in
+    let shift : (k : ℕ) → exp b * w k ≤ w (suc k) = λ k.
+      let t : whole (suc k) * b ≡ whole k * b + b =
+        rw (whole-suc k) (ring (reify atom) unfold alike in tt) in
+      rw (t, exp-add (whole k * b) b) (lin hb (reify atom) unfold follows in tt) in
+    let pay : (k : ℕ) → delta + rho ≤ w k = λ k.
+      let h : 𝟘 ≤ whole k * b = lin (whole_nonneg ℝ k ✕ hb) (reify atom) unfold follows in tt in
+      lin (exp_lower (whole k * b) ✕ cost & h ✕ cost) (reify atom) unfold follows in tt in
+    let bound : (k : ℕ) → k ≤ℕ limit → w k ≤ rat q = λ k hk.
+      let h : whole k * b ≤ whole limit * b =
+        lin (whole_mono ℝ k limit hk ✕ hb) (reify atom) unfold follows in tt in
+      lin (exp_mono _ _ h ✕ cost & cap) (reify atom) unfold follows in tt in
+    let total =
+      accumulate err w (exp b) delta rho (rat q) limit (rw init (scalar.self _)) (exp_nonneg b) next
+        (λ k _. shift k) (λ k _. pay (suc k)) bound in
+    λ n hn. (finite_run n hn, total n hn)
+
+-- A successful answer encloses the reference at exactly the requested
+-- index. The endpoint arithmetic is in the reals, not rounded inward.
+abbrev pub Valid : ℕ → ℕ → ℝ → Float → Option (Float × Float) → Type 0
+Valid limit n target tol none = Unit
+Valid limit n target tol (some (x, r)) =
+    (n ≤ℕ limit)
+    × IsFinite x
+    × IsFinite r
+    × IsFinite tol
+    × (abs (value x - target) ≤ value r)
+    × (value r ≤ value tol)
+
+finite : (r tol : Float) → IsFinite r → lt tol (inf false) ≡ true → le r tol ≡ true → IsFinite tol
+finite (fin _ _ _) (fin _ _ _) _ _ _ = tt
+finite (fin _ _ _) (inf false) _ x _ = absurd (false≢true x)
+finite (fin _ _ _) (inf true) _ _ x = absurd (false≢true x)
+finite (fin _ _ _) (nan _ _ _) _ x _ = absurd (false≢true x)
+finite (inf _) _ x _ _ = absurd x
+finite (nan _ _ _) _ x _ _ = absurd x
+
+guard : (limit n : ℕ) (target : ℝ) (tol x r : Float) (b : Bool)
+    → (b ≡ true → Valid limit n target tol (some (x, r)))
+    → Valid limit n target tol (cond b (some (x, r)) none)
+guard _ _ _ _ _ _ false _ = tt
+guard _ _ _ _ _ _ true pass = pass refl
+
+pub sound : (limit : ℕ) (rate : Float) (q : ℚ) (run : ℕ → Float) (ref : ℕ → ℝ)
+    → limit ≤ℕ 4294967295
+    → Exact rate q
+    → Budget limit q run ref
+    → (n : ℕ) (tol : Float) → Valid limit n (ref n) tol (F.enclose limit rate n tol (run n))
+sound limit rate q run ref fits exact budget n tol =
+    let r = F.duration rate n in
+    let pass = F.permits limit n r tol && lt (with_sign false (run n)) (inf false) in
+    guard limit n (ref n) tol (run n) r pass λ ok.
+      let hn : n ≤ℕ limit = grind only ok in
+      let lt_inf : lt tol (inf false) ≡ true = grind only ok in
+      let accepted : le r tol ≡ true = grind only ok in
+      let (fr, eq) = exact n omega in
+      let ft = finite r tol fr lt_inf accepted in
+      let (fx, e) = budget n hn in
+      (hn, fx, fr, ft, rw (eq, rat-mul _ _) e, rat_mono _ _ (val_mono r tol fr ft accepted))
+
+-- The budget and its evidence travel together. The equations for 'solve'
+-- are the postcondition of the executable integrate_with_budget.
+pub record Plan : Type 1 where
+  pub grid : F.Grid
+  pub ref : ℕ → ℝ
+  pub charge : ℚ
+  pub fits : grid.limit ≤ℕ 4294967295
+  pub exact : Exact grid.rate charge
+  pub budget : Budget grid.limit charge (iterate grid.step grid.initial) ref
+
+abbrev pub solve : Plan → ℕ → Float → Option (Float × Float)
+solve p = F.request iterate p.grid
+
+pub certified :
+    (p : Plan) (n : ℕ) (tol : Float) → Valid p.grid.limit n (p.ref n) tol (solve p n tol)
+certified p = sound _ _ _ _ _ p.fits p.exact p.budget
+
+-- A valid request always returns a centre and the exact binary64 radius.
+pub complete : (p : Plan) (n : ℕ) (tol : Float)
+    → n ≤ℕ p.grid.limit
+    → IsFinite tol
+    → whole n * rat p.charge ≤ value tol
+    → solve p n tol ≡ some (iterate p.grid.step p.grid.initial n, F.duration p.grid.rate n)
+complete p n tol hn ft enough =
+    let x = iterate p.grid.step p.grid.initial n in
+    let r = F.duration p.grid.rate n in
+    let (fx, e) = p.budget n hn in
+    let (fr, eq) = p.exact n (omega p.fits) in
+    let radius : value r ≡ whole n * rat p.charge = rw (eq, rat-mul _ _) refl in
+    let nr : 𝟘 ≤ value r =
+      rw radius (lin (e & scalar.nonneg (value x) (p.ref n)) (reify atom) unfold follows in tt) in
+    let zero_val : value (F.integer 0) ≡ 𝟘 = unfold val in refl in
+    let pos = true_of_T _ ((le_iff (F.integer 0) r tt fr).1 (rat_reflects _ _ (rw zero_val nr))) in
+    let small = true_of_T _ ((le_iff r tol fr ft).1 (rat_reflects _ _ (rw radius enough))) in
+    let size : leb n p.grid.limit ≡ true = grind in
+    rw (size, below tol ft, pos, small, below (with_sign false x) (abs_val x fx).0) refl
+  where
+    below : (x : Float) → IsFinite x → lt x (inf false) ≡ true
+    below (fin _ _ _) _ = refl
+    below _ bad = absurd bad

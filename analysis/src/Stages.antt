@@ -8,9 +8,9 @@ from RattleFloats.Value use IsFinite, val
 from RattleIntegers.Integer use pos
 use convergence.Enclosure as B
 from convergence.Enclosure use Ball, Near, certificate, constant, variable
-pub from lab use large_step, small_step
 from ode use dp54, rk21, rk4
 use odefloat as F
+pub from odefloat use large_step, small_step
 from reals.Rational.Rat use abs, computes, inv, nat, neg, ℚ, 𝟘, ◌*◌, ◌//◌, ◌≤◌
 from reals.Rational.RatLaws use ≡→is_zero, ≤_antisymm
 from std.Bool use Bool, cond, false
