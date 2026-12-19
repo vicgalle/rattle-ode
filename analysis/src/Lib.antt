@@ -43,6 +43,11 @@ pub mod PopulationInvariant
 pub mod TopCheck
 pub mod EulerTop
 pub mod TopCertificate
+pub mod Hermite
+pub mod LorenzCheck
+pub mod LorenzEnergy
+pub mod Lorenz
+pub mod LorenzFlow
 pub mod Binary64
 pub mod BlindSpot
 pub mod RoundedGrowth

@@ -1,0 +1,112 @@
+-- Cubic Hermite interpolation in local time u ∈ [0,1]. All coefficients
+-- are rational, including when the endpoints are decoded machine numbers.
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, ℝ_algebra
+from RattleFloats.Proofs.Sizes use rat-abs
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌✕◌
+from reals.Analysis.Deriv use Deriv, constant, identity, plus, same, times
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌
+from reals.Field.FieldLaws use mul-one
+from reals.Field.Size use In, square_nonneg, ≤±-^, ≤±-abs, ≤±-add, ≤±-mul, ◌^◌, ◌≤±◌
+from reals.Rational.Rat use abs, nat, ℚ, ◌*◌ as ◌*q◌, ◌+◌ as ◌+q◌, ◌-◌ as ◌-q◌, ◌//◌
+from std.Path use refl, ◌≡◌
+
+abbrev pub Cubic : Type 0
+Cubic = ℚ × ℚ × ℚ × ℚ
+
+abbrev pub fit : ℚ → ℚ → ℚ → ℚ → Cubic
+fit a b s t = (a, s, nat 3 *q (b -q a) -q nat 2 *q s -q t, nat 2 *q (a -q b) +q s +q t)
+
+abbrev pub at_u : Cubic → ℝ → ℝ
+at_u p u = rat p.0 + (rat p.1 + (rat p.2 + rat p.3 * u) * u) * u
+
+abbrev pub slope : Cubic → ℝ → ℝ
+slope p u = rat p.1 + (whole 2 * rat p.2 + whole 3 * rat p.3 * u) * u
+
+pub left : (p : Cubic) → at_u p 𝟘 ≡ rat p.0
+left p = ring (reify atom) unfold alike in tt
+
+pub right : (a b s t : ℚ) → at_u (fit a b s t) 𝟙 ≡ rat b
+right a b s t = simp (rat-sub, rat-add, rat-mul) (ring (reify atom) unfold alike in tt)
+
+pub derivative : (p : Cubic) → Deriv 𝟘 𝟙 (at_u p) (slope p)
+derivative p =
+    let c = plus (constant (rat p.2)) (times (constant (rat p.3)) identity) in
+    let b = plus (constant (rat p.1)) (times c identity) in
+    same _ _ (λ _ _. refl) (λ u _. ring (reify atom) unfold alike in tt)
+      (plus (constant (rat p.0)) (times b identity))
+
+abbrev pub norm : Cubic → ℚ
+norm p = abs p.0 +q (abs p.1 +q (abs p.2 +q abs p.3))
+
+single : (a : ℚ) → rat {R = ℝ} a ≤± rat (abs a)
+single a = rw (rat-abs ℝ_algebra a) (≤±-abs _)
+
+mod _ (u : ℝ) (hu : In 𝟘 𝟙 u) where
+  horner : (a : ℚ) {x : ℝ} {b : ℚ} → x ≤± rat b → rat a + x * u ≤± rat (abs a +q b)
+  horner a {x} {b} h =
+      let small : u ≤± 𝟙 = (lin hu.0 (reify atom) unfold follows in tt, hu.1) in
+      rw (rat-add _ _, ← mul-one (rat b)) (≤±-add _ _ _ _ (single a) (≤±-mul _ _ _ _ h small))
+
+  pub bounded : (p : Cubic) → at_u p u ≤± rat (norm p)
+  bounded p = horner p.0 (horner p.1 (horner p.2 (single p.3)))
+
+-- The residual of a quadratic field on a cubic segment has degree at
+-- most six. Convolve the coefficients before taking absolute values.
+abbrev pub Poly : Type 0
+Poly = ℚ × ℚ × ℚ × ℚ × ℚ × ℚ × ℚ
+
+abbrev pub residual : Cubic → ℚ → Cubic → ℚ → Cubic → ℚ → Cubic → Cubic → Poly
+residual p a v b w c x y = (p.1 +q a *q v.0 +q b *q w.0 +q c *q (x.0 *q y.0),
+    nat 2 *q p.2 +q a *q v.1 +q b *q w.1 +q c *q (x.0 *q y.1 +q x.1 *q y.0),
+    nat 3 *q p.3 +q a *q v.2 +q b *q w.2 +q c *q (x.0 *q y.2 +q x.1 *q y.1 +q x.2 *q y.0),
+    a *q v.3 +q b *q w.3 +q c *q (x.0 *q y.3 +q x.1 *q y.2 +q x.2 *q y.1 +q x.3 *q y.0),
+    c *q (x.1 *q y.3 +q x.2 *q y.2 +q x.3 *q y.1), c *q (x.2 *q y.3 +q x.3 *q y.2),
+    c *q (x.3 *q y.3))
+
+-- Hermite residuals vanish at both ends. Extract u(1-u) by
+-- summing coefficients, then bound that factor by 1/4. The last
+-- coefficient retains the remainder even for arbitrary polynomials.
+abbrev collect : Poly → Poly
+collect r =
+    let b = r.1 +q r.2 in
+    let c = b +q r.3 in let d = c +q r.4 in let e = d +q r.5 in (r.0, r.1, b, c, d, e, e +q r.6)
+
+abbrev weight : Poly → ℚ
+weight s =
+    abs s.0
+    +q (abs s.6 +q ((abs s.1 +q (abs s.2 +q (abs s.3 +q (abs s.4 +q abs s.5)))) *q (1 // 4)))
+
+abbrev pub size : Poly → ℚ
+size r = weight (collect r)
+
+abbrev value : Poly → ℝ → ℝ
+value s u =
+    rat s.0
+    + (rat s.6 * (u ^ 6)
+        + (rat s.1 + (rat s.2 + (rat s.3 + (rat s.4 + rat s.5 * u) * u) * u) * u) * (u * (𝟙 - u)))
+
+small : (s : Poly) (u : ℝ) → In 𝟘 𝟙 u → value s u ≤± rat (weight s)
+small s u hu =
+    let k : u * (𝟙 - u) ≤± rat (1 // 4) = (lin (hu.0 ✕ hu.1) (reify atom) unfold follows in tt,
+      lin (square_nonneg (u - rat (1 // 2))) (reify atom) unfold follows in tt) in
+    let body = horner u hu s.1 (horner u hu s.2 (horner u hu s.3 (horner u hu s.4 (single s.5)))) in
+    let unit : u ≤± 𝟙 = (lin hu.0 (reify atom) unfold follows in tt, hu.1) in
+    let one : 𝟙 {R = ℝ} ^ 6 ≡ 𝟙 = ring (reify atom) unfold alike in tt in
+    let high = rw one at (≤±-^ u 𝟙 6 unit) in
+    let tail = rw (mul-one _) at (≤±-mul _ _ _ _ (single s.6) high) in
+    rw (rat-add _ _, rat-add (abs s.6) _, rat-mul _ _)
+      (≤±-add _ _ _ _ (single s.0) (≤±-add _ _ _ _ tail (≤±-mul _ _ _ _ body k)))
+
+mod _ (p : Cubic) (a : ℚ) (v : Cubic) (b : ℚ) (w : Cubic) (c : ℚ) (x y : Cubic) where
+  expand : (u : ℝ)
+      → value (collect (residual p a v b w c x y)) u
+        ≡ slope p u + rat a * at_u v u + rat b * at_u w u + rat c * (at_u x u * at_u y u)
+  expand u = simp (rat-add, rat-mul) (ring (reify atom) unfold alike in tt)
+
+  pub defect : (u : ℝ)
+      → In 𝟘 𝟙 u
+      → slope p u + rat a * at_u v u + rat b * at_u w u + rat c * (at_u x u * at_u y u)
+        ≤± rat (size (residual p a v b w c x y))
+  defect u hu = rw (← expand u) (small _ u hu)

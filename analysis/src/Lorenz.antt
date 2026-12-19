@@ -1,0 +1,242 @@
+-- A posteriori error for the classical Lorenz system, from (1,1,1).
+-- The exact trajectory is quantified over, never evaluated by the audit.
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Ieee use Float
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat_mono
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Value use val
+from convergence.Hermite use Cubic, at_u, bounded, defect, derivative, left, right, slope
+from convergence.LorenzCheck use
+    Finite, dx, dy, dz, epsilon, h, px, py, pz, run, segment, step, test
+from convergence.LorenzEnergy use advance, energy, fx, fy, fz, growth, source
+from convergence.RoundedRun use value
+from lab.Lorenz use State, radius
+from native.Rat.Dec use T, and_left, and_right
+from reals.Analysis.Deriv use Deriv, after, constant, identity, minus, plus, scaled, times
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use In, abs, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_refl, ≤_trans
+from reals.Field.Size use
+    abs-≤, square_nonneg, whole-suc, whole_mono, whole_nonneg, zero-≤-one, ≤±_more, ≤±_of_abs-≤,
+    ◌≤±◌
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use computes, leb, ℚ, ◌//◌
+from reals.Rational.RatLaws use leb→≤
+from std.Path use refl, ◌≡◌
+
+limit : {a : ℝ} {b c : ℚ} → a ≤± rat b → T (leb b c) → a ≤± rat c
+limit h ok = ≤±_more _ _ _ h (rat_mono _ _ (leb→≤ _ _ ok))
+
+pub checked : (p q r : Cubic)
+    → T (test p q r)
+    → (u : ℝ) → In 𝟘 𝟙 u
+    → let x = at_u p u in
+      let y = at_u q u in
+      let z = at_u r u in
+      (y ≤± whole 6)
+      × (z ≤± whole 2)
+      × (slope p u - rat h * fx x y ≤± rat epsilon)
+      × (slope q u - rat h * fy x y z ≤± rat epsilon)
+      × (slope r u - rat h * fz x y z ≤± rat epsilon)
+checked p q r ok u hu =
+    let bounds = and_left _ _ ok in
+    let errors = and_right _ _ ok in
+    let rest = and_right _ _ errors in
+    let a =
+      limit (defect p (10 // 1024) p (Q.neg (10 // 1024)) q Q.𝟘 p r u hu) (and_left _ _ errors) in
+    let b = limit (defect q (Q.neg (28 // 1024)) p h q h p r u hu) (and_left _ _ rest) in
+    let c = limit (defect r (8 // 3072) r Q.𝟘 r (Q.neg h) p q u hu) (and_right _ _ rest) in
+    (limit (bounded u hu q) (and_left _ _ bounds), limit (bounded u hu r) (and_right _ _ bounds),
+      (lin a.0 (reify atom) unfold follows in tt, lin a.1 (reify atom) unfold follows in tt),
+      (lin b.0 (reify atom) unfold follows in tt, lin b.1 (reify atom) unfold follows in tt),
+      (lin c.0 (reify atom) unfold follows in tt, lin c.1 (reify atom) unfold follows in tt))
+
+abbrev pub time : ℕ → ℝ
+time n = whole n * rat h
+
+abbrev pub clock : ℕ → ℝ → ℝ
+clock n u = time n + rat h * u
+
+abbrev pub stop : ℝ
+stop = rat (1 // 8)
+
+pub record Solution (x y z : ℝ → ℝ) : Type 1 where
+  pub initial : (x 𝟘 ≡ 𝟙) × (y 𝟘 ≡ 𝟙) × (z 𝟘 ≡ 𝟙)
+  pub first : Deriv 𝟘 stop x λ t. fx (x t) (y t)
+  pub second : Deriv 𝟘 stop y λ t. fy (x t) (y t) (z t)
+  pub third : Deriv 𝟘 stop z λ t. fz (x t) (y t) (z t)
+
+inside : (n : ℕ) → n ≤ℕ 127 → (u : ℝ) → In 𝟘 𝟙 u → In 𝟘 stop (clock n u)
+inside n hn u hu = (lin (whole_nonneg ℝ n & hu.0) (reify atom) unfold follows in tt,
+    lin (whole_mono ℝ n 127 hn & hu.1) (reify atom) unfold follows in tt)
+
+tick : (n : ℕ) → Deriv 𝟘 𝟙 (clock n) λ _. 𝟘 + rat h * 𝟙
+tick n = plus (constant _) (scaled _ identity)
+
+-- Rational upper bound on the squared error after n segments.
+abbrev pub budget : ℕ → ℚ
+budget zero = Q.𝟘
+budget (suc n) = Q.◌*◌ (24 // 23) (Q.◌+◌ (budget n) (Q.◌*◌ (Q.nat 768) (Q.◌*◌ epsilon epsilon)))
+
+update : (n : ℕ) → rat {R = ℝ} (budget (suc n)) ≡ rat (24 // 23) * (rat (budget n) + source)
+update n = simp (rat-mul, rat-add) (ring (reify atom) unfold alike in tt)
+
+increasing : (n : ℕ) → rat {R = ℝ} (budget n) ≤ rat (budget (suc n))
+increasing zero = rw (update 0) (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt)
+increasing (suc n) =
+    rw (update n, update (suc n)) (lin (increasing n) (reify atom) unfold follows in tt)
+
+mono : (m n : ℕ) → n ≤ℕ m → rat {R = ℝ} (budget n) ≤ rat (budget m)
+mono zero n hn = let e : n ≡ 0 = omega in rw e (≤_refl _)
+mono (suc m) zero hn = ≤_trans _ _ _ (mono m 0 omega) (increasing m)
+mono (suc m) (suc n) hn =
+    rw (update n, update m) (lin (mono m n omega) (reify atom) unfold follows in tt)
+
+pub radius_eq : value radius ≡ rat (1 // 32768)
+unfolding val
+radius_eq = refl
+
+cap : (n : ℕ) → n ≤ℕ 128 → rat (budget n) ≤ value radius * value radius
+cap n hn =
+    let end = rat_mono (budget 128) (Q.◌*◌ (1 // 32768) (1 // 32768)) unfold computes in tt in
+    rw radius_eq (≤_trans _ _ _ (mono 128 n hn) (rw (rat-mul (1 // 32768) (1 // 32768)) at end))
+
+begin : (n : ℕ) → clock n 𝟘 ≡ time n
+begin n = ring (reify atom) unfold alike in tt
+
+finish : (n : ℕ) → clock n 𝟙 ≡ time (suc n)
+finish n = rw (whole-suc n) (ring (reify atom) unfold alike in tt)
+
+project : (a : ℝ) → a * a ≤ value radius * value radius → abs a ≤ value radius
+project a h =
+    let r = rat {R = ℝ} (1 // 32768) in
+    let small = rw radius_eq at h in
+    rw radius_eq (
+      abs-≤ _ _ (lin (square_nonneg (a + r) & small) (reify atom) unfold follows in tt,
+        lin (square_nonneg (a - r) & small) (reify atom) unfold follows in tt))
+
+finite : (n : ℕ) → n ≤ℕ 128 → Finite (run n)
+finite zero _ = (segment 0 omega).0
+finite (suc n) hn = (segment n omega).1
+
+abbrev pub demo : State × Float
+demo = (run 128, radius)
+
+-- Outward decimal bounds can be quoted independently of float printing.
+interval : (a : ℝ) (p : Float) (lo hi : ℚ)
+    → abs (a - value p) ≤ value radius
+    → Q.◌≤◌ (Q.◌+◌ lo (val radius)) (val p)
+    → Q.◌≤◌ (Q.◌+◌ (val p) (val radius)) hi
+    → In (rat lo) (rat hi) a
+interval a p lo hi ok lower upper =
+    let l = rw (rat-add _ _) at (rat_mono _ _ lower) in
+    let r = rw (rat-add _ _) at (rat_mono _ _ upper) in
+    let b = ≤±_of_abs-≤ _ _ ok in
+    (lin (l & b.0) (reify atom) unfold follows in tt,
+      lin (r & b.1) (reify atom) unfold follows in tt)
+
+last_time : time 128 ≡ stop
+last_time = ring (reify atom) unfold alike in tt
+
+mod _ (x y z : ℝ → ℝ) (sol : Solution x y z) where
+  abbrev distance : ℝ → ℝ → ℝ → ℝ → ℝ
+  distance t a b c = energy (x t - a) (y t - b) (z t - c)
+
+  pub local_bound : (n : ℕ)
+      → n ≤ℕ 127
+      → (p q r : Cubic) → T (test p q r)
+      → (u : ℝ) → In 𝟘 𝟙 u
+      → let e : ℝ → ℝ = λ v. distance (clock n v) (at_u p v) (at_u q v) (at_u r v) in
+        e u ≤ rat (24 // 23) * (e 𝟘 + source)
+  local_bound n hn p q r ok u hu =
+      let a = plus (after sol.first (tick n) (inside n hn)) (minus (derivative p)) in
+      let b = plus (after sol.second (tick n) (inside n hn)) (minus (derivative q)) in
+      let c = plus (after sol.third (tick n) (inside n hn)) (minus (derivative r)) in
+      let de = plus (plus (times a a) (times b b)) (times c c) in
+      advance de
+        (λ v.
+          let t = clock n v in
+          lin
+            (square_nonneg (x t - at_u p v)
+              & square_nonneg (y t - at_u q v)
+              & square_nonneg (z t - at_u r v))
+            (reify atom) unfold follows in tt)
+        (λ v hv.
+          let t = clock n v in
+          let (bq, br, i, j, k) = checked p q r ok v hv in
+          let g = growth (x t) (y t) (z t) _ _ _ _ _ _ bq br i j k in
+          lin g (reify atom) unfold follows in tt)
+        u hu
+
+  abbrev error : ℕ → ℝ
+  error n = let p = run n in distance (time n) (value p.0) (value p.1) (value p.2)
+
+  abbrev pub between : ℕ → ℝ → ℝ
+  between n u =
+      let p = run n in
+      let q = step p in distance (clock n u) (at_u (px p q) u) (at_u (py p q) u) (at_u (pz p q) u)
+
+  extend : (n : ℕ)
+      → n ≤ℕ 127
+      → error n ≤ rat (budget n)
+      → (u : ℝ) → In 𝟘 𝟙 u
+      → between n u ≤ rat (budget (suc n))
+  extend n hn old u hu =
+      let p = run n in
+      let q = step p in
+      let g = local_bound n hn _ _ _ (segment n hn).2 u hu in
+      let b : between n u ≤ rat (24 // 23) * (error n + source) =
+        rw (begin n, left (px p q), left (py p q), left (pz p q)) at g in
+      rw (update n) (lin (b & old) (reify atom) unfold follows in tt)
+
+  initial_error : error 0 ≤ rat (budget 0)
+  unfolding val
+  initial_error =
+      let t : time 0 ≡ 𝟘 = ring (reify atom) unfold alike in tt in
+      rw (t, sol.initial.0, sol.initial.1, sol.initial.2)
+        (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt)
+
+  sampled : (n : ℕ) → n ≤ℕ 128 → error n ≤ rat (budget n)
+  sampled zero _ = initial_error
+  sampled (suc n) hn =
+      let p = run n in
+      let q = step p in
+      let bound = extend n omega (sampled n omega) 𝟙 (zero-≤-one ℝ, ≤_refl _) in
+      rw (finish n, right (val p.0) (val q.0) (dx p) (dx q),
+          right (val p.1) (val q.1) (dy p) (dy q), right (val p.2) (val q.2) (dz p) (dz q))
+        at bound
+
+  pub continuous_bound :
+      (n : ℕ) → n ≤ℕ 127 → (u : ℝ) → In 𝟘 𝟙 u → between n u ≤ value radius * value radius
+  continuous_bound n hn u hu =
+      ≤_trans _ _ _ (extend n hn (sampled n omega) u hu) (cap (suc n) omega)
+
+  pub certified : (n : ℕ)
+      → n ≤ℕ 128
+      → let p = run n in
+        let t = time n in
+        Finite p
+        × (abs (x t - value p.0) ≤ value radius)
+        × (abs (y t - value p.1) ≤ value radius)
+        × (abs (z t - value p.2) ≤ value radius)
+  certified n hn =
+      let p = run n in
+      let t = time n in
+      let a = square_nonneg (x t - value p.0) in
+      let b = square_nonneg (y t - value p.1) in
+      let c = square_nonneg (z t - value p.2) in
+      let e = ≤_trans _ _ _ (sampled n hn) (cap n hn) in
+      (finite n hn, project _ (lin (e & b & c) (reify atom) unfold follows in tt),
+        project _ (lin (e & a & c) (reify atom) unfold follows in tt),
+        project _ (lin (e & a & b) (reify atom) unfold follows in tt))
+
+  pub endpoint :
+      In (rat (281742 // 100000)) (rat (281749 // 100000)) (x stop)
+      × In (rat (598678 // 100000)) (rat (598685 // 100000)) (y stop)
+      × In (rat (135394 // 100000)) (rat (135401 // 100000)) (z stop)
+  unfolding val computes
+  endpoint =
+      let (_, a, b, c) = rw last_time at (certified 128 omega) in
+      (interval _ (run 128).0 _ _ a tt tt, interval _ (run 128).1 _ _ b tt tt,
+        interval _ (run 128).2 _ _ c tt tt)

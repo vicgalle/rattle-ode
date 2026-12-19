@@ -4,7 +4,7 @@ Solve $y' = f(y)$ in [Rattle](https://github.com/anthropics/rattle/tree/main/rat
 and use [AnTT](https://github.com/anthropics/rattle/tree/main/antt) to
 prove how far the computed answer can be from the true solution.
 
-[Certified solutions](#certified-solutions) · [Compare the solvers](#compare-the-solvers) · [Rigid body example](#a-freely-rotating-rigid-body) · [Try the proofs](#try-the-proofs) · [Use your own equation](#use-your-own-equation) · [Theorem guide](THEOREMS.md)
+[Certified solutions](#certified-solutions) · [Compare the solvers](#compare-the-solvers) · [Lorenz system](#the-lorenz-system) · [Rigid body example](#a-freely-rotating-rigid-body) · [Try the proofs](#try-the-proofs) · [Use your own equation](#use-your-own-equation) · [Theorem guide](THEOREMS.md)
 
 ## Certified solutions
 
@@ -190,7 +190,7 @@ a shorter step.
 fails the test, it stops at the last accepted state. **Check `elapsed`**
 before using `value` as the answer at the requested time.
 
-For [exponential growth](lab/src/main.rt#L83), a tick lasts $1/1024$ time
+For [exponential growth](lab/src/main.rt#L84), a tick lasts $1/1024$ time
 units. The [binary64 proof](analysis/src/AdaptiveGrowth.antt#L146) covers
 any initial step size and any target through tick 1,024. Both solvers reach
 the target. Midpoint/Euler at tolerance $2^{-16}$ has absolute error at most
@@ -199,6 +199,39 @@ $2^{-15}$, and Dormand–Prince at tolerance $2^{-32}$ has error at most $2^{-30
 Why does the equation matter? In [a counterexample](analysis/src/BlindSpot.antt),
 the derivative vanishes at every sampled time. Both adaptive solvers accept
 a step at zero tolerance and return 0. The exact answer is 17.
+
+## The Lorenz system
+
+How do you check a numerical answer when you have no formula for the
+solution? Start the [Lorenz system](lab/src/lorenz.rt) at $(1,1,1)$.
+
+$$
+x'=10(y-x),\qquad y'=28x-y-xz,\qquad z'=xy-\frac{8}{3}z.
+$$
+
+After 128 RK4 steps of size $1/1024$, the [example](#try-the-proofs)
+prints the values below. The last column gives [proved intervals](analysis/src/Lorenz.antt#L234)
+for the true solution at $t=1/8$.
+
+| Coordinate | Computed value | Proved interval |
+| --- | ---: | --- |
+| x | 2.8174527092036707 | [2.81742, 2.81749] |
+| y | 5.986813580002663 | [5.98678, 5.98685] |
+| z | 1.3539728294135567 | [1.35394, 1.35401] |
+
+The proof fits a cubic curve through each pair of rounded samples. It
+then asks how closely the curve's slope follows the differential equation.
+That mismatch, called the **residual**, tells us how much error the curve
+can accumulate.
+
+The [absolute error bound](analysis/src/Lorenz.antt#L215) is $2^{-15}$
+per coordinate at all 129 samples, including roundoff. It also holds
+[between samples](analysis/src/Lorenz.antt#L210) for the cubic curve.
+The certificate ends at $t=1/8$.
+
+AnTT proves this for any solution with the stated initial values and checks
+uniqueness. The [existence argument](THEOREMS.md#the-lorenz-system)
+uses a standard theorem outside AnTT.
 
 ## A freely rotating rigid body
 
@@ -249,8 +282,8 @@ cd rattle
 bazel run //examples/ode/lab:lab
 ```
 
-The [lab](lab/src/main.rt) runs the growth, decay, oscillator, rigid body and
-population examples. You can also run the smaller demos from `rattle/`.
+The [lab](lab/src/main.rt) runs the growth, decay, oscillator, Lorenz,
+rigid body and population examples. You can also run the smaller demos from `rattle/`.
 
 ```sh
 bazel run //examples/ode/compare:compare  # Midpoint and RK4 at different step sizes

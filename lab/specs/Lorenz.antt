@@ -1,0 +1,25 @@
+-- Keep the rounded division for beta and the order of the two subtractions.
+from RattleIeee.Arithmetic use div, mul, sub
+from RattleIeee.Float use Float, binary64, fin
+from RattleIntegers.Integer use negsuc, pos
+from std.Bool use false
+
+abbrev pub State : Type 0
+State = Float × Float × Float
+
+abbrev pub start : State
+start = let one = fin false 1 (pos 0) in (one, one, one)
+
+abbrev pub half : State → State
+half p =
+    let h = fin false 1 (negsuc 10) in
+    let sigma = fin false 5 (pos 1) in
+    let rho = fin false 7 (pos 2) in
+    let beta = div binary64 (fin false 1 (pos 3)) (fin false 3 (pos 0)) in
+    let dx = mul binary64 sigma (sub binary64 p.1 p.0) in
+    let dy = sub binary64 (sub binary64 (mul binary64 rho p.0) p.1) (mul binary64 p.0 p.2) in
+    let dz = sub binary64 (mul binary64 p.0 p.1) (mul binary64 beta p.2) in
+    (mul binary64 h dx, mul binary64 h dy, mul binary64 h dz)
+
+abbrev pub radius : Float
+radius = fin false 1 (negsuc 14)

@@ -3,6 +3,7 @@
 #![targets("x86_64-linux")]
 #![total]
 
+mod lorenz;
 mod top;
 
 use core::num::MaybeNan;
@@ -168,6 +169,11 @@ fn main() {
     println!(
         "Euler top   y(70/64)={}   y(71/64)={}   radius={}",
         show(before.1), show(after.1), show(radius)
+    );
+    let (point, bound) = lorenz::sample(128);
+    println!(
+        "Lorenz at t=1/8   x={}   y={}   z={}   radius={}",
+        show(point.0), show(point.1), show(point.2), show(bound)
     );
     let (prey, predators) = populations(288);
     println!("Lotka-Volterra at t=9   prey={}   predators={}", show(prey), show(predators));

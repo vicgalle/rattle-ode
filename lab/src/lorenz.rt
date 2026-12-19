@@ -1,0 +1,54 @@
+//! Lorenz equations with the classical parameters (10, 28, 8/3).
+use core::num::MaybeNan;
+use odefloat::Real;
+use steppers::{Classical, System, Third, integrate};
+
+ghost { use Rattle.lab.specs.Lorenz as model };
+ghost { use Rattle.lab.specs.Top as triples };
+ghost { use Rattle.steppers.specs as methods };
+
+pub type State = (Real, Real, Real);
+
+#[derive(Clone, Copy)]
+struct Lorenz;
+
+impl System<State> for Lorenz {
+    ghost plus = { λ _. triples.plus };
+    ghost increment = { λ _. model.half };
+
+    fn add(&self, p: State, q: State) -> State {
+        (p.0 + q.0, p.1 + q.1, p.2 + q.2)
+    }
+
+    fn half(&self, p: State) -> State {
+        let h = MaybeNan::new(0.00048828125);
+        let sigma = MaybeNan::new(10.0);
+        let rho = MaybeNan::new(28.0);
+        let beta = MaybeNan::new(8.0) / MaybeNan::new(3.0);
+        let dx = sigma * (p.1 - p.0);
+        let dy = rho * p.0 - p.1 - p.0 * p.2;
+        let dz = p.0 * p.1 - beta * p.2;
+        (h * dx, h * dy, h * dz)
+    }
+}
+
+impl Third<State> for Lorenz {
+    ghost divide = { λ _. triples.third };
+
+    fn third(&self, p: State) -> State {
+        let d = MaybeNan::new(3.0);
+        (p.0 / d, p.1 / d, p.2 / d)
+    }
+}
+
+/// Each coordinate at t = n/1024 has the returned absolute error bound.
+pub fn sample(n: u32) -> (State, Real)
+    requires { n ≤ 128 }
+    ensures {
+        let step = methods.rk4 triples.plus model.half triples.third in
+        result ≡ (methods.iterate step model.start n, model.radius)
+    }
+{
+    let one = MaybeNan::new(1.0);
+    (integrate(&Classical(Lorenz), (one, one, one), n), MaybeNan::new(0.000030517578125))
+}

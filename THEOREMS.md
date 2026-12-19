@@ -235,6 +235,80 @@ range argument across steps and a comparison with the differential equation.
   every result satisfying the [contract](growth/specs/Lib.antt) is finite
   and within `13/2³³` of `exp(n h)` for `0 ≤ n ≤ 65536`.
 
+## The Lorenz system
+
+[The example](README.md#the-lorenz-system) uses a posteriori certification.
+The input to the error proof is the sequence of binary64 triples from
+[RK4](lab/src/lorenz.rt), starting at $(1,1,1)$. The proof quantifies over
+every [solution](analysis/src/Lorenz.antt#L64) on $[0,1/8]$ in AnTT's
+`Deriv` sense, which requires a uniform quadratic bound on the remainder
+after linearization. It needs no reference values from that solution.
+
+### Checking the curve
+
+On step $n$, put $h=1/1024$ and $t=(n+u)h$ with $0\le u\le 1$.
+[Hermite interpolation](analysis/src/Hermite.antt) joins the two computed
+points with a cubic $P(u)$. Its endpoint slopes are $hF(P)$, where $F$
+is the Lorenz vector field. The checker decodes the binary64 points as
+exact rationals. For example, the [floating-point step](lab/specs/Lorenz.antt)
+rounds $8/3$, while the checker uses the exact fraction in $F$.
+
+The residual in local time is a polynomial of degree at most six.
+
+$$
+R(u)=P'(u)-hF(P(u)).
+$$
+
+Since the slopes match at both ends, $R(0)=R(1)=0$. The
+[polynomial bound](analysis/src/Hermite.antt#L108) extracts the factor
+$u(1-u)\le 1/4$ before bounding the remaining coefficients.
+[The audit](analysis/src/LorenzCheck.antt#L124) checks all 128 segments.
+[Its real-valued consequence](analysis/src/Lorenz.antt#L31) holds throughout
+each segment. Every residual component has magnitude at most
+$\varepsilon=10^{-8}$, and $|P_y|\le 6$, $|P_z|\le 2$.
+
+### From residual to error
+
+Write $e$ for the true solution at time $t$ minus $P(u)$, and
+$E=e_x^2+e_y^2+e_z^2$. The cubic terms in $E'$ cancel. The only mixed
+terms from the field are $2h(38-P_z)e_x e_y$ and $2hP_y e_x e_z$.
+This is why the audit needs bounds on just two coordinates of the cubic.
+
+[The energy estimate](analysis/src/LorenzEnergy.antt#L46) gives
+
+$$
+E'(u)\le E(u)/24 + 768\varepsilon^2.
+$$
+
+Applying the [mean value inequality](analysis/src/LorenzEnergy.antt#L80)
+to $(1-u/24)E(u)$ gives a rational recurrence for a bound on squared error.
+
+$$
+B_0=0,\qquad B_{n+1}=\frac{24}{23}(B_n+768\varepsilon^2).
+$$
+
+[The proof](analysis/src/Lorenz.antt#L210) shows $E(u)\le B_{n+1}\le 2^{-30}$
+throughout each step. At the endpoints the cubic equals the stored
+binary64 values, so [each coordinate](analysis/src/Lorenz.antt#L215)
+is within $2^{-15}$ of the solution. [The decimal intervals](analysis/src/Lorenz.antt#L234)
+follow by rational comparison, independently of how the executable prints floats.
+
+### Existence and uniqueness
+
+AnTT [proves uniqueness](analysis/src/LorenzFlow.antt#L69) on the certified
+interval. It also proves a [forward bound](analysis/src/LorenzFlow.antt#L19)
+on any interval of existence starting at zero.
+
+$$
+x(t)^2+y(t)^2+(z(t)-38)^2\le 1371+\frac{5776}{3}t.
+$$
+
+Existence uses the standard [local existence and continuation theorems](https://www.math.chalmers.se/Math/Grundutb/GU/MMG511/V19/Nonlinear_Existence_Max_solutuions_Flows.pdf)
+outside AnTT. The polynomial field is locally Lipschitz. If a maximal
+solution had a finite forward endpoint, the bound above would keep it
+in a compact ball, so it could be extended. The solution is smooth and
+has bounded second derivatives on the certified interval.
+
 ## Torque-free rigid body
 
 Take a body with principal moments of inertia $(24,25,27)$ in consistent

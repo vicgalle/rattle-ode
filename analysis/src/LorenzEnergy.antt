@@ -1,0 +1,95 @@
+-- Energy estimate for the Lorenz equations. The xy and xz products
+-- cancel in the derivative of the squared distance, leaving only
+-- coefficients of the approximate path. No box for the solution is needed.
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌, ◌✕◌
+from convergence.LorenzCheck use epsilon, h
+from reals.Analysis.Deriv use Deriv, constant, identity, minus, plus, rises_at_most, scaled, times
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_field
+from reals.Field.CompleteField use In, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_refl, ≤_trans
+from reals.Field.Size use square_nonneg, zero-≤-one, ≤±-mul, ◌≤±◌
+from reals.Rational.Rat use ◌//◌
+
+abbrev pub fx : ℝ → ℝ → ℝ
+fx x y = whole 10 * (y - x)
+
+abbrev pub fy : ℝ → ℝ → ℝ → ℝ
+fy x y z = whole 28 * x - y - x * z
+
+abbrev pub fz : ℝ → ℝ → ℝ → ℝ
+fz x y z = x * y - rat (8 // 3) * z
+
+abbrev pub energy : ℝ → ℝ → ℝ → ℝ
+energy a b c = a * a + b * b + c * c
+
+abbrev pub rate : ℝ
+rate = rat (1 // 24)
+
+abbrev pub source : ℝ
+source = whole 768 * rat epsilon * rat epsilon
+
+pub cross : (a b k m : ℝ) → k ≤± m → whole 2 * k * a * b ≤ m * (a * a + b * b)
+cross a b k m hk =
+    lin (hk.0 ✕ square_nonneg (a - b) & hk.1 ✕ square_nonneg (a + b)) (reify atom)
+      unfold follows in tt
+
+forcing : (a r : ℝ)
+    → r ≤± rat epsilon
+    → 𝟘 - whole 2 * a * r ≤ rat (1 // 256) * (a * a) + whole 256 * rat epsilon * rat epsilon
+forcing a r hr =
+    lin (square_nonneg (a + whole 256 * r) & (≤±-mul _ _ _ _ hr hr).1) (reify atom)
+      unfold follows in tt
+
+-- Coordinates x,y,z belong to a real solution. p,q,r and their local
+-- derivatives i,j,k may come from any differentiable approximate curve.
+pub growth : (x y z p q r i j k : ℝ)
+    → q ≤± whole 6
+    → r ≤± whole 2
+    → i - rat h * fx p q ≤± rat epsilon
+    → j - rat h * fy p q r ≤± rat epsilon
+    → k - rat h * fz p q r ≤± rat epsilon
+    → let a = x - p in
+      let b = y - q in
+      let c = z - r in
+      whole 2 * (a * (fx x y * rat h - i) + b * (fy x y z * rat h - j) + c * (fz x y z * rat h - k))
+      ≤ rate * energy a b c + source
+growth x y z p q r i j k hq hr di dj dk =
+    let a = x - p in
+    let b = y - q in
+    let c = z - r in
+    let small : whole 38 - r ≤± whole 40 =
+      (lin (hr.1 & zero-≤-one ℝ) (reify atom) unfold follows in tt,
+        lin hr.0 (reify atom) unfold follows in tt) in
+    let mixed = cross a b _ _ small & cross a c _ _ hq in
+    let errors = forcing a _ di & forcing b _ dj & forcing c _ dk in
+    lin (mixed & errors & square_nonneg a & square_nonneg b & square_nonneg c) (reify atom)
+      unfold follows in tt
+
+-- Multiply E by 1 - u/24. This gives a rational Grönwall bound at every
+-- point of the segment, including the endpoint used to start the next one.
+weighted : (t e d : ℝ)
+    → In 𝟘 𝟙 t
+    → 𝟘 ≤ e
+    → d ≤ rate * e + source
+    → (𝟘 - rate) * e + (𝟙 - rate * t) * d ≤ source
+weighted t e d ht he hd =
+    let w : 𝟘 ≤ 𝟙 - rate * t = lin (ht.1 & zero-≤-one ℝ) (reify atom) unfold follows in tt in
+    lin (w ✕ hd & ht.0 ✕ he & ht.0) (reify atom) unfold follows in tt
+
+pub advance : {e d : ℝ → ℝ}
+    → Deriv 𝟘 𝟙 e d
+    → ((t : ℝ) → 𝟘 ≤ e t)
+    → ((t : ℝ) → In 𝟘 𝟙 t → d t ≤ rate * e t + source)
+    → (u : ℝ) → In 𝟘 𝟙 u
+    → e u ≤ rat (24 // 23) * (e 𝟘 + source)
+advance {e} {d} de positive estimate u hu =
+    let weight : Deriv 𝟘 𝟙 (λ t. 𝟙 - rate * t) (λ _. 𝟘 - rate * 𝟙) =
+      plus (constant 𝟙) (minus (scaled rate identity)) in
+    let rise =
+      rises_at_most (times weight de) source 𝟘 u (≤_refl _, zero-≤-one ℝ) hu hu.0
+        λ t ht.
+          let inside : In 𝟘 𝟙 t = (ht.0, ≤_trans _ _ _ ht.1 hu.1) in
+          let bound = weighted t _ _ inside (positive t) (estimate t inside) in
+          lin bound (reify atom) unfold follows in tt in
+    lin (rise & hu.1 ✕ positive u & hu.1) (reify atom) unfold follows in tt

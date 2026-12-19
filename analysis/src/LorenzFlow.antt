@@ -1,0 +1,108 @@
+-- Bounds intrinsic to the differential equation, independent of the RK4
+-- trace. The forward estimate works on any interval of existence.
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌, ◌✕◌
+from convergence.Lorenz use Solution, stop
+from convergence.LorenzEnergy use cross, energy, fx, fy, fz
+from reals.Analysis.Deriv use
+    Deriv, after, antitone, constant, identity, minus, plus, rises_at_most, scaled, times
+from reals.Analysis.Exp use exp, exp-pos, exp_deriv, exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use In, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use not-≤_of_<, ≤_antisymm, ≤_of_not-lt, ≤_refl, ≤_trans
+from reals.Field.Size use mul_cancel, square_nonneg, zero-≤-one, ◌≤±◌
+from reals.Field.Strict use square-pos
+from reals.Rational.Rat use ◌//◌
+from std.Logic use inl, inr
+from std.Path use ◌≡◌
+
+pub forward : (b : ℝ) (x y z : ℝ → ℝ)
+    → (x 𝟘 ≡ 𝟙) × (y 𝟘 ≡ 𝟙) × (z 𝟘 ≡ 𝟙)
+    → Deriv 𝟘 b x (λ t. fx (x t) (y t))
+    → Deriv 𝟘 b y (λ t. fy (x t) (y t) (z t))
+    → Deriv 𝟘 b z (λ t. fz (x t) (y t) (z t))
+    → (t : ℝ) → In 𝟘 b t
+    → energy (x t) (y t) (z t - whole 38) ≤ whole 1371 + rat (5776 // 3) * t
+forward b x y z (ix, iy, iz) dx dy dz t ht =
+    let shifted = plus dz (minus (constant (whole 38))) in
+    let dv = plus (plus (times dx dx) (times dy dy)) (times shifted shifted) in
+    let rise =
+      rises_at_most dv (rat (5776 // 3)) 𝟘 t
+        (≤_refl _, lin (ht.0 & ht.1) (reify atom) unfold follows in tt) ht ht.0
+        λ u _.
+          lin (square_nonneg (x u) & square_nonneg (y u) & square_nonneg (z u - whole 19))
+            (reify atom) unfold follows in tt in
+    lin (rw (ix, iy, iz) at rise) (reify atom) unfold follows in tt
+
+small : (a : ℝ) → a * a ≤ whole 1612 → a ≤± whole 41
+small a h = (lin (square_nonneg (a + whole 41) & h) (reify atom) unfold follows in tt,
+    lin (square_nonneg (a - whole 41) & h) (reify atom) unfold follows in tt)
+
+-- A nonnegative squared distance starting at zero cannot increase
+-- if its derivative is at most 82 times its current value.
+gronwall : {e d : ℝ → ℝ}
+    → Deriv 𝟘 stop e d
+    → e 𝟘 ≤ 𝟘
+    → ((u : ℝ) → In 𝟘 stop u → d u ≤ whole 82 * e u)
+    → (t : ℝ) → In 𝟘 stop t
+    → e t ≤ 𝟘
+gronwall {e} {d} de start rate t ht =
+    let k = neg (whole 82) in
+    let w = after (exp_deriv (neg (whole 11)) 𝟘) (scaled k identity) λ u hu.
+      (lin hu.1 (reify atom) unfold follows in tt, lin hu.0 (reify atom) unfold follows in tt) in
+    let fall =
+      antitone (times w de) 𝟘 t (≤_refl _, lin (zero-≤-one ℝ) (reify atom) unfold follows in tt) ht
+        ht.0
+        λ u hu.
+          let h = rate u (hu.0, ≤_trans _ _ _ hu.1 ht.1) in
+          lin (exp_nonneg (k * u) ✕ h) (reify atom) unfold follows in tt in
+    mul_cancel (exp (k * t)) _ _ (not-≤_of_< _ _ (exp-pos _))
+      (lin (fall & exp_nonneg (k * 𝟘) ✕ start) (reify atom) unfold follows in tt)
+
+equal : (p q : ℝ) → (p - q) * (p - q) ≤ 𝟘 → p ≡ q
+equal p q h =
+    let a : p - q ≤ 𝟘 = ≤_of_not-lt _ _ λ k. not-≤_of_< _ _ (square-pos _ (inr k)) h in
+    let b : 𝟘 ≤ p - q = ≤_of_not-lt _ _ λ k. not-≤_of_< _ _ (square-pos _ (inl k)) h in
+    ≤_antisymm _ _ (lin a (reify atom) unfold follows in tt)
+      (lin b (reify atom) unfold follows in tt)
+
+pub unique : (x y z p q r : ℝ → ℝ)
+    → Solution x y z
+    → Solution p q r
+    → (t : ℝ) → In 𝟘 stop t
+    → (x t ≡ p t) × (y t ≡ q t) × (z t ≡ r t)
+unique x y z p q r f g t ht =
+    let a = plus f.first (minus g.first) in
+    let b = plus f.second (minus g.second) in
+    let c = plus f.third (minus g.third) in
+    let de = plus (plus (times a a) (times b b)) (times c c) in
+    let bound =
+      gronwall de
+        (rw (f.initial.0, f.initial.1, f.initial.2, g.initial.0, g.initial.1, g.initial.2)
+          (lin (zero-≤-one ℝ) (reify atom) unfold follows in tt))
+        (λ u hu.
+          let v = forward stop p q r g.initial g.first g.second g.third u hu in
+          let box = v & hu.1 & square_nonneg (p u) in
+          let hr =
+            small (whole 38 - r u)
+              (lin (box & square_nonneg (q u)) (reify atom) unfold follows in tt) in
+          let hq =
+            small (q u)
+              (lin (box & square_nonneg (r u - whole 38)) (reify atom) unfold follows in tt) in
+          let i = x u - p u in
+          let j = y u - q u in
+          let k = z u - r u in
+          lin
+            (cross i j _ _ hr
+              & cross i k _ _ hq
+              & square_nonneg i
+              & square_nonneg j
+              & square_nonneg k)
+            (reify atom) unfold follows in tt)
+        t ht in
+    let i = square_nonneg (x t - p t) in
+    let j = square_nonneg (y t - q t) in
+    let k = square_nonneg (z t - r t) in
+    (equal _ _ (lin (bound & j & k) (reify atom) unfold follows in tt),
+      equal _ _ (lin (bound & i & k) (reify atom) unfold follows in tt),
+      equal _ _ (lin (bound & i & j) (reify atom) unfold follows in tt))

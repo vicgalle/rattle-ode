@@ -109,6 +109,11 @@ def evaluate():
         ("analysis/src/Checks.antt", "example", "Two steps (midpoint, RK4)"),
         ("analysis/src/Examples.antt", "fixed", "Growth (midpoint, RK4, DP5)"),
         (
+            "analysis/src/Lorenz.antt",
+            "demo",
+            "Lorenz ((x, y, z) at t=1/8, absolute radius)",
+        ),
+        (
             "analysis/src/TopCertificate.antt",
             "demo",
             "Euler top (y at 70/64, y at 71/64, absolute radius)",
@@ -193,6 +198,27 @@ parsed = elim (parse_items source tt) [ accepted _ ↦ true | refused _ ↦ fals
 # Each mutant must reach the intended theorem and be rejected there.
 # Parse errors, timeouts and exhausted kernel budgets do not count.
 MUTATIONS = (
+    (
+        "analysis/src/Lorenz.antt",
+        "598678 // 100000",
+        "598679 // 100000",
+        "analysis/src/Lorenz.antt",
+        "endpoint",
+    ),
+    (
+        "lab/specs/Lorenz.antt",
+        "rho = fin false 7 (pos 2)",
+        "rho = fin false 29 (pos 0)",
+        "analysis/src/LorenzCheck.antt",
+        "block0",
+    ),
+    (
+        "analysis/src/LorenzCheck.antt",
+        "epsilon = 1 // 100000000",
+        "epsilon = 1 // 10000000000",
+        "analysis/src/LorenzCheck.antt",
+        "block0",
+    ),
     (
         "lab/specs/Top.antt",
         "mul binary64 h (mul binary64 p.2 p.0)",
