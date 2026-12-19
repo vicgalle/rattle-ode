@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 
 from cases import HERE, OUT
+import fixed_ulp
 from ode_oracle import catalog, encoding
 from certificate import (
     LIMIT,
@@ -97,6 +98,34 @@ THEOREMS = [
     "LocalStorage.classify",
     "LocalStorage.all_budgets",
     "LocalStorage.determine",
+    "OneUlp.count_states",
+    "OneUlp.correct",
+    "OneUlp.distinct",
+    "OneUlp.admitted",
+    "OneUlp.complete",
+    "OneUlp.classify",
+    "OneUlp.class_bound",
+    "OneUlp.decode_class",
+    "OneUlp.required_codes",
+    "OneUlp.storage",
+    "OneUlp.optimal",
+    "OneBytes.bytes",
+    "OneBytes.legal",
+    "OneBytes.loaded",
+    "OneCheck.scalar",
+    "OneCheck.verified",
+    "OneCheck.specialize",
+    "HalfUlp.lattice",
+    "HalfUlp.condition",
+    "HalfUlp.relax",
+    "HalfUlp.strict",
+    "HalfUlp.prove",
+    "Supplement.recover_code",
+    "Supplement.sufficient",
+    "Supplement.witnesses",
+    "Supplement.storage",
+    "Supplement.four",
+    "Supplement.symbols",
 ]
 
 
@@ -106,7 +135,7 @@ def make_module(job):
     module = ("Extra" if extra else "") + name.title() + label.title()
     key = name + "-" + label
     if extra:
-        proof, _ = verified_source(case, record)
+        proof, data = verified_source(case, record)
         ticks = label != "fixed"
         possible = "feasible_grid"
         steps = record["steps"]
@@ -127,6 +156,19 @@ def make_module(job):
     if ticks:
         proof = with_reference_checks(proof, steps, record["minimum"])
         tests += ["spacing", "best", "nearest", "optimal_margin"]
+        if label == "ulp":
+            proof = (
+                "use conformance.HalfUlp as Half\n"
+                + proof
+                + f"""
+pub boundary : Half.Boundary problem table {steps} example
+boundary = Half.prove problem table {steps} example certified spacing tt
+"""
+            )
+            tests.append("boundary")
+            if extra:
+                proof = fixed_ulp.with_table(proof, fixed_ulp.pack(data), steps)
+                tests += ["exact_bytes", "one_ulp"]
     else:
         tests.append(possible)
     (path / (module + ".antt")).write_text(proof)

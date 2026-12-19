@@ -738,21 +738,79 @@ same tick interval.
 
 ### How much information does a test need?
 
-A meter needs more than a nearest binary64 value to answer all
-possible queries. These are sharp worst-case widths per independent
-scalar.
+These are sharp worst-case widths for a fixed-size code per independent
+scalar. The decoder sees a finite binary64 candidate, the code and, for
+a meter, an unsigned 64-bit budget. Only the second row lets it see
+the nearest binary64 reference as well.
 
 | Metric | Minimum width | Queries needed for the lower bound |
 | --- | ---: | --- |
+| One ULP | 65 bits | Only the one-ULP test |
+| One ULP, keeping a supplied nearest double | 2 extra bits | Only the one-ULP test |
 | Local spacing | 78 bits | Ticks 0 through 8,192, inclusive |
 | Absolute | 116 bits | Budgets no larger than $2^{61}$ ticks |
 
-The decoder sees the metric, a fixed-width code, a finite binary64
-candidate and an unsigned 64-bit budget. No other information about
-the target is available. The upper bounds cover **every** supported
-budget. The lower bounds do not apply to a single prescribed tolerance
-or to compression using relationships between samples. All the
-distinguishing targets can occur as rational initial data for $z'=0$.
+The meter upper bounds cover **every** supported budget. These lower
+bounds allow all supported targets, including exactly representable
+values. They say nothing about compression that exploits a particular
+equation or relationships between samples. The distinguishing targets
+can all occur as rational initial data for $z'=0$.
+
+#### One ULP
+
+For $\lvert y\rvert\lt 2^{1024}$, which finite words $x$ satisfy
+$\lvert x-y\rvert\le\mathrm{ulp}(y)$? Merge the two zeros. Number
+the nonnegative binary64 values from zero to $J=2047\cdot 2^{52}-1$
+by their magnitude bits. For $y>0$ the possibilities are
+
+* $J$ adjacent pairs, one per gap,
+* $J-1$ triples of consecutive values,
+* 2,045 sets of four, one at each power where the spacing doubles,
+* the largest finite value alone when the target lies beyond it.
+
+For example, at 1 the test accepts two predecessors, 1 itself and one
+successor. At the midpoint between 1 and its successor it accepts
+only one predecessor, 1 and the successor. This realizes the triple
+centered on 1. Negative targets give the reflected sets. Zero accepts
+zero and both smallest nonzero magnitudes. This gives
+
+$$
+2(2J+2045)+1=2^{65}-2^{54}+4087
+$$
+
+distinct tests. [OneUlp](oracle/theory/src/OneUlp.antt) constructs a
+target for each, proves that equal tests have equal class numbers and
+derives the 65-bit lower bound. For ordinary pairs and triples the
+reader checks $\lvert 2m-r\rvert\le 2$ for the candidate magnitude
+index $m$ and the stored rank $r$. It checks the sign separately,
+allowing either sign for a zero target or candidate. Higher ranks
+handle the singletons and four-value cases.
+
+[OneBytes](oracle/theory/src/OneBytes.antt) proves that reading the
+packed table recovers the ranks and signs. The first $8n$ bytes are
+little-endian ranks, followed by $\lceil n/8\rceil$ sign bytes, low bit
+first. [OneCheck.specialize](oracle/theory/src/OneCheck.antt) connects
+the IVP proof to the [reader contract](oracle/one/specs/Lib.antt).
+For any input bytes, it gives a pass exactly when the length is right
+and every scalar is finite and within one ULP. On a correctly sized
+failing file, it identifies the first violation and proves every
+earlier scalar passed.
+
+#### Keeping a nearest double
+
+[Supplement.sufficient](oracle/theory/src/Supplement.antt) recovers the
+same test using a supplied nearest finite word and one of four symbols.
+Usually the rank is twice the reference magnitude index or differs by
+one. A fourth symbol handles spacing changes and a tie with the next
+word. A zero reference has separate symbols for small targets on
+either side.
+
+One bit fails even without ties. Each of $3/2$ and $3/2\pm 2^{-54}$
+rounds to $3/2$, yet each has a different one-ULP test. If either
+nearest word is allowed at a tie, all four symbols can be necessary.
+With $u=2^{-52}$ the targets $1+ju/4$ for $j=2,3,4,5$ all admit
+$1+u$ as a nearest word. Their tests are distinct. At $j=2$ ties to
+even would choose 1. See `Supplement.storage` and `Supplement.symbols`.
 
 #### Local spacing
 
@@ -841,7 +899,7 @@ probes then force equality, a contradiction. `Storage.represent`
 checks the binary64 words, `Storage.required_codes` proves the count
 and `Storage.storage` gives the width bound.
 
-The shipped reader uses two 64-bit words per sample. That layout
+The meter uses two 64-bit words per sample. That layout
 also carries a scale for local-spacing tests and supports direct
 indexing. A separate [packing utility](oracle/README.md#store-a-meter-table)
 implements the two shorter encodings for transport.
@@ -863,6 +921,22 @@ test at $k+m$. This works in both directions. Conversely, try $r$
 itself as the candidate at $k=0$. Any such margin must cover its
 true error. So the minimum certified score is also the least uniform
 margin attainable by any binary64 reference, when it is in range.
+
+[HalfUlp.prove](oracle/theory/src/HalfUlp.antt) gives a sharper answer
+at multiples of half an ULP. Suppose **each** reference error is
+strictly below half a local spacing and both tests use the exact
+solution's scale. Write $C$ for the true score, $R$ for the reference
+score and $k$ for a supported multiple of 4,096 ticks. Then
+
+$$
+R < k \quad\Longrightarrow\quad C\le k \quad\Longrightarrow\quad R\le k .
+$$
+
+Only $R=k$ can be ambiguous, and then the reference may pass a file
+that should fail. A reference score above $k$ proves failure. The
+proof uses the fact that nearby binary64 candidates lie on a lattice
+of half-ULP multiples. `HalfUlp.condition` checks the strict assumption
+even if rounding the error up to whole ticks gives 4,096.
 
 [Receipt.prove](oracle/theory/src/Receipt.antt) checks a concrete list
 of words. It establishes the byte scanner's postcondition, the true

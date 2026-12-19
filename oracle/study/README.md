@@ -46,6 +46,27 @@ includes all runs and distinct files. In particular, the absence of
 false failures at these powers of two does not extend to intermediate
 budgets.
 
+### What happened at one ULP?
+
+Of the 624 distinct files, 12 came in below one ULP against the
+rounded reference and 566 came in above it. Those 578 verdicts
+were correct. The 46 files **exactly on the boundary** split into
+31 genuine passes and 15 failures. Among files rejected by both
+tests, rounding delayed the first failure in 137 cases.
+[Try the Brusselator](../README.md#find-the-first-error-over-one-ulp)
+or see the [per-grid counts](results/one_ulp.csv) and
+[first failure in every run](results/one_ulp_runs.csv). Indices
+start at zero. The number of entries marks a passing file.
+
+The direction has a [proof](../theory/src/HalfUlp.antt). Each reference
+value on these grids lies strictly within half a local spacing of the
+solution. Under that condition, at any supported multiple of half
+an ULP, only a rounded-reference error equal to the budget can
+change the verdict. The reference can accept a bad file. It cannot
+reject a good one. This holds for future submissions too, provided
+both tests use the spacing at the true sample. The 1.953125 ULP
+example above uses a budget between such multiples.
+
 ### All possible budgets
 
 Let $C$ be the true score and $R$ the score against a nearest double,
@@ -220,7 +241,7 @@ On an Intel Xeon Silver 4214, for the nine initial full-state fixed
 tests, proposing one table took 3.13–4.33 seconds and checking it from
 source took 14.14–15.41 seconds. For the six meters the corresponding
 ranges were 3.07–4.46 and 14.49–16.64 seconds. Each value is the
-median of three runs. A table occupies 16 bytes per scalar. The
+median of three runs. The general reader uses 16 bytes per scalar. The
 [storage proofs](../../THEOREMS.md#how-much-information-does-a-test-need)
 give sharp widths of 78 bits per independent local-spacing entry and
 116 bits per absolute entry. [Packing](../README.md#store-a-meter-table)
@@ -242,9 +263,33 @@ Our additional work proves the behavior for arbitrary input words and
 checks the reader's implementation. [Raw measurements](results/timings.json)
 include the timings and executable digests.
 
+### Three ways to test at one ULP
+
+We timed full scans of the same passing reference file on each of
+the 12 grids. We computed two inclusive cutoffs per scalar directly
+from the CAPD-MP endpoints and checked them against the packed test.
+The meter answers the same question by comparing the score to 8,192
+ticks. It also reports the score for use with other budgets.
+
+| Reader | Total table bytes | Time per scalar in ns |
+| --- | ---: | ---: |
+| Two inclusive cutoffs | 195,920 | 1.575–1.988 |
+| Packed one-ULP test | 99,498 | 2.891–3.454 |
+| Local-spacing meter | 195,920 | 12.992–15.289 |
+
+Two cutoffs gave the fastest scan. The packed reader used roughly
+half the space. If the nearest doubles are already available, a
+[two-bit supplement](../README.md#keep-an-existing-reference-file)
+occupies 3,065 additional bytes across the 12 grids. We restored the
+packed table exactly on each grid. The times exclude restoration.
+The [timing record](results/one_ulp_timings.json) contains all nine
+batches per grid and executable and input digests. Each batch visits
+over a million scalars by repeating an in-memory scan on one pinned
+CPU. The ranges above use the median batch on each grid.
+
 ## Reproduce
 
-From `rattle/examples/ode` with Python 3.10 or later, the first five
+From `rattle/examples/ode` with Python 3.10 or later, the first six
 commands only use the standard library. The last requires [both AnTT
 kernels on Linux](../../VERIFICATION.md#rechecking-the-mathematics).
 
@@ -254,11 +299,12 @@ python3 -B "$study/verify.py"
 python3 -B "$study/validate.py"
 python3 -B "$study/ranges.py"
 python3 -B "$study/residuals.py"
+python3 -B "$study/one_ulp.py"
 python3 -B "$study/pack.py"
 python3 -B "$study/recheck.py" --jobs 8 --compare "$study/results/statements.json"
 ```
 
-Both kernels checked 1,362 modules in this replay. The 1,348 selected
+Both kernels checked 1,368 modules in this replay. The 1,415 selected
 statements include 1,095 individual [file attestations](../theory/src/Receipt.antt).
 The [statement hashes](results/statements.json) identify each one by
 problem, mode and the first 16 hexadecimal digits of the input SHA-256.
@@ -267,6 +313,9 @@ problem, mode and the first 16 hexadecimal digits of the input SHA-256.
 extended tables, scores and MPFR comparisons. Pass `--binary PATH` to
 also invoke the native reader on the 2,187 inputs. `ranges.py` checks
 the deduplicated analysis. `residuals.py` runs the correction experiment.
+`one_ulp.py` reconstructs the cutoffs, packed tables, supplements and
+timed inputs. Add `--binary ../../bazel-bin/examples/ode/oracle/one/oneulp`
+to check all 795 runs with the native packed reader.
 `pack.py` regenerates the packaged bytes and tests the
 shorter encodings on all 21 meter tables.
 `recheck.py` rebuilds the formal projects in a temporary directory.
@@ -291,7 +340,7 @@ taskset -c "$cpu" python3 -B "$study/collect.py" "$out/extra" --extra
 
 Use the [CAPD revision and toolchain](../../experiments/README.md#repeat-the-timings)
 with multiprecision enabled, MPFR 4.2.2 and GMP 6.3.0. Build the
-[Rattle executable](../README.md#try-it) first.
+[Rattle executables](../README.md#try-it) first.
 
 ```sh
 git clone --branch v6.0.0 --depth 1 https://github.com/CAPDGroup/CAPD.git "$work/capd"
@@ -301,6 +350,7 @@ config="$work/build/bin/capd-config"
 g++ $("$config" --cflags) "$study/mp.cpp" $("$config" --libs) -lmpfr -lgmp -o "$work/multi"
 g++ $("$config" --cflags) "$study/suite.cpp" $("$config" --libs) -lmpfr -lgmp -o "$work/extended"
 binary=../../bazel-bin/examples/ode/oracle/oracle
+one=../../bazel-bin/examples/ode/oracle/one/oneulp
 taskset -c "$cpu" python3 -B "$study/run.py" --binary "$binary" --mp "$work/multi" --out "$out" --traces "$out"
 python3 -B "$study/verify.py" --out "$out" --write
 python3 -B "$study/intervals.py" --binary "$work/extended" --out "$out/extended-mp"
@@ -310,6 +360,9 @@ python3 -B "$study/coverage.py" --times 4 --auto --out "$out/horizon.csv"
 python3 -B "$study/extend.py" --jobs 3 --profiles "$out" --out "$out/extended.json"
 python3 -B "$study/validate.py" --binary "$binary" --out "$out" --write
 python3 -B "$study/ranges.py" --out "$out" --write
+python3 -B "$study/residuals.py" --out "$out" --write
+taskset -c "$cpu" python3 -B "$study/one_ulp.py" --out "$out" --binary "$one" --baseline "$binary" --timings "$out/one_ulp_timings.json"
+python3 -B "$study/one_ulp.py" --out "$out" --binary "$one" --write
 python3 -B "$study/recheck.py" --jobs 8 --out "$out" --hashes "$out/statements.json"
 ```
 

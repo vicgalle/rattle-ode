@@ -9,7 +9,8 @@
     "RattleIeee": "../../../../logic/semantics/ieee",
     "RattleSep": "../../../../logic/sep",
     "std": "../../../../../antt/lib",
-    "reals": "../../../../../antt/lib/reals"
+    "reals": "../../../../../antt/lib/reals",
+    "oneulp": "../one"
   },
   "native-extensions": [
     "nat"

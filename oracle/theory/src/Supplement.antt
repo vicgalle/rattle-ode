@@ -1,0 +1,253 @@
+-- Keeping the nearest double is a different constraint. A two-bit
+-- field recovers the exact one-ULP test for every possible nearest word.
+-- One bit cannot do this even at an ordinary positive reference value.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleFloats.Value use IsFinite
+from conformance.Closest use Nearest, check, nearest
+from conformance.LocalStorage use
+    Good, cell, certified, data_of, decision, end, index, local, query, shape, side_of, units,
+    valid, value, word
+from conformance.OneUlp use Agree, Zone, class_of, classify, code, correct, inside, narrow, rank
+from conformance.Order use bits, digit, finite
+from conformance.Spacing use Binade, calibrate, recognize
+from conformance.Storage use Fits, cardinality
+from conformance.Target use Target
+from conformance.Ticks use tick
+from conformance.Window use Window, error
+from native.Bool use eqb, leb
+from native.Nat use pow-le-pow_right
+from native.Rat.Dec use T
+from oneulp use accepts, limit, sign, top
+from oracle use key, last, level, price
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use ◌≤◌ as ◌≤r◌
+from reals.Field.FieldLaws use ≤_trans
+from std.Bool use cond, true
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Path use refl, subst, sym, ◌≡◌
+
+-- Usually the magnitude rank is twice the reference magnitude word,
+-- possibly displaced by one. The fourth symbol covers the power-of-two
+-- case and one extra possibility at a tie with its successor.
+abbrev pub extra : ℕ → ℕ → ℕ → ℕ
+extra s r b =
+    let m = b % sign in
+    cond (eqb m 0) (cond (eqb r 0) 0 (1 + s))
+      (cond (eqb r (2 * m)) 0 (cond (eqb r (2 * m + 1)) 1 (cond (eqb (r + 1) (2 * m)) 2 3)))
+
+abbrev pub recover : ℕ → ℕ → ℕ × ℕ
+recover b c =
+    let m = b % sign in
+    let r = 2 * m in
+    let other = cond (eqb (m % digit) 0) (2 * top + m / digit - 1) (r - 2) in
+    cond (eqb m 0) (cond (eqb c 0) (0, 0) (c - 1, 1))
+      (b / sign, cond (eqb c 0) r (cond (eqb c 1) (r + 1) (cond (eqb c 2) (r - 1) other)))
+
+abbrev nearest_index : ℕ → ℕ
+nearest_index z = let m = (z + 8192) / 16384 in cond (leb m top) m top
+
+abbrev budget : ℕ → ℕ
+budget z = cond (leb (suc end) z) 8192 (cond (eqb (z % 16384) 0) 0 4096)
+
+attained : (s z : ℕ) → Good s z → price (cell s z) (word s (nearest_index z)) ≤ budget z
+attained s z h =
+    let m = nearest_index z in
+    let a : Zone z m = grind_qf only h in
+    let v : m ≤ top = grind_qf in rw (units s z h, inside s z s m h h.0 v a, data_of s z h) grind_qf
+
+bound : (w : Window) (y : ℝ)
+    → Target w y
+    → Binade (level w) y
+    → (b : ℕ) → b ≤ last
+    → Nearest y b
+    → price w b ≤ budget (index w)
+bound w y t unit b size near =
+    let s = side_of w in
+    let z = index w in
+    let d = shape w y t (recognize w y t unit) in
+    let m = nearest_index z in
+    let v = valid s m d.0.0 grind_qf in
+    let k : budget z ≤ last = grind_qf in
+    let p : price w (word s m) ≤ budget z =
+      subst (λ u. price u (word s m) ≤ budget z) d.1 (attained s z d.0) in
+    let q = (decision w y t _ v.0 v.1 _ k).0 p in
+    (decision w y t b size near.0 _ k).1 (≤_trans _ _ _ (near.1 _ v.0 v.1) q)
+
+interval : (s z t m : ℕ)
+    → Good s z
+    → t ≤ 1
+    → m ≤ top
+    → price (cell s z) (word t m) ≤ budget z
+    → recover (word t m) (extra s (rank z) (word t m)) ≡ (s, rank z)
+interval s z t m h u v known =
+    let b = word t m in
+    let f = valid t m u v in
+    let pass = (query s z b 8192 h f.0 f.1 omega).0 (grind_qf only known) in
+    let a = narrow s z t m h u v pass in
+    let q = rw (units s z h, inside s z t m h u v a, data_of s z h) at known in
+    let c = extra s (rank z) b in
+    let first : (recover b c).0 ≡ s = grind_qf only (h, u, v, a, q) in
+    let second : (recover b c).1 ≡ rank z = grind_qf only (h, u, v, a, q) in
+    λ i. (first i, second i)
+
+abbrev pub encode : Window → ℕ → ℕ
+encode w b = extra (code w).0 (code w).1 b
+
+abbrev pub answer : ℕ → ℕ → ℕ → Type 0
+answer b c x = accepts (recover b c).0 (recover b c).1 x ≡ true
+
+pub recover_code : (w : Window) (y : ℝ)
+    → Target w y
+    → Binade (level w) y
+    → (b : ℕ) → b ≤ last
+    → Nearest y b
+    → (encode w b < 4) × (recover b (encode w b) ≡ code w)
+recover_code w y t unit b size near =
+    let s = side_of w in
+    let z = index w in
+    let d = shape w y t (recognize w y t unit) in
+    let f = finite b size near.0 in
+    let e : word (b / sign) (b % sign) ≡ b = omega in
+    let q : price (cell s z) (word (b / sign) (b % sign)) ≤ budget z =
+      subst (λ x. price (cell s z) x ≤ budget z) (sym e)
+        (subst (λ v. price v b ≤ budget z) (sym d.1) (bound w y t unit b size near)) in
+    let k = interval s z (b / sign) (b % sign) d.0 omega (grind_qf only f) q in
+    (grind_qf only d.0, subst (λ x. recover x (extra s (rank z) x) ≡ (s, rank z)) e k)
+
+pub sufficient : (w : Window) (y : ℝ)
+    → Target w y
+    → Binade (level w) y
+    → (b : ℕ) → b ≤ last
+    → Nearest y b
+    → (x : ℕ) → x ≤ last
+    → IsFinite (bits x)
+    → answer b (encode w b) x ↔ (error y x ≤r tick (level w) 8192)
+sufficient w y t unit b size near x fit f =
+    rw (recover_code w y t unit b size near).1 (correct w y t unit x fit f)
+
+-- Three targets share the same nearest word 1.5. The outer two are
+-- one quarter of a spacing to either side. Their one-ULP tests accept
+-- different intervals even though the same reference word is supplied.
+abbrev pub middle : ℕ
+middle = 4609434218613702656
+
+abbrev position : ℕ → ℕ
+position i = middle * 16384 - 4096 + i * 4096
+
+abbrev example : ℕ → Window
+example i = cell 0 (position i)
+
+abbrev reference : ℕ → ℝ
+reference i = value 0 (position i)
+
+pub witnesses : (i : ℕ)
+    → i < 3
+    → Target (example i) (reference i)
+      × Binade (level (example i)) (reference i)
+      × Nearest (reference i) middle
+      × (class_of (example i) ≡ limit + 2 * middle - 1 + i)
+witnesses i h =
+    let g : Good 0 (position i) = omega in
+    let t = certified 0 (position i) g in
+    let cases : (i ≡ 0) ⊎ ((i ≡ 1) ⊎ (i ≡ 2)) = omega in
+    let near : Nearest (reference i) middle =
+      let checked : T (check (example i) (key middle)) = elim cases [
+        | inl a ↦ rw a tt
+        | inr side ↦ elim side [ inl a ↦ rw a tt | inr a ↦ rw a tt ]
+      ] in
+      nearest (example i) (key middle) checked _ t in
+    (t, calibrate true _ _ t (local _ _ g), near,
+      elim cases [
+        | inl a ↦ rw a refl
+        | inr side ↦ elim side [ inl a ↦ rw a refl | inr a ↦ rw a refl ]
+      ])
+
+-- If either nearest word is allowed at a tie, some reference words
+-- actually need all four symbols. Let u be the ULP of 1. The targets
+-- 1 + j*u/4, j=2,3,4,5, all admit the reference 1+u. For j=2,3
+-- the reference rounds upward in both cases but only j=2 admits 1-u/2.
+abbrev pub successor : ℕ
+successor = 4607182418800017409
+
+abbrev near_one : ℕ → ℕ
+near_one i = successor * 16384 - 8192 + i * 4096
+
+pub four : (i : ℕ)
+    → i < 4
+    → Target (cell 0 (near_one i)) (value 0 (near_one i))
+      × Binade (level (cell 0 (near_one i))) (value 0 (near_one i))
+      × Nearest (value 0 (near_one i)) successor
+      × (class_of (cell 0 (near_one i)) ≡ limit + 2 * successor - 2 + i)
+four i h =
+    let g : Good 0 (near_one i) = omega in
+    let t = certified 0 (near_one i) g in
+    let cases : ((i ≡ 0) ⊎ (i ≡ 1)) ⊎ ((i ≡ 2) ⊎ (i ≡ 3)) = omega in
+    let near : Nearest (value 0 (near_one i)) successor =
+      let checked : T (check (cell 0 (near_one i)) (key successor)) = elim cases [
+        | inl side ↦ elim side [ inl a ↦ rw a tt | inr a ↦ rw a tt ]
+        | inr side ↦ elim side [ inl a ↦ rw a tt | inr a ↦ rw a tt ]
+      ] in
+      nearest _ (key successor) checked _ t in
+    (t, calibrate true _ _ t (local _ _ g), near,
+      elim cases [
+        | inl side ↦ elim side [ inl a ↦ rw a refl | inr a ↦ rw a refl ]
+        | inr side ↦ elim side [ inl a ↦ rw a refl | inr a ↦ rw a refl ]
+      ])
+
+-- Any exact decoder preserving the supplied nearest word must
+-- distinguish every test in a family sharing that reference.
+mod _ (n b : ℕ) (at_pos : ℕ → ℕ) where
+  abbrev w : ℕ → Window
+  w i = cell 0 (at_pos i)
+
+  abbrev y : ℕ → ℝ
+  y i = value 0 (at_pos i)
+
+  abbrev pub Correct : (ℕ → ℕ) → (ℕ → ℕ → ℕ → Type 0) → Type 0
+  Correct f decode =
+      (i : ℕ)
+      → i < n
+      → Nearest (y i) b
+      → (x : ℕ) → x ≤ last
+      → IsFinite (bits x)
+      → decode b (f i) x ↔ (error (y i) x ≤r tick (level (w i)) 8192)
+
+  required : (base : ℕ)
+      → ((i : ℕ)
+          → i < n
+          → Target (w i) (y i)
+            × Binade (level (w i)) (y i)
+            × Nearest (y i) b
+            × (class_of (w i) ≡ base + i))
+      → (f : ℕ → ℕ) (decode : ℕ → ℕ → ℕ → Type 0) → Correct f decode
+      → (m : ℕ) → Fits n m f
+      → n ≤ m
+  required base examples f decode good m fit =
+      let distinct : (i j : ℕ) → i < n → j < n → f i ≡ f j → i ≡ j = λ i j u v same.
+        let a = examples i u in
+        let z = examples j v in
+        let tests : Agree (w i) (y i) (w j) (y j) = λ x k h.
+          let d = good i u a.2 x k h in
+          let e = good j v z.2 x k h in
+          (λ ok. e.0 (rw same at (d.1 ok)), λ ok. d.0 (rw (← same) at (e.1 ok))) in
+        let eq = (classify _ _ _ _ a.0 z.0 a.1 z.1).0 tests in omega only (a.3, z.3, eq) in
+      cardinality n m f fit distinct
+
+pub storage : (f : ℕ → ℕ) (decode : ℕ → ℕ → ℕ → Type 0)
+    → Correct 3 middle position f decode
+    → (width : ℕ) → Fits 3 (2 ^ width) f
+    → 2 ≤ width
+storage f decode good width fit =
+    let need = required 3 middle position (limit + 2 * middle - 1) witnesses f decode good _ fit in
+    let cases : (width ≤ 1) ⊎ (2 ≤ width) = omega in
+    elim cases [
+      | inl tiny ↦ absurd (omega only (need, pow-le-pow_right {n = 2} omega tiny))
+      | inr enough ↦ enough
+    ]
+
+pub symbols : (f : ℕ → ℕ) (decode : ℕ → ℕ → ℕ → Type 0)
+    → Correct 4 successor near_one f decode
+    → (m : ℕ) → Fits 4 m f
+    → 4 ≤ m
+symbols = required 4 successor near_one (limit + 2 * successor - 2) four

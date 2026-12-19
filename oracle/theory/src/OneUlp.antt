@@ -1,0 +1,367 @@
+-- Exactly one ULP, a single budget. The set of passing binary64
+-- values is an interval of one, two, three or four distinct values.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleFloats.Value use IsFinite
+from conformance.LocalStorage use
+    Between, Good, Pass, Valid, bin, cell, certified, convex, data_of, decision, edge, end, hit,
+    index, local, query, shape, side_of, ticks, units, valid, value, word
+from conformance.Order use bits, digit, finite
+from conformance.Spacing use Binade, calibrate, recognize
+from conformance.Storage use Fits, cardinality
+from conformance.Target use Target
+from conformance.Ticks use tick
+from conformance.Window use Window, error
+from native.Bool use eqb, leb
+from native.Nat use pow-le-pow_right
+from oneulp use accepts, limit, pivot, sign, top
+from oracle use last, level, mag, power, price
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use ◌≤◌ as ◌≤r◌
+from std.Bool use cond, true, ◌&&◌
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- Coordinates z are half ticks along the magnitude axis. Except
+-- for transitions between binades each gap has size 16384.
+abbrev base : ℕ → ℕ
+base z = (bin z + 1) * digit
+
+abbrev pub rank : ℕ → ℕ
+rank z =
+    let a = z / 16384 in
+    let d = z % 16384 in
+    cond (leb end z) (cond (eqb end z) (2 * top - 1) (2 * top)) (
+      cond (leb 1 (bin z) && eqb a (base z))
+        (cond (eqb d 0) (2 * top + bin z) (cond (leb d 8192) (2 * a) (2 * a + 1)))
+        (cond (eqb d 0) (2 * a) (2 * a + 1)))
+
+abbrev pub Known : ℕ → ℕ → Type 0
+Known s r = (s ≤ 1) × (r ≤ limit) × (s ≤ r)
+
+pub bounded : (s z : ℕ) → Good s z → Known s (rank z)
+bounded s z h = grind_qf only h
+
+-- Include the three words just below each spacing change. There the
+-- previous spacing is half the new one. Outside this zone monotonicity
+-- will exclude every more distant word.
+abbrev floor_index : ℕ → ℕ
+floor_index z = cond (eqb (bin z) 0) 0 (base z - 3)
+
+abbrev pub Zone : ℕ → ℕ → Type 0
+Zone z m = (floor_index z ≤ m) × (m ≤ edge z + 1)
+
+abbrev adjust : ℕ → ℕ → ℕ
+adjust z m = cond (eqb (bin z) 0) 0 (4096 * (base z - m))
+
+abbrev height : ℕ → ℕ → ℕ
+height z m = ticks z m + adjust z m
+
+pub inside : (s z t m : ℕ)
+    → Good s z
+    → t ≤ 1
+    → m ≤ top
+    → Zone z m
+    → mag (bin z) (word t m) ≡ (height z m, height z m)
+inside s z t m h u v a =
+    let b = word t m in
+    let shift : (power b - bin z ≡ 12) ⊎ ((power b - bin z ≡ 13) ⊎ (power b - bin z ≡ 14)) =
+      grind_qf only (h, u, v, a) in
+    elim shift [
+      | inl e ↦ rw e grind_qf
+      | inr rest ↦ elim rest [ inl e ↦ rw e grind_qf | inr e ↦ rw e grind_qf ]
+    ]
+
+abbrev Close : ℕ → ℕ → ℕ → ℕ → Type 0
+Close s z t m =
+    ((s ≡ t) ⊎ ((m ≡ 0) ⊎ (z ≡ 0)))
+    × (2 * height z m + 16384 * bin z * digit ≤ z + 16384)
+    × (z ≤ 2 * height z m + 16384 * bin z * digit + 16384)
+
+near :
+    (s z t m : ℕ) → Good s z → t ≤ 1 → m ≤ top → Zone z m → Pass s z (word t m) 8192 ↔ Close s z t m
+near s z t m h u v a =
+    let b = word t m in
+    let w = cell s z in
+    let f = valid t m u v in
+    let real = query s z b 8192 h f.0 f.1 omega in
+    let ok : (price w b ≤ 8192) ↔ Close s z t m =
+      rw (units s z h, inside s z t m h u v a, data_of s z h)
+        (λ x. grind_qf only (x, h, u, v, a), λ x. grind_qf only (x, h, u, v, a)) in
+    (λ x. ok.0 (real.1 x), λ x. real.0 (ok.1 x))
+
+window : (s z t m : ℕ)
+    → Good s z
+    → t ≤ 1
+    → m ≤ top
+    → Zone z m
+    → (accepts s (rank z) (word t m) ≡ true) ↔ Close s z t m
+window s z t m h u v a = (λ x. grind_qf only (x, h, u, v, a), λ x. grind_qf only (x, h, u, v, a))
+
+pub narrow : (s z t m : ℕ) → Good s z → t ≤ 1 → m ≤ top → Pass s z (word t m) 8192 → Zone z m
+narrow s z t m h u v ok =
+    let a = valid s (edge z) h.0 omega in
+    let c = valid t m u v in
+    let lower : floor_index z ≤ m =
+      let part : (floor_index z ≤ m) ⊎ (m < floor_index z) = omega in
+      elim part [
+        | inl l ↦ l
+        | inr out ↦
+            let l = floor_index z in
+            let b = valid s l h.0 (grind_qf only h) in
+            let q : Between (word s (edge z)) (word s l) (word t m) =
+              grind_qf only (h, u, v, out) in
+            let relation = convex s z _ _ _ _ a b c q (hit s z h) ok in
+            let bad = (near s z s l h h.0 (grind_qf only h) (grind_qf only h)).0 relation in
+            absurd (grind_qf only (h, out, v, bad))
+      ] in
+    let upper : m ≤ edge z + 1 =
+      let part : (m ≤ edge z + 1) ⊎ (edge z + 1 < m) = omega in
+      elim part [
+        | inl l ↦ l
+        | inr out ↦
+            let l = edge z + 1 in
+            let b = valid t l u omega in
+            let q : Between (word s (edge z)) (word t l) (word t m) =
+              grind_qf only (h, u, v, out) in
+            let relation = convex s z _ _ _ _ a b c q (hit s z h) ok in
+            let bad = (near s z t l h u omega (grind_qf only h)).0 relation in
+            absurd (grind_qf only (h, out, v, bad))
+      ] in
+    (lower, upper)
+
+test : (s z t m : ℕ)
+    → Good s z
+    → t ≤ 1
+    → m ≤ top
+    → (accepts s (rank z) (word t m) ≡ true) ↔ Pass s z (word t m) 8192
+test s z t m h u v =
+    (λ ok.
+        let a : Zone z m = grind_qf only (h, u, v, ok) in
+        (near s z t m h u v a).1 ((window s z t m h u v a).0 ok),
+      λ ok.
+        let a = narrow s z t m h u v ok in (window s z t m h u v a).1 ((near s z t m h u v a).0 ok))
+
+-- Read the signed rank directly from a certified local-spacing entry.
+abbrev pub code : Window → ℕ × ℕ
+code w = (side_of w, rank (index w))
+
+pub correct : (w : Window) (y : ℝ)
+    → Target w y
+    → Binade (level w) y
+    → (b : ℕ) → b ≤ last
+    → IsFinite (bits b)
+    → (accepts (code w).0 (code w).1 b ≡ true) ↔ (error y b ≤r tick (level w) 8192)
+correct w y t u b size f =
+    let s = side_of w in
+    let z = index w in
+    let d = shape w y t (recognize w y t u) in
+    let ok = finite b size f in
+    let e : word (b / sign) (b % sign) ≡ b = omega in
+    let same = rw e at (test s z (b / sign) (b % sign) d.0 omega (grind_qf only ok)) in
+    let a = query s z b 8192 d.0 size f omega in
+    let q = decision w y t b size f 8192 omega in
+    let p = λ (x : Window). price x b ≤ 8192 in
+    (λ h. q.0 (subst p d.1 (a.1 (same.0 h))), λ h. same.1 (a.0 (subst p (sym d.1) (q.1 h))))
+
+-- A nonzero target cannot accept a nonzero candidate of the opposite
+-- sign. On its own side the two extremal accepted magnitudes identify
+-- the rank, including the four-value intervals and the two singletons.
+abbrev lo : ℕ → ℕ
+lo r = cond (leb (2 * top) r) (cond (eqb r (2 * top)) top (pivot r - 2)) ((r - 1) / 2)
+
+abbrev hi : ℕ → ℕ
+hi r = cond (leb (2 * top) r) (cond (eqb r (2 * top)) top (pivot r + 1)) (r / 2 + 1)
+
+extrema : (s r : ℕ)
+    → Known s r
+    → (lo r ≤ top)
+      × (hi r ≤ top)
+      × (accepts s r (word s (lo r)) ≡ true)
+      × (accepts s r (word s (hi r)) ≡ true)
+extrema s r h = grind_qf only h
+
+abbrev Same : ℕ → ℕ → ℕ → ℕ → Type 0
+Same s r t q = (b : ℕ) → Valid b → (accepts s r b ≡ true) ↔ (accepts t q b ≡ true)
+
+contain : (s r t q : ℕ)
+    → Known s r
+    → Known t q
+    → Same s r t q
+    → (lo q ≤ lo r) × (hi r ≤ hi q) × ((s ≡ t) ⊎ (q ≡ 0)) × (r ≡ 0 → q ≡ 0)
+contain s r t q h k relation =
+    let d = extrema s r h in
+    let a = (relation _ (valid s (lo r) h.0 d.0)).0 d.2 in
+    let b = (relation _ (valid s (hi r) h.0 d.1)).0 d.3 in
+    let extra : r ≡ 0 → q ≡ 0 = λ zero_rank.
+      let neg = valid (1 - t) 1 omega omega in
+      let f = (relation _ neg).0 (grind_qf only (zero_rank, k)) in grind_qf only (f, k) in
+    grind_qf only (h, k, a, b, extra)
+
+pub distinct : (s r t q : ℕ) → Known s r → Known t q → Same s r t q → (s ≡ t) × (r ≡ q)
+distinct s r t q h k relation =
+    let a = contain s r t q h k relation in
+    let b = contain t q s r k h λ w v. ((relation w v).1, (relation w v).0) in
+    grind_qf only (h, k, a, b)
+
+abbrev pub states : ℕ
+states = 2 * limit + 1
+
+pub count_states : states ≡ 2 ^ 65 - 2 ^ 54 + 4087
+count_states = refl
+
+abbrev serial : ℕ → ℕ → ℕ
+serial s r = cond (eqb s 0) (limit + r) (limit - r)
+
+abbrev orientation : ℕ → ℕ
+orientation i = cond (leb limit i) 0 1
+
+abbrev radius : ℕ → ℕ
+radius i = (i - limit) + (limit - i)
+
+abbrev pub class_of : Window → ℕ
+class_of w = serial (code w).0 (code w).1
+
+pub class_bound : (w : Window) (y : ℝ)
+    → Target w y
+    → Binade (level w) y
+    → Known (code w).0 (code w).1 × (class_of w < states)
+class_bound w y h u =
+    let k = bounded _ _ (shape w y h (recognize w y h u)).0 in (k, grind_qf only k)
+
+abbrev pub answer : ℕ → ℕ → Type 0
+answer i b = accepts (orientation i) (radius i) b ≡ true
+
+pub decode_class : (w : Window) (y : ℝ)
+    → Target w y
+    → Binade (level w) y
+    → (b : ℕ) → b ≤ last
+    → IsFinite (bits b)
+    → answer (class_of w) b ↔ (error y b ≤r tick (level w) 8192)
+decode_class w y h u b fit f =
+    let d = (class_bound w y h u).0 in
+    let a : orientation (class_of w) ≡ (code w).0 = grind_qf only d in
+    let q : radius (class_of w) ≡ (code w).1 = grind_qf only d in
+    rw (a, q) (correct w y h u b fit f)
+
+abbrev pub Agree : Window → ℝ → Window → ℝ → Type 0
+Agree w y v x =
+    (b : ℕ)
+    → b ≤ last
+    → IsFinite (bits b)
+    → (error y b ≤r tick (level w) 8192) ↔ (error x b ≤r tick (level v) 8192)
+
+pub classify : (w v : Window) (y x : ℝ)
+    → Target w y
+    → Target v x
+    → Binade (level w) y
+    → Binade (level v) x
+    → Agree w y v x ↔ (class_of w ≡ class_of v)
+classify w v y x h j u p =
+    (λ same.
+        let tests : Same (code w).0 (code w).1 (code v).0 (code v).1 = λ b k.
+          let a = correct w y h u b k.0 k.1 in
+          let c = correct v x j p b k.0 k.1 in
+          let s = same b k.0 k.1 in (λ ok. c.1 (s.0 (a.0 ok)), λ ok. a.1 (s.1 (c.0 ok))) in
+        let d = distinct _ _ _ _ (class_bound w y h u).0 (class_bound v x j p).0 tests in
+        rw (d.0, d.1) refl,
+      λ eq b m f.
+        let a = rw eq at (decode_class w y h u b m f) in
+        let c = decode_class v x j p b m f in (λ ok. c.0 (a.1 ok), λ ok. a.0 (c.1 ok)))
+
+-- Realize each rank with a dyadic target. For a two-value interval use
+-- the three-quarter point in a gap. For a three-value interval use the
+-- center word, except at a spacing change where the midpoint is needed.
+abbrev position : ℕ → ℕ
+position r =
+    let m = r / 2 in
+    let a = 16384 * m in
+    cond (leb (2 * top) r) (cond (eqb r (2 * top)) (end + 1) (16384 * pivot r)) (
+      cond (eqb (r % 2) 1) (a + 12288) (cond (leb (2 * digit) m && eqb (m % digit) 0) (a + 8192) a))
+
+abbrev pub entry : ℕ → Window
+entry i = cell (orientation i) (position (radius i))
+
+abbrev pub target : ℕ → ℝ
+target i = value (orientation i) (position (radius i))
+
+represent : (i : ℕ)
+    → i < states
+    → Good (orientation i) (position (radius i)) × (rank (position (radius i)) ≡ radius i)
+represent i h = grind_qf only h
+
+pub admitted :
+    (i : ℕ) → i < states → Target (entry i) (target i) × Binade (level (entry i)) (target i)
+admitted i h =
+    let d = (represent i h).0 in let t = certified _ _ d in (t, calibrate true _ _ t (local _ _ d))
+
+pub realizes : (i : ℕ)
+    → i < states
+    → (b : ℕ) → b ≤ last
+    → IsFinite (bits b)
+    → answer i b ↔ (error (target i) b ≤r tick (level (entry i)) 8192)
+realizes i h b u f =
+    let d = represent i h in
+    let s = orientation i in
+    let z = position (radius i) in
+    let ok = finite b u f in
+    let e : word (b / sign) (b % sign) ≡ b = omega in
+    let result = rw (e, d.1) at (test s z (b / sign) (b % sign) d.0 omega (grind_qf only ok)) in
+    rw (units s z d.0) result
+
+pub complete : (i : ℕ) → i < states → class_of (entry i) ≡ i
+complete i h =
+    let t = admitted i h in
+    let d = (class_bound _ _ t.0 t.1).0 in
+    let tests : Same (code (entry i)).0 (code (entry i)).1 (orientation i) (radius i) = λ b k.
+      let a = correct _ _ t.0 t.1 b k.0 k.1 in
+      let r = realizes i h b k.0 k.1 in (λ ok. r.1 (a.0 ok), λ ok. a.1 (r.0 ok)) in
+    let eq = distinct _ _ (orientation i) (radius i) d (grind_qf only h) tests in
+    rw (eq.0, eq.1) grind_qf
+
+-- Even an arbitrary exact decoder specialized to this single budget
+-- must assign a different code to every one of these representatives.
+abbrev pub Correct : (ℕ → ℕ) → (ℕ → ℕ → Type 0) → Type 0
+Correct encode accept =
+    (i : ℕ)
+    → i < states
+    → (b : ℕ) → b ≤ last
+    → IsFinite (bits b)
+    → accept (encode i) b ↔ (error (target i) b ≤r tick (level (entry i)) 8192)
+
+pub injective : (encode : ℕ → ℕ) (accept : ℕ → ℕ → Type 0)
+    → Correct encode accept
+    → (i j : ℕ) → i < states
+    → j < states
+    → encode i ≡ encode j
+    → i ≡ j
+injective encode accept good i j u v same =
+    let h = admitted i u in
+    let t = admitted j v in
+    let eq : Agree (entry i) (target i) (entry j) (target j) = λ b k f.
+      let a = good i u b k f in
+      let c = good j v b k f in
+      (λ ok. c.0 (rw same at (a.1 ok)), λ ok. a.0 (rw (← same) at (c.1 ok))) in
+    sym (complete i u) ∙ (classify _ _ _ _ h.0 t.0 h.1 t.1).0 eq ∙ complete j v
+
+pub required_codes : (encode : ℕ → ℕ) (accept : ℕ → ℕ → Type 0)
+    → Correct encode accept
+    → (m : ℕ) → Fits states m encode
+    → states ≤ m
+required_codes encode accept good m fit =
+    cardinality states m encode fit (injective encode accept good)
+
+pub storage : (encode : ℕ → ℕ) (accept : ℕ → ℕ → Type 0)
+    → Correct encode accept
+    → (width : ℕ) → Fits states (2 ^ width) encode
+    → 65 ≤ width
+storage encode accept good width fit =
+    let needed = required_codes encode accept good _ fit in
+    let cases : (width ≤ 64) ⊎ (65 ≤ width) = omega in
+    elim cases [
+      | inl tiny ↦ absurd (omega only (needed, pow-le-pow_right {n = 2} omega tiny))
+      | inr enough ↦ enough
+    ]
+
+pub optimal : Fits states (2 ^ 65) (λ i. i) × Correct (λ i. i) answer
+optimal = (λ i h. omega, realizes)

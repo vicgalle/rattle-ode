@@ -118,11 +118,13 @@ a result, use [`attest`](oracle/README.md#publish-a-checkable-result)
 to generate a proof for the actual file, including the budgets where
 a test against a rounded reference would give the wrong verdict.
 
-How much of a reference does an accuracy test need to store? For
-all budgets in units of 1/8,192 of the local spacing, an independent
-entry needs [exactly 78 bits](THEOREMS.md#how-much-information-does-a-test-need)
-in the worst case. The [study](oracle/study/README.md) compares this
-with storing a nearest double and a floating-point correction.
+For a [one-ULP regression test](oracle/README.md#find-the-first-error-over-one-ulp),
+the reader needs just 65 bits per sample. If you already distribute a
+nearest double for each sample, two extra bits per double suffice.
+Both widths are [optimal](THEOREMS.md#how-much-information-does-a-test-need)
+for independent entries in the worst case. In the [study](oracle/study/README.md),
+testing against nearest doubles alone let 15 of 624 distinct files
+pass incorrectly and hid the first failure in 137 others.
 
 ## Try the proofs
 
@@ -379,7 +381,7 @@ Then run these commands from the directory containing `antt/`.
 ```sh
 cd rattle
 bazel test //examples/ode/...
-bazel build //examples/ode/oracle:oracle
+bazel build //examples/ode/oracle:oracle //examples/ode/oracle/one:oneulp
 bazel run //examples/ode/lab:lab
 ```
 

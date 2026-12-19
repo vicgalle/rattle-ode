@@ -22,6 +22,7 @@ PROJECTS = (
     "motion/specs",
     "analysis/src",
     "oracle/specs",
+    "oracle/one/specs",
     "oracle/theory/src",
 )
 REPO = ROOT.parents[2]
@@ -439,6 +440,27 @@ MUTATIONS = (
         "Fits states (2 ^ 77) (λ i. i)",
         "oracle/theory/src/LocalStorage.antt",
         "optimal",
+    ),
+    (
+        "oracle/theory/src/OneUlp.antt",
+        "2 ^ 65 - 2 ^ 54 + 4087",
+        "2 ^ 65 - 2 ^ 54 + 4086",
+        "oracle/theory/src/OneUlp.antt",
+        "count_states",
+    ),
+    (
+        "oracle/theory/src/OneUlp.antt",
+        "Fits states (2 ^ 65) (λ i. i)",
+        "Fits states (2 ^ 64) (λ i. i)",
+        "oracle/theory/src/OneUlp.antt",
+        "optimal",
+    ),
+    (
+        "oracle/theory/src/Supplement.antt",
+        "→ 2 ≤ width",
+        "→ 3 ≤ width",
+        "oracle/theory/src/Supplement.antt",
+        "storage",
     ),
     (
         "analysis/src/RoundedDecay.antt",

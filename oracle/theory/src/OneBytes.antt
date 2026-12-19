@@ -1,0 +1,155 @@
+-- The packed one-ULP table consists of n rank words followed by the
+-- signs in little-endian bit order. The last byte has zero padding.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from conformance.Encoding use BytesOnly, Table, cell, octets, skip
+from conformance.OneUlp use Known, code
+from native.Bool use leb
+from native.List use get_or, length
+from oneulp use Bytes, limit, side, word
+from std.Bool use cond
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, ◌≡◌
+
+abbrev bit : Table → ℕ → ℕ
+bit t i = cond (leb (suc i) (length t)) ((code (cell t i)).0 % 2) 0
+
+abbrev block : Table → ℕ → ℕ
+block t i =
+    bit t i
+    + 2 * bit t (i + 1)
+    + 4 * bit t (i + 2)
+    + 8 * bit t (i + 3)
+    + 16 * bit t (i + 4)
+    + 32 * bit t (i + 5)
+    + 64 * bit t (i + 6)
+    + 128 * bit t (i + 7)
+
+abbrev signs : Table → ℕ → ℕ → Bytes
+signs t k zero = []
+signs t k (suc n) = block t (8 * k) ∷ signs t (suc k) n
+
+abbrev plane : Table → Bytes
+plane t = signs t 0 ((length t + 7) / 8)
+
+abbrev serialize : Table → Bytes → Bytes
+serialize [] a = a
+serialize (w ∷ t) a = octets 8 (code w).1 (serialize t a)
+
+abbrev pub pack : Table → Bytes
+pack t = serialize t (plane t)
+
+count : (t : Table) (k n : ℕ) → length (signs t k n) ≡ n
+count t k zero = refl
+count t k (suc n) = ap suc (count t (suc k) n)
+
+size : (t : Table) (a : Bytes) → length (serialize t a) ≡ 8 * length t + length a
+size [] a = omega
+size (w ∷ t) a = omega only (size t a)
+
+pub bytes : (t : Table) → length (pack t) ≡ 8 * length t + (length t + 7) / 8
+bytes t = omega only (size t (plane t), count t 0 ((length t + 7) / 8))
+
+small : (t : Table) (i : ℕ) → bit t i ≤ 1
+small t i = grind_qf
+
+byte : (t : Table) (i : ℕ) → block t i < 256
+byte t i = omega only (small t i, small t (i + 1), small t (i + 2), small t (i + 3),
+    small t (i + 4), small t (i + 5), small t (i + 6), small t (i + 7))
+
+packed : (t : Table) (k n : ℕ) → BytesOnly (signs t k n)
+packed t k zero i = omega
+packed t k (suc n) zero = byte t (8 * k)
+packed t k (suc n) (suc i) = packed t (suc k) n i
+
+prefix : (n r : ℕ) (a : Bytes) → BytesOnly a → BytesOnly (octets n r a)
+prefix zero r a h i = h i
+prefix (suc n) r a h zero = omega
+prefix (suc n) r a h (suc i) = prefix n (r / 256) a h i
+
+valid : (t : Table) (a : Bytes) → BytesOnly a → BytesOnly (serialize t a)
+valid [] a h = h
+valid (w ∷ t) a h = prefix 8 _ _ (valid t a h)
+
+pub legal : (t : Table) → BytesOnly (pack t)
+legal t = valid t _ (packed t 0 ((length t + 7) / 8))
+
+suffix :
+    (t : Table) (a : Bytes) (i : ℕ) → get_or (serialize t a) (8 * length t + i) 0 ≡ get_or a i 0
+suffix [] a i = let h : 8 * 0 + i ≡ i = omega in rw h refl
+suffix (w ∷ t) a i =
+    let h : 8 * length (w ∷ t) + i ≡ 8 + (8 * length t + i) = omega in
+    rw (h, skip 8 (serialize (w ∷ t) a) (8 * length t + i)) (suffix t a i)
+
+read : (t : Table) (k n j : ℕ) → j < n → get_or (signs t k n) j 0 ≡ block t (8 * (k + j))
+read t k zero j h = absurd omega
+read t k (suc n) zero h = let e : k + 0 ≡ k = omega in rw e refl
+read t k (suc n) (suc j) h =
+    let e : k + suc j ≡ suc k + j = omega in rw e (read t (suc k) n j omega)
+
+extract : (t : Table) (i j : ℕ) → j < 8 → block t i / 2 ^ j % 2 ≡ bit t (i + j)
+extract t i j h =
+    let a = small t i in
+    let b = small t (i + 1) in
+    let c = small t (i + 2) in
+    let d = small t (i + 3) in
+    let e4 = small t (i + 4) in
+    let f = small t (i + 5) in
+    let g = small t (i + 6) in
+    let k = small t (i + 7) in
+    let range : (j ≡ 0)
+        ⊎ ((j ≡ 1) ⊎ ((j ≡ 2) ⊎ ((j ≡ 3) ⊎ ((j ≡ 4) ⊎ ((j ≡ 5) ⊎ ((j ≡ 6) ⊎ (j ≡ 7))))))) =
+      omega in
+    let first : i + 0 ≡ i = omega in
+    elim range [
+      | inl e ↦ rw (e, first) omega
+      | inr r0 ↦ elim r0 [
+        | inl e ↦ rw e omega
+        | inr r1 ↦ elim r1 [
+          | inl e ↦ rw e omega
+          | inr r2 ↦ elim r2 [
+            | inl e ↦ rw e omega
+            | inr r3 ↦ elim r3 [
+              | inl e ↦ rw e omega
+              | inr r4 ↦ elim r4 [
+                | inl e ↦ rw e omega
+                | inr r5 ↦ elim r5 [ inl e ↦ rw e omega | inr r6 ↦ rw r6 omega ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+
+sign_at : (t : Table) (i : ℕ)
+    → i < length t
+    → (code (cell t i)).0 ≤ 1
+    → side (pack t) (8 * length t) i ≡ (code (cell t i)).0
+sign_at t i h a =
+    let n = (length t + 7) / 8 in
+    let p = 8 * (0 + i / 8) in
+    let eq : p + i % 8 ≡ i = omega in
+    rw (suffix t (plane t) (i / 8), read t 0 n (i / 8) omega, extract t p (i % 8) omega, eq)
+      (grind_qf only (h, a))
+
+rank_at : (t : Table) (a : Bytes) (i : ℕ)
+    → i < length t
+    → (code (cell t i)).1 ≤ limit
+    → word (serialize t a) (8 * i) ≡ (code (cell t i)).1
+rank_at [] a i h b = absurd omega
+rank_at (w ∷ t) a zero h b = omega only b
+rank_at (w ∷ t) a (suc i) h b =
+    let tail : (j k : ℕ)
+        → j ≡ 8 + k
+        → get_or (serialize (w ∷ t) a) j 0 ≡ get_or (serialize t a) k 0 =
+      λ j k e. rw e (skip 8 (serialize (w ∷ t) a) k) in
+    let step : word (serialize (w ∷ t) a) (8 * suc i) ≡ word (serialize t a) (8 * i) =
+      grind only tail in
+    rw step (rank_at t a i omega b)
+
+pub loaded : (t : Table) (i : ℕ)
+    → i < length t
+    → Known (code (cell t i)).0 (code (cell t i)).1
+    → (side (pack t) (8 * length t) i ≡ (code (cell t i)).0)
+      × (word (pack t) (8 * i) ≡ (code (cell t i)).1)
+loaded t i h k = (sign_at t i h k.0, rank_at t (plane t) i h k.1)

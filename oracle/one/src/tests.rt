@@ -1,0 +1,67 @@
+use crate::{scan, tag};
+
+#[test]
+#[partial]
+fn origin() {
+    assert_eq!(tag(0, 0, 0), 0);
+    assert_eq!(tag(0, 0, 1), 0);
+    assert_eq!(tag(0, 0, 9223372036854775809), 0);
+    assert_eq!(tag(0, 1, 9223372036854775809), 1);
+    assert_eq!(scan(&[], &[]), (3, 0));
+}
+
+#[test]
+#[partial]
+fn four_values_at_one() {
+    // At 1, two predecessors and one successor are in range.
+    let center = 4607182418800017408u64;
+    let rank = 18437736874454811644u64;
+    assert_eq!(tag(0, rank, center - 3), 1);
+    assert_eq!(tag(0, rank, center - 2), 0);
+    assert_eq!(tag(0, rank, center - 1), 0);
+    assert_eq!(tag(0, rank, center), 0);
+    assert_eq!(tag(0, rank, center + 1), 0);
+    assert_eq!(tag(0, rank, center + 2), 1);
+    assert_eq!(tag(1, rank, center), 1);
+}
+
+#[test]
+#[partial]
+fn sign_bytes_and_first_failure() {
+    let mut table = Vec::new();
+    for _ in 0..10 {
+        table.extend_from_slice(&1u64.to_le_bytes());
+    }
+    table.extend_from_slice(&[128, 1]);
+    let mut trace = [0u8; 80];
+    trace[56] = 1;
+    trace[63] = 128;
+    trace[64] = 1;
+    trace[71] = 128;
+    assert_eq!(scan(&table, &trace), (0, 10));
+    trace[71] = 0;
+    trace[78] = 248;
+    trace[79] = 127;
+    assert_eq!(scan(&table, &trace), (1, 8));
+    trace[71] = 128;
+    assert_eq!(scan(&table, &trace), (2, 9));
+    trace[63] = 0;
+    assert_eq!(scan(&table, &trace), (1, 7));
+    assert_eq!(scan(&table, &[0; 79]), (3, 0));
+    assert_eq!(scan(&table, &[0; 88]), (3, 0));
+    assert_eq!(scan(&[0; 81], &trace), (3, 0));
+}
+
+#[test]
+#[partial]
+fn endpoint_and_nonfinite() {
+    let max = 9218868437227405311u64;
+    let rank = 18437736874454810622u64;
+    assert_eq!(tag(0, rank, max - 1), 1);
+    assert_eq!(tag(0, rank, max), 0);
+    assert_eq!(tag(1, rank, max), 1);
+    assert_eq!(tag(0, rank, max + 1), 2);
+    assert_eq!(tag(1, rank, 18442240474082181121), 2);
+    assert_eq!(tag(1, rank, 18446744073709551615), 2);
+    assert_eq!(tag(0, 18446744073709551615, 0), 1);
+}

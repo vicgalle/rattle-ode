@@ -91,7 +91,7 @@ roundtrip (l, r) y h u =
 abbrev pub accepts : ℕ → ℕ → ℕ → Type 0
 accepts i w k = price (expand i) w ≤n k
 
-decision : (w : Window) (y : ℝ)
+pub decision : (w : Window) (y : ℝ)
     → Target w y
     → (b : ℕ) → b ≤n last
     → IsFinite (bits b)
@@ -125,13 +125,13 @@ sufficient w y h u b size finite k bound =
 -- outside the hull of the finite words. The pair (s,z) gives the sign
 -- and the magnitude measured in half ticks along the ordered positive
 -- axis. Each pair of consecutive distinct doubles spans 16384 of them.
-abbrev top : ℕ
+abbrev pub top : ℕ
 top = 2047 * digit -n 1
 
-abbrev limit : ℕ
+abbrev pub limit : ℕ
 limit = 2047 * block
 
-abbrev end : ℕ
+abbrev pub end : ℕ
 end = 16384 * top
 
 abbrev mid : ℕ
@@ -143,22 +143,22 @@ states = 2 * mid +n 1
 pub count_states : states ≡ 16384 * ((2 ^ 64) -n (2 ^ 53) -n 1) +n 1
 count_states = refl
 
-abbrev Good : ℕ → ℕ → Type 0
+abbrev pub Good : ℕ → ℕ → Type 0
 Good s z = (s ≤n 1) × (z <n limit) × (s ≤n z)
 
-abbrev bin : ℕ → ℕ
+abbrev pub bin : ℕ → ℕ
 bin z = z / block -n 1
 
 abbrev centered : ℕ → ℕ → ℕ
 centered s z = let d = z -n bin z * block in cond (leb 1 s) (origin -n d) (origin +n d)
 
-abbrev cell : ℕ → ℕ → Window
+abbrev pub cell : ℕ → ℕ → Window
 cell s z = pack (bin z) (centered s z)
 
 abbrev half : ℕ → ℕ → ℝ
 half p n = rat ((n * stride p) // (2 * scale))
 
-abbrev value : ℕ → ℕ → ℝ
+abbrev pub value : ℕ → ℕ → ℝ
 value s z = half (bin z) (centered s z) - half (bin z) origin
 
 amount : (p n : ℕ) → tick p n ≡ half p (2 * n)
@@ -182,13 +182,13 @@ increasing p a b h =
 translated : (s z : ℕ) → offset (bin z) (value s z) ≡ half (bin z) (centered s z)
 translated s z = rw (amount (bin z) bias) (ring (reify atom) unfold alike in tt)
 
-units : (s z : ℕ) → Good s z → level (cell s z) ≡ bin z
+pub units : (s z : ℕ) → Good s z → level (cell s z) ≡ bin z
 units s z h = grind_qf
 
-data_of : (s z : ℕ) → Good s z → join (cell s z) % area ≡ centered s z
+pub data_of : (s z : ℕ) → Good s z → join (cell s z) % area ≡ centered s z
 data_of s z h = grind_qf
 
-certified : (s z : ℕ) → Good s z → Target (cell s z) (value s z)
+pub certified : (s z : ℕ) → Good s z → Target (cell s z) (value s z)
 certified s z h =
     let w = cell s z in
     let a = centered s z in
@@ -212,13 +212,13 @@ certified s z h =
       });
     }
 
-local : (s z : ℕ) → Good s z → T (check true (cell s z))
+pub local : (s z : ℕ) → Good s z → T (check true (cell s z))
 local s z h = let ok : check true (cell s z) ≡ true = grind_qf in rw ok tt
 
-abbrev Pass : ℕ → ℕ → ℕ → ℕ → Type 0
+abbrev pub Pass : ℕ → ℕ → ℕ → ℕ → Type 0
 Pass s z b k = error (value s z) b ≤ tick (bin z) k
 
-query : (s z b k : ℕ)
+pub query : (s z b k : ℕ)
     → Good s z
     → b ≤n last
     → IsFinite (bits b)
@@ -231,13 +231,13 @@ query s z b k h fit f cap =
 -- Magnitudes of finite words range from zero through top. The two
 -- representations of zero have the same decoded value. Around a
 -- sample the spacing doubles just after the next exponent boundary.
-abbrev word : ℕ → ℕ → ℕ
+abbrev pub word : ℕ → ℕ → ℕ
 word s m = s * sign +n m
 
-abbrev Valid : ℕ → Type 0
+abbrev pub Valid : ℕ → Type 0
 Valid b = (b ≤n last) × IsFinite (bits b)
 
-valid : (s m : ℕ) → s ≤n 1 → m ≤n top → Valid (word s m)
+pub valid : (s m : ℕ) → s ≤n 1 → m ≤n top → Valid (word s m)
 valid s m orient size = (omega, (exact (word s m) omega grind_qf).0)
 
 abbrev Around : ℕ → ℕ → Type 0
@@ -249,7 +249,7 @@ extra z m = m -n (bin z +n 2) * digit
 abbrev coord : ℕ → ℕ → ℕ
 coord z m = 16384 * (m +n extra z m)
 
-abbrev ticks : ℕ → ℕ → ℕ
+abbrev pub ticks : ℕ → ℕ → ℕ
 ticks z m = 8192 * (m +n extra z m -n bin z * digit)
 
 aligned :
@@ -306,10 +306,10 @@ between s z a b c k x y t u v l r =
     abs-≤ _ _ (lin (right & r & two.0) (reify atom) unfold follows in tt,
       lin (left & l & one.1) (reify atom) unfold follows in tt)
 
-abbrev Between : ℕ → ℕ → ℕ → Type 0
+abbrev pub Between : ℕ → ℕ → ℕ → Type 0
 Between a b c = ((key a ≤n key b) × (key b ≤n key c)) ⊎ ((key c ≤n key b) × (key b ≤n key a))
 
-convex : (s z a b c k : ℕ)
+pub convex : (s z a b c k : ℕ)
     → Valid a
     → Valid b
     → Valid c
@@ -322,13 +322,13 @@ convex s z a b c k x y t (inr u) l r = between s z c b a k t y x u.0 u.1 r l
 
 -- The outermost unsigned index on the target's own side that passes
 -- at one ULP. At the finite endpoint the index cannot increase.
-abbrev edge : ℕ → ℕ
+abbrev pub edge : ℕ → ℕ
 edge z = z / 16384 +n 1 -n ((z / 16384 +n 1) -n top)
 
 range : (s z : ℕ) → Good s z → (1 ≤n edge z) × (edge z ≤n top)
 range s z h = omega
 
-hit : (s z : ℕ) → Good s z → Pass s z (word s (edge z)) 8192
+pub hit : (s z : ℕ) → Good s z → Pass s z (word s (edge z)) 8192
 hit s z h = (geometry s z (edge z) 8192 h omega omega omega).1 omega
 
 miss : (s z : ℕ) → Good s z → edge z <n top → Pass s z (word s (edge z +n 1)) 8192 → ⊥
@@ -501,16 +501,16 @@ equal_prices s z t v h u same b ok =
 -- From any certified entry, read a sign and a half-tick coordinate.
 -- The compact transport format is lossless, including beyond the
 -- last finite word. The class number additionally drops redundancy.
-abbrev side_of : Window → ℕ
+abbrev pub side_of : Window → ℕ
 side_of w = compact w / side
 
-abbrev index : Window → ℕ
+abbrev pub index : Window → ℕ
 index w = compact w % side
 
 abbrev pub class_of : Window → ℕ
 class_of w = rank (side_of w) (index w)
 
-shape : (w : Window) (y : ℝ)
+pub shape : (w : Window) (y : ℝ)
     → Target w y
     → T (check true w)
     → Good (side_of w) (index w) × (cell (side_of w) (index w) ≡ w)

@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 import compact
+import fixed_ulp
 from certificate import HERE, manifest, render, verify
 from model import (
     Model,
@@ -444,6 +445,120 @@ class Tests(unittest.TestCase):
                     self.assertEqual(portable_score(data, ref)[0], info["minimum"])
         with self.assertRaisesRegex(ValueError, "no absolute"):
             install("vdp", self.out, "absolute")
+
+    def test_one_ulp_intervals(self):
+        # The nearest word can have either sign at zero and either value at
+        # exact ties. Probe the complete neighborhood and both overflow edges.
+        tiny = Q(2) ** -1074
+        largest = Q(2) ** 1024 - Q(2) ** 971
+        points = [
+            Q(0),
+            tiny / 4,
+            tiny / 2,
+            tiny,
+            largest,
+            largest + Q(2) ** 970,
+            Q(2) ** 1024 - Q(2) ** 957,
+        ]
+        for exponent in (-1022, -1021, -997, -5, 0, 85, 1023):
+            scale = Q(2) ** (exponent - 52)
+            points += [Q(2) ** exponent + scale * j / 4 for j in range(-5, 9)]
+        for y in points + [-x for x in points]:
+            pair = ulps(None, y, Q(0))
+            table = fixed_ulp.pack(struct.pack("<QQ", *pair))
+            delta = split(*pair)[1] * ULP_TICKS
+            c = float(max(-largest, min(largest, y)))
+            probes = {doubles(c), doubles(0.0), doubles(-0.0)}
+            for target in (-math.inf, math.inf):
+                x = c
+                for _ in range(5):
+                    x = math.nextafter(x, target)
+                    probes.add(doubles(x))
+            for data in probes:
+                (x,) = struct.unpack("<d", data)
+                if math.isfinite(x) and abs(y - Q(x)) == abs(y - Q(c)):
+                    bits = fixed_ulp.supplement(data, table)
+                    self.assertEqual(fixed_ulp.restore(data, bits), table)
+                expected = (
+                    (2, 0)
+                    if not math.isfinite(x)
+                    else ((0, 1) if abs(y - Q(x)) <= delta else (1, 0))
+                )
+                self.assertEqual(fixed_ulp.portable(table, data), expected, (y, x))
+
+    def test_keep_nearest(self):
+        ref = doubles(1.5)
+        tests = set()
+        corrections = set()
+        for i in (-1, 0, 1):
+            y = Q(3, 2) + i * Q(2) ** -54
+            table = fixed_ulp.pack(struct.pack("<QQ", *ulps(None, y, Q(0))))
+            tests.add(table)
+            corrections.add(fixed_ulp.supplement(ref, table))
+        self.assertEqual(len(tests), 3)
+        self.assertEqual(len(corrections), 3)
+        with self.assertRaises(ValueError):
+            fixed_ulp.restore(ref, bytes([3]))
+        with self.assertRaises(ValueError):
+            fixed_ulp.restore(doubles(1.0), bytes([1]))
+        # Either nearest word may be supplied at a tie. The first
+        # target admits 1+u as well as 1, the ties-to-even choice.
+        upper = doubles(math.nextafter(1.0, math.inf))
+        symbols = set()
+        for j in (2, 3, 4, 5):
+            y = 1 + j * Q(2) ** -54
+            packed = fixed_ulp.pack(struct.pack("<QQ", *ulps(None, y, Q(0))))
+            symbols.add(fixed_ulp.supplement(upper, packed))
+        self.assertEqual(symbols, {bytes([i]) for i in range(4)})
+        with self.assertRaises(ValueError):
+            fixed_ulp.restore(ref, bytes([128]))
+        with self.assertRaises(ValueError):
+            fixed_ulp.restore(doubles(math.inf), bytes(1))
+        with self.assertRaises(ValueError):
+            fixed_ulp.supplement(doubles(0.0), table)
+        with self.assertRaises(ValueError):
+            fixed_ulp.pack(bytes(15))
+
+    def test_one_ulp_tables(self):
+        for name in catalog():
+            out = self.root / name
+            install(name, out, "one-ulp")
+            p, packed, _ = installed(out, full=True)
+            data = self.root / (name + "-ulp")
+            install(name, data, "ulp")
+            best = (data / "best.f64").read_bytes()
+            n = (p.steps + 1) * len(p.observe)
+            self.assertEqual(len(packed), (n * 65 + 7) // 8)
+            self.assertEqual(fixed_ulp.portable(packed, best), (0, n))
+            self.assertEqual(fixed_ulp.portable(packed, best[:-1]), (3, 0))
+            self.assertEqual(fixed_ulp.portable(packed[:-1], best), (3, 0))
+            self.assertEqual(
+                fixed_ulp.portable(packed, best[:-8] + doubles(math.nan)), (2, n - 1)
+            )
+            self.assertEqual(
+                fixed_ulp.portable(packed, best[:-8] + doubles(1e300)), (1, n - 1)
+            )
+            bits = fixed_ulp.supplement(best, packed)
+            self.assertEqual(len(bits), (n + 3) // 4)
+            self.assertEqual(fixed_ulp.restore(best, bits), packed)
+
+    def test_literal_one_ulp_proof(self):
+        data = json.loads(LOGISTIC.read_text())
+        self.spec.write_text(json.dumps({**data, "steps": 2}))
+        build(self.spec, self.out, 16, 192, "one-ulp")
+        audit(self.out)
+        with self.assertRaisesRegex(ValueError, "requires a meter"):
+            audit(self.out, True)
+        p, blob, _ = installed(self.out)
+        proof = manifest(self.root)
+        proposal = propose(p, 16, 192, ulps)
+        base = render(p, proposal, proposal.pack(), 192, "ulp")
+        for i in (0, len(blob) - 1):
+            altered = bytearray(blob)
+            altered[i] ^= 1
+            proof.write_text(fixed_ulp.with_table(base, altered, p.steps))
+            with self.assertRaisesRegex(ValueError, "in .exact_bytes."):
+                verify(proof)
 
     def test_attestation(self):
         install("logistic", self.out, "ulp")

@@ -78,6 +78,15 @@ score for all supported budgets and a witness.
 The theorem uses the same specification file under a standalone AnTT
 project name. It does not import a proof about the compiled process.
 
+The [one-ULP reader](oracle/one/src/main.rt) has a separate total
+`scan` function. [OneCheck](oracle/theory/src/OneCheck.antt) proves
+that its [contract](oracle/one/specs/Lib.antt) gives the correct verdict
+and first violation on a packed table. The generated `exact_bytes`
+proof identifies the literal table with the serialization of the
+certified ranks and signs. The two-bit supplement and the shorter
+meter codes have mathematical decoding proofs. Their Python converters
+are outside the logic. Check the restored bytes before using them.
+
 The [optional attestation](oracle/theory/src/Receipt.antt) additionally
 proves an individual result on a particular list of candidate words.
 This proof constructs the meter postcondition directly and checks the
@@ -108,8 +117,8 @@ the Rattle files and runs negative tests. The negative tests temporarily
 remove the closed-form top solution and also damage individual coefficients,
 states, radii, event windows and proofs. A damaged case must fail at the
 expected declaration. A parser error or timeout does not count.
-The oracle tests also damage the scores, spacing, table entries and
-error bounds of individual generated proofs.
+The oracle tests also damage the scores, spacing, table entries,
+packed ranks, signs and error bounds of individual generated proofs.
 
 A second route uses [`antt-core`][core] on Linux. Build both binaries
 in the containing Rattle checkout. From this library directory run
@@ -122,7 +131,8 @@ python3 -B oracle/study/recheck.py --jobs 8 --compare oracle/study/results/state
 ```
 
 The first replay covers the analysis library. The second includes the
-recorded RK4 grids. The third covers the oracle study, including the
+recorded RK4 grids. The third covers the oracle study, including
+the packed tables, the reference error conditions and the
 [per-file results](oracle/study/README.md#all-possible-budgets).
 Each starts with
 an empty temporary cache, elaborates from source and feeds the resulting
@@ -136,8 +146,9 @@ the two kernels and the limitations of checking elaborated terms.
 ## Rechecking the implementation
 
 Build and test the [whole Rattle programs](README.md#build-and-test)
-on x86-64 Linux. The [lab](lab/BUILD.bazel) and [oracle](oracle/BUILD.bazel)
-targets request whole-program optimization and disable fallback. Inspect the verdicts for the binaries
+on x86-64 Linux. The [lab](lab/BUILD.bazel), [oracle](oracle/BUILD.bazel)
+and [oneulp](oracle/one/BUILD.bazel) targets request whole-program
+optimization and disable fallback. Inspect the verdicts for the binaries
 you use. A syntax check alone cannot verify a Rattle implementation.
 
 Rattle verifies contracts on its intermediate representation (MIR).

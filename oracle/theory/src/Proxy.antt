@@ -43,7 +43,7 @@ mod _ (e r : ℕ) where
       abs-≤ _ _ (lin a (reify atom) unfold follows in tt, lin a (reify atom) unfold follows in tt)
 
   mod _ (y : ℝ) (m : ℕ) (h : error y r ≤ tick e m) (x k : ℕ) where
-    forward : error v x ≤ tick e k → error y x ≤ tick e (k + m)
+    pub forward : error v x ≤ tick e k → error y x ≤ tick e (k + m)
     forward ok =
         let a = ≤±-abs (y - v) in
         let b = ≤±-abs (v - rat (val (bits x))) in

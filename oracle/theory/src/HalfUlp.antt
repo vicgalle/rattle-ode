@@ -1,0 +1,283 @@
+-- At any multiple of half a ULP, a sufficiently accurate reference
+-- can hide a failure only at equality. It cannot reject a passing word.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌ as ◌<n◌, ◌^◌, ◌≤◌ as ◌≤n◌
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌
+from RattleFloats.Value use IsFinite, val
+from conformance.Compile use Benchmark, Oracle, target
+from conformance.Encoding use BytesOnly, Table, cell, skip, wide
+from conformance.Gauge use meter
+from conformance.LocalStorage use decision
+from conformance.Magnitude use brackets, shape
+from conformance.Meter use Meets
+from conformance.Order use bits, finite
+from conformance.Point use enclose
+from conformance.Price use decide
+from conformance.Proxy use forward, read
+from conformance.Segment use Solution
+from conformance.Spacing use Binade, Units, recognize
+from conformance.Target use Target
+from conformance.Ticks use failure, part, plus, stride, success, sum, tick
+from conformance.Verdict use sample
+from conformance.Window use Window, error, shift
+from conformance.Witness use dump, legal
+from native.Bool use leb
+from native.List use get_or, length
+from native.Nat use
+    le_of_mul-le-mul_right, mul-le-mul_left, mul-le-mul_right, mul_assoc, pow-add, pow-le-pow_right
+from native.Rat.Dec use T, and_left, and_right, leb→le
+from oracle use
+    Bytes, decode, distance, last, level, mag, mant, overflow, point, power, price, shifted
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use neg, rat, ◌-◌ as ◌-r◌, ◌<◌ as ◌<r◌, ◌≤◌
+from reals.Field.FieldLaws use not-lt_of_≤, ≤_of_<
+from reals.Field.Size use ≤±-abs
+from reals.Field.Strict use max-<
+from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- Below half the spacing of the target binade the magnitude can be
+-- at most 2^64 ticks. A target above the bottom bin has at least 2^65.
+small : (p b : ℕ) → power b <n p + 12 → (mag p b).0 ≤n overflow
+small p b h =
+    let bracket = (brackets p b omega).0 in
+    let size : mant b ≤n 2 ^ 53 = grind_qf in
+    let power_bound = pow-le-pow_right {n = 2} omega {i = power b} {j = p + 11} (omega only h) in
+    let sufficient : (mag p b).0 * stride p ≤n overflow * stride p = omega only (bracket.lower,
+      shape b, mul-le-mul_right (2 ^ power b) size, mul-le-mul_left (2 ^ 53) power_bound,
+      pow-add 2 p 11) in
+    le_of_mul-le-mul_right sufficient (pow-le-pow_right {n = 2} omega {i = 0} omega)
+
+aligned : (q d : ℕ) → 12 ≤n d → shifted q d % 4096 ≡ 0
+aligned q d h =
+    let e = d - 12 in
+    let a : 2 ^ d ≡ 2 ^ e * 4096 = ap (λ k. 2 ^ k) {y = e + 12} omega ∙ pow-add 2 e 12 in
+    let b : q * 2 ^ d ≡ (q * 2 ^ e) * 4096 = ap (λ t. q * t) a ∙ sym (mul_assoc q (2 ^ e) 4096) in
+    omega only b
+
+abbrev pub Aligned : Window → Type 0
+Aligned w = (w.0 ≡ w.1) × (w.0 % 4096 ≡ 0)
+
+truth : (b : Bool) → T b → b ≡ true
+truth true h = refl
+truth false h = absurd h
+
+pub lattice : (w : Window) (y : ℝ)
+    → Target w y
+    → Binade (level w) y
+    → (b : ℕ) → price w b ≤n last
+    → Aligned (point (level w) b)
+lattice w y t unit b passes =
+    let p = level w in
+    let valid = truth _ (recognize w y t unit) in
+    let large : p + 12 ≤n power b =
+      let part : (p + 12 ≤n power b) ⊎ (power b <n p + 12) = omega in
+      elim part [
+        | inl ok ↦ ok
+        | inr out ↦ absurd (grind_qf only (passes, valid, out, small p b out))
+      ] in
+    grind_qf only (large, aligned (mant b) (power b - p) (omega only large))
+
+-- This decidable condition rules out an error exactly equal to half
+-- a spacing, including a tie on a midpoint between two finite words.
+abbrev pub close : Window → ℕ → Bool
+close w r = leb (price w r) 4096 && (leb (price w r) 4095 || leb (suc (decode w).0) (decode w).1)
+
+abbrev magnitude : ℕ → ℝ
+magnitude r = rat (val (bits r))
+
+-- Integer lemmas. R and X lie on the half-ULP lattice. If the target
+-- lies in an open tick interval, the two upper bounds use opposite
+-- endpoints, leaving a gap of one tick even for a price of 4096.
+outward : (a r x : Window) (k : ℕ)
+    → Aligned r
+    → Aligned x
+    → k % 4096 ≡ 0
+    → a.0 ≤n a.1
+    → distance r a ≤n 4096
+    → ((distance r a ≤n 4095) ⊎ (a.0 <n a.1))
+    → distance x a ≤n k
+    → distance x r ≤n k
+outward a r x k u v d ord h e l = grind_qf only (u, v, d, ord, h, e, l)
+
+inward : (a r x : Window) (k : ℕ)
+    → Aligned r
+    → Aligned x
+    → k % 4096 ≡ 0
+    → distance r a ≤n 4096
+    → distance x r <n k
+    → distance x a ≤n k
+inward a r x k u v d h l = grind_qf only (u, v, d, h, l)
+
+mod _ (w : Window) (y : ℝ) (t : Target w y) (unit : Binade (level w) y) (r : ℕ) (size : r ≤n last)
+    (h : T (close w r)) where
+  abbrev p : ℕ
+  p = level w
+
+  abbrev a : Window
+  a = decode w
+
+  abbrev z : Window
+  z = point p r
+
+  ready : price w r ≤n 4096
+  ready = grind_qf only (truth _ h)
+
+  grid : Aligned z
+  grid = lattice w y t unit r (omega only ready)
+
+  inside : distance z a ≤n 4096
+  inside = grind_qf only ready
+
+  extra : (distance z a ≤n 4095) ⊎ (a.0 <n a.1)
+  extra = grind_qf only (truth _ h)
+
+  real : IsFinite (bits r)
+  real = (decide w y t r size).finite (omega only ready)
+
+  mod _ (x : ℕ) (fit : x ≤n last) (finite_x : IsFinite (bits x)) (k : ℕ) (cap : k ≤n last)
+      (budget : k % 4096 ≡ 0) where
+    abbrev u : Window
+    u = point p x
+
+    pub relax : error y x ≤ tick p k → error (magnitude r) x ≤ tick p k
+    relax ok =
+        let q = (decision w y t x fit finite_x k cap).1 ok in
+        let aligned_x = lattice w y t unit x (omega only (q, cap)) in
+        let b = enclose p x fit (finite x fit finite_x) (grind_qf only (q, cap)) in
+        let c = enclose p r size (finite r size real) (grind_qf only ready) in
+        success p u z _ _ b.0 c.0 k
+          (outward a z u k grid aligned_x budget omega inside extra (grind_qf only (q, cap)))
+
+    pub strict : 0 <n k → error (magnitude r) x ≤ tick p (k - 1) → error y x ≤ tick p k
+    strict positive ok =
+        let close_r = (decide w y t r size).accept 4096 omega ready in
+        let estimate = forward p r y 4096 close_r x (k - 1) ok in
+        let q =
+          (decision w y t x fit finite_x (k - 1 + 4096) (omega only (cap, budget, positive))).1
+            estimate in
+        let bounded : price w x ≤n last = omega only (q, cap, budget, positive) in
+        let aligned_x = lattice w y t unit x bounded in
+        let b = enclose p x fit (finite x fit finite_x) (grind_qf only bounded) in
+        let c = enclose p r size (finite r size real) (grind_qf only ready) in
+        let close_x : distance u z <n k =
+          let part : (distance u z <n k) ⊎ (k ≤n distance u z) = omega in
+          elim part [
+            | inl under ↦ under
+            | inr out ↦
+                let bad = failure p u z _ _ b.0 c.0 (k - 1) b.1 (inr (inl grid.0)) omega omega in
+                absurd (not-lt_of_≤ _ _ ok bad)
+          ] in
+        success p u a _ _ b.0 t.box k (inward a z u k grid aligned_x budget inside close_x)
+
+-- The reference is supplied as a list of words. Check it once for
+-- every possible file, independently of any reported solver values.
+abbrev pub safe : Table → Bytes → Bool
+safe [] [] = true
+safe [] (r ∷ rs) = false
+safe (w ∷ t) [] = false
+safe (w ∷ t) (r ∷ rs) = (leb r last && close w r) && safe t rs
+
+each : (t : Table) (rs : Bytes)
+    → T (safe t rs)
+    → (i : ℕ) → i <n length t
+    → T (close (cell t i) (sample (dump rs) i))
+each [] rs h i small = absurd omega
+each (w ∷ t) [] h i small = absurd h
+each (w ∷ t) (r ∷ rs) h zero small =
+    let ok = and_left (leb r last && close w r) _ h in
+    let fit = leb→le r last (and_left _ _ ok) in
+    let first : sample (dump (r ∷ rs)) 0 ≡ r = omega only fit in
+    rw first (and_right (leb r last) _ ok)
+each (w ∷ t) (r ∷ rs) h (suc i) small =
+    let tail : (a b : ℕ) → a ≡ 8 + b → get_or (dump (r ∷ rs)) a 0 ≡ get_or (dump rs) b 0 =
+      λ a b e. rw e (skip 8 (dump (r ∷ rs)) b) in
+    let step : sample (dump (r ∷ rs)) (suc i) ≡ sample (dump rs) i = grind only tail in
+    rw step (each t rs (and_right (leb r last && close w r) _ h) i omega)
+
+mod _ {I : Type 0} (p : Benchmark I) (t : Table) (n : ℕ) (rs : Bytes) where
+  abbrev count : ℕ
+  count = suc n * p.cols
+
+  abbrev true_test : Solution p.model n → Bytes → ℕ → Type 0
+  true_test sol x k = Meets t count (target p t sol) x k
+
+  abbrev reference : Bytes → ℕ → Type 0
+  reference x k = Meets t count (read (dump rs)) x k
+
+  pub record Boundary : Type 1 where
+    pub relax : (sol : Solution p.model n) (x : Bytes)
+        → BytesOnly x
+        → (k : ℕ) → k ≤n last
+        → k % 4096 ≡ 0
+        → true_test sol x k
+        → reference x k
+    pub strict : (sol : Solution p.model n) (x : Bytes)
+        → BytesOnly x
+        → (k : ℕ) → k ≤n last
+        → k % 4096 ≡ 0
+        → 0 <n k
+        → reference x (k - 1)
+        → true_test sol x k
+
+  pub prove : Oracle p t meter n → Units p t n true → T (safe t rs) → Boundary
+  prove cert spacing ok =
+      let inside : (i : ℕ) → i <n count → i <n length t = λ i h. rw cert.layout h in
+      let refs = legal rs in
+      record {
+        relax = λ sol x bytes k limit budget good. (good.0,
+            λ i h.
+              let j = inside i h in
+              let a = good.1 i h in
+              (a.0,
+                relax _ _ (cert.cells sol i j) (spacing sol i h) _ (wide _ refs (8 * i))
+                  (each t rs ok i j) _ (wide _ bytes (8 * i)) a.0 k limit budget a.1));
+        strict = λ sol x bytes k limit budget pos good. (good.0,
+            λ i h.
+              let j = inside i h in
+              let a = good.1 i h in
+              (a.0,
+                strict _ _ (cert.cells sol i j) (spacing sol i h) _ (wide _ refs (8 * i))
+                  (each t rs ok i j) _ (wide _ bytes (8 * i)) a.0 k limit budget pos a.1));
+      }
+
+-- The integer test is exactly the open inequality, even if the
+-- unsigned score of the reference is 4096 after rounding upward.
+pub condition : (w : Window) (y : ℝ)
+    → Target w y
+    → Binade (level w) y
+    → (r : ℕ) → r ≤n last
+    → IsFinite (bits r)
+    → T (close w r) ↔ (error y r <r tick (level w) 4096)
+condition w y t unit r size f =
+    let p = level w in
+    let a = decode w in
+    let z = point p r in
+    let d = tick p 4096 in
+    let v = y -r magnitude r in
+    (λ ok.
+        let grid = grid w y t unit r size ok in
+        let h = truth _ ok in
+        let b = (enclose p r size (finite r size f) (grind_qf only h)).0 in
+        let l = rw (plus p a.0 1) at (part p (a.0 + 1) z.0 4096 (grind_qf only (grid, h))) in
+        let u = rw (plus p z.1 1) at (part p (z.1 + 1) a.1 4096 (grind_qf only (grid, h))) in
+        max-< v (neg v) d
+          (shift _ _ _ _ t.box.left (lin (l & b.lower) (reify atom) unfold follows in tt))
+          (shift _ _ _ _ t.box.right (lin (u & b.upper) (reify atom) unfold follows in tt)),
+      λ ok.
+        let near = (decision w y t r size f 4096 omega).1 (≤_of_< _ _ ok) in
+        let aligned_r = lattice w y t unit r (omega only near) in
+        let b = (enclose p r size (finite r size f) (grind_qf only near)).0 in
+        let bounds = ≤±-abs v in
+        let out : z.1 + 4096 ≤n a.0 → ⊥ = λ bad.
+          let bound = sum p z.1 4096 a.0 bad in
+          not-lt_of_≤ _ _
+            (lin (bound & b.upper & t.box.lower & bounds.1) (reify atom) unfold follows in tt) ok in
+        let low : a.1 + 4096 ≤n z.0 → ⊥ = λ bad.
+          let bound = sum p a.1 4096 z.0 bad in
+          not-lt_of_≤ _ _
+            (lin (bound & b.lower & t.box.upper & bounds.0) (reify atom) unfold follows in tt) ok in
+        let accepted : close w r ≡ true = grind_qf only (near, aligned_r, out, low) in
+        rw accepted tt)

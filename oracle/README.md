@@ -39,9 +39,47 @@ status 1 on this file. The same test with `"$work/test/best.f64"` passes.
 `--portable` uses an **unverified Python reader**. It needs only the
 standard library. For the verified Rattle functions, [build
 Rattle](../README.md#build-and-test) on x86-64 Linux and run
-`bazel build //examples/ode/oracle:oracle` in the Rattle workspace.
-Then omit `--portable`. Set `ODE_ORACLE` or use `--binary PATH` if you
-put the executable elsewhere.
+the following in the Rattle workspace.
+
+```sh
+bazel build //examples/ode/oracle:oracle //examples/ode/oracle/one:oneulp
+```
+
+Then omit `--portable`. Use `--binary PATH` for a custom location,
+or set `ODE_ONEULP` for the one-ULP test and `ODE_ORACLE` for the rest.
+
+## Find the first error over one ULP
+
+Suppose your solver must stay within one unit in the last place (ULP)
+at each output time. A rounded reference can hide the first error.
+Try this on a 20-variable model of a chemical reaction.
+
+```sh
+chem=$(mktemp -d)
+tool=oracle/ode_oracle.py
+python3 -B "$tool" install brusselator "$chem/first" --one-ulp
+python3 -B oracle/study/extract.py brusselator heyoka-ext-14-std "$chem/b.f64"
+python3 -B "$tool" check "$chem/first" "$chem/b.f64" --portable
+```
+
+```text
+FAIL  step 40, t=5/16, u3 gave 0.9608351954559761, more than one ULP from the solution.
+All 803 earlier scalar values pass.
+```
+
+Exit status 1 is expected. Comparing against a nearest double would
+accept all 2,580 values. To find the **size** of the worst error, run
+
+```sh
+python3 -B "$tool" install brusselator "$chem/measure" --ulp
+python3 -B "$tool" check "$chem/measure" "$chem/b.f64" --portable
+```
+
+The maximum is about 1.405 ULP. Its witness comes later, at step 70
+in `u1`. With [AnTT installed](../README.md#try-the-proofs), run
+`python3 -B "$tool" audit "$chem/first"` to check the packed table
+against the equation. That proof covers every future input file on
+this grid.
 
 ## Supply your own output
 
@@ -73,6 +111,7 @@ Use the same option with `install` or `build`.
 | Option | Test | Result |
 | --- | --- | --- |
 | Default | Absolute plus relative tolerance at each sample | Pass or first failure in time, then column order |
+| `--one-ulp` | One local binary64 spacing at each sample | Pass or first failure in the same order |
 | `--ulp` | Maximum error in units of local binary64 spacing | One tick per 1/8192 of a spacing |
 | `--meter` | Maximum absolute error | One tick per $2^{-80}$ |
 
@@ -84,7 +123,7 @@ $$
 $$
 
 Here $y$ is the **exact solution**. The packaged tests use `atol=1e-9`
-and `rtol=0`. The two meters ignore those fields. For `--ulp` the spacing
+and `rtol=0`. The other modes ignore those fields. In both ULP modes the spacing
 at an exact nonzero $y$ is $2^{\max(-1074,\lfloor\log_2 |y|\rfloor-52)}$.
 At zero it is $2^{-1074}$. At a power of two this convention uses the
 spacing on the side of larger magnitude. If the true sample is zero,
@@ -112,7 +151,7 @@ at each sample, run `audit --nearest`.
 | 3 | The stream has the wrong size. |
 | 4 | The command could not complete. |
 
-The default scan stops at the first failure. A meter reads the whole
+The default and one-ULP tests stop at the first failure. A meter reads the whole
 file and reports a nonfinite value in preference to any finite error.
 The `--max-ulps` option accepts exact multiples of 1/8192, including
 `1/2` and `1.5`. Budgets run from zero through $2^{64}-1$ ticks. Above that range a
@@ -142,6 +181,26 @@ in a trusted checkout. This reconstructs the proof from the data in a
 fresh project. Attestation currently requires a meter, a complete finite
 candidate and a successful nearest-value check on `best.f64`. The normal
 scan has none of these additional proof costs.
+
+## Keep an existing reference file
+
+The one-ULP reader works directly on `one-ulp.bin`. It uses 65 bits per
+scalar, with padding only at the end of the file. If you already share
+the nearest doubles, you can send just two extra bits per scalar.
+Use the two installations from the [Brusselator example](#find-the-first-error-over-one-ulp).
+
+```sh
+ref="$chem/measure/best.f64"
+python3 -B oracle/fixed_ulp.py supplement "$ref" "$chem/first/one-ulp.bin" "$chem/extra"
+python3 -B oracle/fixed_ulp.py restore "$ref" "$chem/extra" "$chem/first.bin"
+cmp "$chem/first/one-ulp.bin" "$chem/first.bin"
+```
+
+These 645 bytes complete the 2,580-word reference. You need the
+certified table to create them. A nearest double alone cannot tell you
+which correction to use. The [proof](theory/src/Supplement.antt) covers
+the two-bit code. The Python converter is unverified. Compare the
+restored file with the certified bytes or their trusted digest.
 
 ## Store a meter table
 
@@ -205,7 +264,8 @@ The compiler can refuse a problem. For an unresolved boundary, try
 test fails, but changes the reporting grid. Exact ties can remain
 unresolved. Both meters need a precise tick bracket. If a target is
 exactly on a tick and its enclosure still has positive radius, increasing
-the precision alone may never settle it. The absolute meter supports targets up to $2^{34}$ in
+the precision alone may never settle it. The one-ULP compiler uses the
+same brackets as `--ulp`. The absolute meter supports targets up to $2^{34}$ in
 magnitude and requires targets below $2^{-15}$ in magnitude to be
 exact ticks. Use `--ulp` for small concentrations and variables crossing
 zero. The local meter requires $\lvert y\rvert\lt 2^{1024}$. It can
@@ -226,8 +286,10 @@ step. It constructs a solution and proves uniqueness in the stated
 solution class. The same theorem links sample values to a 16-byte
 table entry and the [Rattle reader's contract](specs/Lib.antt).
 
-The verified [scan and meter functions](src/main.rt) operate on byte
-slices. The proof assumes they receive the certified table. The
+For `--one-ulp` AnTT also proves that the [packed bytes](theory/src/OneBytes.antt)
+give the same one-ULP decisions. The verified [scan and meter](src/main.rt)
+and [packed reader](one/src/main.rt) operate on byte slices. The
+proof assumes they receive the certified table. The
 command line, I/O, file identity, JSON translation and intended model
 remain separate checks. An install extracts a previously checked table.
 The hashes detect accidental changes. Run `audit` before relying on

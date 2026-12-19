@@ -1,0 +1,155 @@
+-- Specialize an existing local-spacing certificate to one ULP.
+-- The compact scanner pinpoints the first violation in time-major order.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌<◌ as ◌<n◌, ◌≤◌ as ◌≤n◌
+from RattleFloats.Value use IsFinite
+from conformance.Compile use Benchmark, Oracle, target
+from conformance.Encoding use BytesOnly, Table, cell, wide
+from conformance.Gauge use meter
+from conformance.OneBytes use bytes, loaded, pack
+from conformance.OneUlp use class_bound, code, correct
+from conformance.Order use bits, exact, finite
+from conformance.Price use decide
+from conformance.Segment use Solution
+from conformance.Spacing use Binade, Units
+from conformance.Target use Target
+from conformance.Ticks use tick
+from conformance.Verdict use sample
+from conformance.Window use Window, error
+from native.List use length
+from native.Nat use mul-pos
+from oneulp use Prefix, Report, tag, test
+from oracle use Bytes, last, level, nonfinite, overflow, price
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use ◌<◌, ◌≤◌
+from std.Bool use true
+from std.Logic use inl, inr, ◌↔◌, ◌≢◌, ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub Good : Window → ℝ → ℕ → Type 0
+Good w y b = IsFinite (bits b) × (error y b ≤ tick (level w) 8192)
+
+abbrev pub Bad : Window → ℝ → ℕ → Type 0
+Bad w y b = IsFinite (bits b) × (tick (level w) 8192 < error y b)
+
+pub record Result (w : Window) (y : ℝ) (b c : ℕ) : Type 0 where
+  pub pass : c ≡ 0 → Good w y b
+  pub complete : Good w y b → c ≡ 0
+  pub fail : c ≡ 1 → Bad w y b
+  pub nonfinite : c ≡ 2 → IsFinite (bits b) → ⊥
+
+pub scalar : (w : Window) (y : ℝ)
+    → Target w y
+    → Binade (level w) y
+    → (b : ℕ) → b ≤n last
+    → Result w y b (tag (code w).0 (code w).1 b)
+scalar w y t unit b h =
+    let c = tag (code w).0 (code w).1 b in
+    let valid : c <n 2 → IsFinite (bits b) = λ ok. (exact b h (grind_qf only (h, ok))).0 in
+    let reader = decide w y t b h in
+    record {
+      pass = λ ok.
+          let f = valid (omega only ok) in (f, (correct w y t unit b h f).0 (grind_qf only ok));
+      complete =
+          λ x. let a = (correct w y t unit b h x.0).1 x.1 in grind_qf only (a, h, finite b h x.0);
+      fail = λ bad.
+          let f = valid (omega only bad) in
+          let no : price w b ≤n 8192 → ⊥ = λ pass.
+            let accepted = (correct w y t unit b h f).1 (reader.accept 8192 omega pass) in
+            absurd (grind_qf only (accepted, bad)) in
+          let cases : (price w b ≤n 8192) ⊎ (8192 <n price w b) = omega in
+          let exceeded : 8192 <n price w b = elim cases [ inl p ↦ absurd (no p) | inr p ↦ p ] in
+          let bound : price w b ≤n overflow =
+            let impossible : price w b ≡ nonfinite → ⊥ = λ p. reader.invalid p f in
+            grind_qf only (reader.bound, impossible) in
+          (f, reader.reject 8192 omega exceeded bound);
+      nonfinite = λ bad f. absurd (grind_qf only (bad, h, finite b h f));
+    }
+
+pub record Verdict (t : Table) (ref : ℕ → ℝ) (x : Bytes) (out : ℕ × ℕ) : Type 0 where
+  pub status : out.0 ≤n 3
+  pub malformed : (out.0 ≡ 3) ↔ (length x ≢ 8 * length t)
+  pub passed :
+      out.0 ≡ 0
+      → out.1 ≡ length t
+        × length x ≡ 8 * length t
+        × ((i : ℕ) → i <n length t → Good (cell t i) (ref i) (sample x i))
+  pub complete :
+      length x ≡ 8 * length t
+      → ((i : ℕ) → i <n length t → Good (cell t i) (ref i) (sample x i))
+      → out.0 ≡ 0
+  pub before : (i : ℕ) → i <n out.1 → Good (cell t i) (ref i) (sample x i)
+  pub failed :
+      out.0 ≡ 1
+      → length x ≡ 8 * length t
+        × out.1 <n length t
+        × Bad (cell t out.1) (ref out.1) (sample x out.1)
+  pub invalid :
+      out.0 ≡ 2
+      → length x ≡ 8 * length t × out.1 <n length t × (IsFinite (bits (sample x out.1)) → ⊥)
+
+prefix : (t x : Bytes) (n : ℕ) → Prefix t x n → (i : ℕ) → i <n n → test t x i ≡ 0
+prefix t x zero p i h = absurd omega
+prefix t x (suc n) p i h =
+    let go : i <n n → test t x i ≡ 0 = prefix t x n p.0 i in grind_qf only (h, go, p.1)
+
+mod _ (t : Table) (positive : 0 <n length t) (ref : ℕ → ℝ)
+    (cells : (i : ℕ) → i <n length t → Target (cell t i) (ref i))
+    (units : (i : ℕ) → i <n length t → Binade (level (cell t i)) (ref i)) (x : Bytes)
+    (b : BytesOnly x) (out : ℕ × ℕ) (report : Report (pack t) x out) where
+  proof : (i : ℕ)
+      → i <n length t
+      → length x ≡ 8 * length t
+      → Result (cell t i) (ref i) (sample x i) (test (pack t) x i)
+  proof i h full =
+      let w = cell t i in
+      let k = class_bound w (ref i) (cells i h) (units i h) in
+      let entry = loaded t i h k.0 in
+      rw (full, entry.0, entry.1) (scalar w (ref i) (cells i h) (units i h) _ (wide x b (8 * i)))
+
+  before : (i : ℕ) → i <n out.1 → Good (cell t i) (ref i) (sample x i)
+  before i h =
+      let full : length x ≡ 8 * length t = grind_qf only (bytes t, h, report.4, report.2) in
+      (proof i (omega only (full, h, report.0)) full).pass (prefix (pack t) x out.1 report.1 i h)
+
+  pub verified : Verdict t ref x out
+  verified =
+      let n = length t in
+      let shape = bytes t in
+      let ok : out.0 ≡ 0 → length x ≡ 8 * n = grind_qf only (shape, positive, report.2) in
+      let index : out.0 ≡ 0 → out.1 ≡ n = grind_qf only (report.3, ok) in
+      let earlier : 0 <n out.0
+          → out.0 <n 3
+          → out.1 <n n × (length x ≡ 8 * n) × (test (pack t) x out.1 ≡ out.0) =
+        grind_qf only (shape, report.2) in
+      record {
+        status = grind_qf only report.2;
+        malformed =
+            (grind_qf only (shape, positive, report.2), grind_qf only (shape, positive, report.2));
+        passed = λ p. (index p, ok p, λ i h. before i (omega only (h, index p)));
+        complete = λ len all.
+            let maybe : out.1 <n n → test (pack t) x out.1 ≡ 0 =
+              λ h. (proof _ h len).complete (all _ h) in
+            grind_qf only (maybe, len, report.2, positive, shape);
+        before = before;
+        failed = λ fail.
+            let info = earlier (omega only fail) (omega only fail) in
+            let hit : test (pack t) x out.1 ≡ 1 = rw fail at info.2 in
+            (info.1, info.0, (proof _ info.0 info.1).fail hit);
+        invalid = λ fail.
+            let info = earlier (omega only fail) (omega only fail) in
+            let hit : test (pack t) x out.1 ≡ 2 = rw fail at info.2 in
+            (info.1, info.0, (proof _ info.0 info.1).nonfinite hit);
+      }
+
+-- No reintegration. Reuse an ODE certificate and its exact local units.
+pub specialize : {I : Type 0} (p : Benchmark I) (t : Table) (n : ℕ)
+    → Oracle p t meter n
+    → Units p t n true
+    → (sol : Solution p.model n) (x : Bytes) → BytesOnly x
+    → (out : ℕ × ℕ) → Report (pack t) x out
+    → Verdict t (target p t sol) x out
+specialize p t n cert spacing sol x b out report =
+    let positive : 0 <n length t = rw cert.layout (mul-pos omega p.positive) in
+    verified t positive (target p t sol) (cert.cells sol)
+      (λ i h. spacing sol i (rw cert.layout at h)) x b out report
