@@ -26,3 +26,4 @@ pub mod Rounding
 pub mod Trace
 pub mod Against
 pub mod Receipt
+pub mod Storage

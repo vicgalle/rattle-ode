@@ -70,6 +70,16 @@ THEOREMS = [
     "Against.least",
     "Trace.replay",
     "Receipt.prove",
+    "Storage.admitted",
+    "Storage.represent",
+    "Storage.separate",
+    "Storage.injective",
+    "Storage.required_codes",
+    "Storage.storage",
+    "Storage.roundtrip",
+    "Storage.sufficient",
+    "Storage.optimal",
+    "Storage.classify",
 ]
 
 

@@ -420,6 +420,13 @@ MUTATIONS = (
         "stagnates",
     ),
     (
+        "oracle/theory/src/Storage.antt",
+        "→ states ≤n m",
+        "→ states <n m",
+        "oracle/theory/src/Storage.antt",
+        "required_codes",
+    ),
+    (
         "analysis/src/RoundedDecay.antt",
         "run 323 ≡ fin false 1 (negsuc 1072)",
         "run 323 ≡ fin false 0 (pos 0)",

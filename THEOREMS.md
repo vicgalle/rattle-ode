@@ -736,6 +736,52 @@ One witness violates every smaller supported budget. This is a
 statement about the quantized maximum. Other samples can lie in the
 same tick interval.
 
+### How much information does a test need?
+
+For the absolute meter, **116 bits per scalar are necessary and
+sufficient** in the worst case. The decoder sees a fixed-width code
+for one scalar, a finite binary64 candidate and an unsigned 64-bit
+budget. It gets no other information about the target. This bound
+does not apply to a single prescribed tolerance or to compressed
+files that exploit relationships between samples.
+
+Here is what the [proof](oracle/theory/src/Storage.antt) counts.
+Write $Y=2^{80}y$ for a real target measured in absolute ticks.
+The supported domain has $\lvert Y\rvert\le 2^{114}$ and excludes
+nonintegral values for $\lvert Y\rvert\lt 2^{65}$. The theorem
+`Storage.classify` says that two admissible targets give identical
+answers for all candidates and budgets **if and only if** their
+entries agree. Each whole tick forms one class. Each allowed open
+interval between consecutive ticks forms another. This gives exactly
+
+$$
+(2^{115}+1)+(2^{115}-2^{66})=2^{116}-2^{66}+1
+$$
+
+distinct sets of answers. `Storage.compact` ranks the classes in
+order. `Storage.roundtrip` and `Storage.sufficient` prove recovery
+of the original entry and preservation of the test.
+
+To see why the classes cannot be combined, take a representative
+on each whole tick and at the midpoint of each allowed interval.
+These are rational initial values even for the constant ODE $z'=0$.
+Use the multiples of $2^{-19}$ immediately below and above each
+representative, using the point itself when it lies on this grid.
+Both probes are exactly representable. For each probe choose the
+smallest passing budget, which is at most $2^{61}$ ticks.
+
+A second representative with the same code must pass both probes.
+For a whole-tick target this forces equality. For a midpoint it
+leaves at most half a tick of uncertainty on either side. Any
+remaining distinct representative is on a whole tick. Its own
+probes then force equality, a contradiction. `Storage.represent`
+checks the binary64 words, `Storage.required_codes` proves the count
+and `Storage.storage` gives the width bound.
+
+The shipped reader uses two 64-bit words per sample. That layout
+also carries a scale for local-spacing tests and supports direct
+indexing. The 116-bit construction is a proved alternative.
+
 ### What can a reference file guarantee?
 
 [Minimum.prove](oracle/theory/src/Minimum.antt) bounds every binary64

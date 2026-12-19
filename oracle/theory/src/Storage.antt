@@ -1,0 +1,443 @@
+-- A storage lower bound for any fixed-width scalar oracle for absolute error.
+-- The decoder gets a code, an arbitrary finite binary64 word and a budget.
+-- It gets no other target-dependent information.
+from Prim.Native.Nat use
+    suc, zero, ℕ, ◌%◌, ◌*◌ as ◌*n◌, ◌+◌ as ◌+n◌, ◌-◌ as ◌-n◌, ◌/◌, ◌<◌ as ◌<n◌, ◌^◌, ◌≤◌ as ◌≤n◌
+from RattleFloats.Proofs.Fractions use //_le_iff, //_mono, //_same, add-//
+from RattleFloats.Proofs.Real use rat-add, rat_mono
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Value use IsFinite, signed, val
+from conformance.Order use bits, count, digit, exact, exponent, negative, normal
+from conformance.Price use decide
+from conformance.Target use Target
+from conformance.Ticks use offset, tick
+from conformance.Window use Window, error
+from native.Bool use leb
+from native.Nat use mul_assoc, pow-le-pow_right, pow-succ'
+from oracle use area, bias, decode, join, key, last, level, nonfinite, overflow, price, sign
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use neg, operations, rat, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use not-lt_of_≤, rat-lt, rat_reflects
+from reals.Field.RatField use rat-neg, ℚ_field
+from reals.Field.Size use abs-≤, ≤±-abs
+from reals.Rational.Rat use ℚ, ◌//◌
+from std.Bool use cond, false, true
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+-- Work in half ticks of size 2^(-81), with the origin shifted by 2^116.
+-- The low bits describe a whole tick (even) or an open interval
+-- between two whole ticks (odd). The middle region only admits even
+-- codes. Delete the missing odd codes to rank the remaining states.
+abbrev origin : ℕ
+origin = 2 *n bias
+
+abbrev stride : ℕ
+stride = 2 ^ 62
+
+abbrev holes : ℕ
+holes = 2 ^ 66
+
+abbrev start : ℕ
+start = bias -n holes
+
+abbrev pub states : ℕ
+states = (2 ^ 116) +n 1 -n holes
+
+abbrev pos : ℕ → ℕ
+pos i = bias +n i +n cond (leb i bias) (i -n start) holes
+
+abbrev InRange : ℕ → Type 0
+InRange a = (bias ≤n a) × (a ≤n 3 *n bias)
+
+abbrev Legal : ℕ → Type 0
+Legal a = InRange a × ((a % 2 ≡ 0) ⊎ ((a ≤n origin -n holes) ⊎ (origin +n holes ≤n a)))
+
+ranges : (i : ℕ) → i <n states → Legal (pos i)
+ranges i h = grind_qf
+
+abbrev half : ℕ → ℝ
+half a = rat (a // (2 ^ 81))
+
+abbrev value : ℕ → ℝ
+value a = half a - half origin
+
+abbrev pub target : ℕ → ℝ
+target i = value (pos i)
+
+amount : (k : ℕ) → tick 1007 k ≡ half (2 *n k)
+amount k = ap rat (//_same _ _ _ _ omega omega omega)
+
+sum : (a b : ℕ) → half (a +n b) ≡ half a + half b
+sum a b = ap rat (add-// a b _) ∙ rat-add _ _
+
+less : (a b : ℕ) → a ≤n b → half a ≤ half b
+less a b h = rat_mono _ _ (//_mono a b _ h)
+
+back : (a b : ℕ) → half a ≤ half b → a ≤n b
+back a b h = omega only ((//_le_iff a (2 ^ 81) b (2 ^ 81) omega omega).0 (rat_reflects ℝ _ _ h))
+
+strict : (a b : ℕ) → a <n b → half a < half b
+strict a b h =
+    (rat-lt ℝ _ _).0
+      λ bad. absurd (omega only (h, (//_le_iff b (2 ^ 81) a (2 ^ 81) omega omega).0 bad))
+
+-- The family lies inside the actual format. The 117 low bits of
+-- its absolute entry store the biased half-tick coordinate itself.
+abbrev cell : ℕ → Window
+cell a = let u = 1007 *n area +n a in (u % overflow, u / overflow)
+
+offset_value : (a : ℕ) → offset 1007 (value a) ≡ half a
+offset_value a = rw (amount bias) (ring (reify atom) unfold alike in tt)
+
+level_of : (a : ℕ) → InRange a → level (cell a) ≡ 1007
+level_of a h = grind_qf
+
+certified : (a : ℕ) → Legal a → Target (cell a) (value a)
+certified a h =
+    let l = (decode (cell a)).0 in
+    let r = (decode (cell a)).1 in
+    let units = level_of a h.0 in
+    record {
+      fits = grind_qf;
+      inside = grind_qf;
+      far = grind_qf;
+      box = rw units (record {
+        lower = rw (amount l, offset_value a) (less _ _ grind_qf);
+        upper = rw (amount r, offset_value a) (less _ _ grind_qf);
+        left = rw (amount l, amount 1, offset_value a, ← sum _ _) (strict _ _ grind_qf);
+        right = rw (amount r, amount 1, offset_value a, ← sum _ _) (strict _ _ grind_qf);
+      });
+    }
+
+pub admitted :
+    (i : ℕ) → i <n states → Target (cell (pos i)) (target i) × (level (cell (pos i)) ≡ 1007)
+admitted i h = (certified (pos i) (ranges i h), level_of (pos i) (ranges i h).0)
+
+-- Multiples of 2^62 half ticks have the form q * 2^(-19), where
+-- 0 ≤ q ≤ 2^53. Normalize the significand by left shifts. Zero and
+-- the last point of a binade receive separate treatment.
+abbrev raw : ℕ → ℕ → ℕ
+raw n q = (1003 +n n) *n digit +n q
+
+abbrev HasMagnitude : ℕ → ℕ → ℕ → Type 0
+HasMagnitude n q word = (word ≤n 1057 *n digit) × (count word ≡ q *n 2 ^ (1003 +n n))
+
+direct : (n q : ℕ) → n ≤n 52 → digit ≤n q → q ≤n 2 *n digit → HasMagnitude n q (raw n q)
+direct n q size lo hi =
+    let split : (q <n 2 *n digit) ⊎ (q ≡ 2 *n digit) = omega in
+    (omega,
+      elim split [
+        | inl below ↦
+            let e : exponent (raw n q) ≡ suc (1003 +n n) = omega in
+            let m : digit +n raw n q % digit ≡ q = omega in rw e (ap (λ t. t *n 2 ^ (1003 +n n)) m)
+        | inr end ↦
+            let e : exponent (raw n q) ≡ suc (suc (1003 +n n)) = omega in
+            let m : digit +n raw n q % digit ≡ digit = omega in
+            let same = sym (mul_assoc digit 2 (2 ^ (1003 +n n))) in
+            rw e (
+              ap (λ t. t *n 2 ^ suc (1003 +n n)) m
+              ∙ ap (λ t. digit *n t) (pow-succ' 2 (1003 +n n))
+              ∙ same
+              ∙ ap (λ t. t *n 2 ^ (1003 +n n)) (omega only end))
+      ])
+
+pub normalize : ℕ → ℕ → ℕ
+normalize zero q = raw 0 q
+normalize (suc n) q = cond (leb digit q) (raw (suc n) q) (normalize n (q *n 2))
+
+twice : (q n : ℕ) → q *n 2 *n 2 ^ n ≡ q *n 2 ^ suc n
+twice q n = mul_assoc q 2 (2 ^ n) ∙ ap (λ a. q *n a) (sym (pow-succ' 2 n))
+
+normalized :
+    (n q : ℕ) → n ≤n 52 → digit ≤n q *n 2 ^ n → q ≤n 2 *n digit → HasMagnitude n q (normalize n q)
+unfolding normalize
+normalized zero q size lo hi = direct 0 q size omega hi
+normalized (suc n) q size lo hi =
+    let split : (q <n digit) ⊎ (digit ≤n q) = omega in
+    elim split [
+      | inl small ↦
+          let flag : leb digit q ≡ false = grind_qf in
+          let h = normalized n (q *n 2) omega (rw (twice q n) lo) omega in
+          let up : 1003 +n suc n ≡ suc (1003 +n n) = omega in
+          rw flag (h.0, h.1 ∙ twice q (1003 +n n) ∙ ap (λ a. q *n 2 ^ a) (sym up))
+      | inr large ↦
+          let flag : leb digit q ≡ true = grind_qf in rw flag (direct (suc n) q size large hi)
+    ]
+
+abbrev Aligned : ℕ → Type 0
+Aligned a = InRange a × (a % stride ≡ 0)
+
+abbrev dist : ℕ → ℕ
+dist a = (origin -n a) +n (a -n origin)
+
+abbrev mag : ℕ → ℕ
+mag a = cond (leb 1 (dist a)) (normalize 52 (dist a / stride)) 0
+
+abbrev probe : ℕ → ℕ
+probe a = cond (leb a origin) (sign +n mag a) (mag a)
+
+small_word : (a : ℕ) → Aligned a → HasMagnitude 52 (dist a / stride) (mag a)
+small_word a h =
+    let split : (dist a ≡ 0) ⊎ (1 ≤n dist a) = omega in
+    elim split [
+      | inl z ↦ rw z (omega, omega)
+      | inr positive ↦
+          let flag : leb 1 (dist a) ≡ true = grind_qf in
+          rw flag (normalized 52 (dist a / stride) omega omega omega)
+    ]
+
+magnitude : (a : ℕ) → Aligned a → count (probe a) ≡ dist a *n (2 ^ 993)
+magnitude a h =
+    let word = small_word a h in
+    let e : exponent (probe a) ≡ exponent (mag a) = grind_qf only word.0 in
+    let m : probe a % digit ≡ mag a % digit = grind_qf only word.0 in
+    rw (e, m) (omega only (word.1, h))
+
+negate : (x : ℚ) → rat (signed true x) ≡ neg {R = ℝ} (rat x)
+negate x = unfold operations ℚ_field in rat-neg ℝ x
+
+abbrev Represents : ℕ → ℕ → Type 1
+Represents a b = (b ≤n last) × IsFinite (bits b) × (rat (val (bits b)) ≡ value a)
+
+pub represent : (a : ℕ) → Aligned a → Represents a (probe a)
+represent a h =
+    let bound = (small_word a h).0 in
+    let size : probe a ≤n last = grind_qf in
+    let range : normal (key (probe a)) = grind_qf in
+    let ok = exact (probe a) size range in
+    let eq : count (probe a) // (2 ^ 1074) ≡ dist a // (2 ^ 81) =
+      //_same _ _ _ _ omega omega (omega only (magnitude a h)) in
+    let side : (a ≤n origin) ⊎ (origin <n a) = omega in
+    (size, ok.0,
+      rw (ok.1, eq)
+        (elim side [
+          | inl small ↦
+              let bit : negative (probe a) ≡ true = grind_qf in
+              let add : a +n dist a ≡ origin = omega only small in
+              let same = sym (sum a (dist a)) ∙ ap half add in
+              rw (bit, negate _, ← same) (ring (reify atom) unfold alike in tt)
+          | inr large ↦
+              let bit : negative (probe a) ≡ false = grind_qf in
+              let add : origin +n dist a ≡ a = omega only large in
+              let same = sym (sum origin (dist a)) ∙ ap half add in
+              rw (bit, ← same) (ring (reify atom) unfold alike in tt)
+        ]))
+
+abbrev Within : ℕ → ℕ → ℕ → Type 0
+Within a b k = (a ≤n b +n 2 *n k) × (b ≤n a +n 2 *n k)
+
+geometry : (a b k : ℕ) → Aligned b → Within a b k ↔ (error (value a) (probe b) ≤ tick 1007 k)
+geometry a b k h =
+    rw ((represent b h).2, amount k)
+      (λ close.
+          let high = rw (sum b (2 *n k)) at (less _ _ close.0) in
+          let low = rw (sum a (2 *n k)) at (less _ _ close.1) in
+          abs-≤ _ _
+            (lin low (reify atom) unfold follows in tt, lin high (reify atom) unfold follows in tt),
+        λ pass.
+          let bounds = ≤±-abs (value a - value b) in
+          (back a _ (rw (sum b _) (lin (bounds.1 & pass) (reify atom) unfold follows in tt)),
+            back b _ (rw (sum a _) (lin (bounds.0 & pass) (reify atom) unfold follows in tt))))
+
+-- A correct decoder is arbitrary. It is not required to use our format,
+-- run in bounded time, return a witness or even compute an integer score.
+abbrev pub Correct : (ℕ → ℕ) → (ℕ → ℕ → ℕ → Type 0) → Type 0
+Correct encode accept =
+    (i : ℕ)
+    → i <n states
+    → (w : ℕ) → w ≤n last
+    → IsFinite (bits w)
+    → (k : ℕ) → k ≤n last
+    → accept (encode i) w k ↔ (error (target i) w ≤ tick 1007 k)
+
+abbrev lower : ℕ → ℕ
+lower a = a / stride *n stride
+
+abbrev upper : ℕ → ℕ
+upper a = (a +n stride -n 1) / stride *n stride
+
+abbrev budget : ℕ → ℕ
+budget d = (d +n 1) / 2
+
+below : (a : ℕ) → InRange a → Aligned (lower a)
+below a h = grind_qf
+
+above : (a : ℕ) → InRange a → Aligned (upper a)
+above a h = grind_qf
+
+abbrev pub Equivalent : ℝ → ℝ → Type 0
+Equivalent y z =
+    (w : ℕ)
+    → w ≤n last
+    → IsFinite (bits w)
+    → (k : ℕ) → k ≤n last
+    → (error y w ≤ tick 1007 k) ↔ (error z w ≤ tick 1007 k)
+
+reverse : (y z : ℝ) → Equivalent y z → Equivalent z y
+reverse y z same w l ok k h = let both = same w l ok k h in (both.1, both.0)
+
+-- The two bracketing probes pin j within one half tick of i if the
+-- biased coordinate of i is odd, and pin it exactly if even.
+mod _ (i j : ℕ) (li : i <n states) (same : Equivalent (target i) (target j)) where
+  transfer : (b k : ℕ) → Aligned b → k ≤n last → Within (pos i) b k → Within (pos j) b k
+  transfer b k h size holds =
+      let word = represent b h in
+      let valid = (geometry (pos i) b k h).0 holds in
+      (geometry (pos j) b k h).1 ((same (probe b) word.0 word.1 k size).0 valid)
+
+  near : Within (2 *n pos i) (2 *n pos j) (pos i % 2)
+  near =
+      let a = pos i in
+      let left = transfer (lower a) (budget (a -n lower a)) (below a (ranges i li).0) omega omega in
+      let right =
+        transfer (upper a) (budget (upper a -n a)) (above a (ranges i li).0) omega omega in
+      omega only (left, right)
+
+-- If the targets differ by one half tick, one is even. Applying both
+-- probes in both directions therefore rules out every distinct pair.
+pub separate : (i j : ℕ) → i <n states → j <n states → Equivalent (target i) (target j) → i ≡ j
+separate i j li lj same =
+    let x = near i j li same in
+    let y = near j i lj (reverse _ _ same) in
+    let equal : pos i ≡ pos j = omega only (x, y) in grind_qf only equal
+
+pub injective : (encode : ℕ → ℕ) (accept : ℕ → ℕ → ℕ → Type 0)
+    → Correct encode accept
+    → (i j : ℕ) → i <n states
+    → j <n states
+    → encode i ≡ encode j
+    → i ≡ j
+injective encode accept good i j li lj same = separate i j li lj λ w l finite k bound.
+    let a = good i li w l finite k bound in
+    let b = good j lj w l finite k bound in
+    (λ h. b.0 (rw same at (a.1 h)), λ h. a.0 (rw (← same) at (b.1 h)))
+
+-- Count codes by deleting the image of the last index. The induction
+-- works with a symbolic size. It never enumerates the concrete family.
+abbrev Fits : ℕ → ℕ → (ℕ → ℕ) → Type 0
+Fits n m f = (i : ℕ) → i <n n → f i <n m
+
+abbrev Distinct : ℕ → (ℕ → ℕ) → Type 0
+Distinct n f = (i j : ℕ) → i <n n → j <n n → f i ≡ f j → i ≡ j
+
+shrink : ℕ → ℕ → ℕ
+shrink z x = cond (leb z x) (x -n 1) x
+
+cardinality : (n m : ℕ) (f : ℕ → ℕ) → Fits n m f → Distinct n f → n ≤n m
+unfolding shrink
+cardinality zero _ _ _ _ = omega
+cardinality (suc n) m f size unique =
+    let cap = size n omega in
+    let smaller : (i : ℕ) → i <n n → f i ≡ f n → ⊥ =
+      λ i bound h. absurd (omega only (bound, unique i n omega omega h)) in
+    let g : ℕ → ℕ = λ i. shrink (f n) (f i) in
+    let fits : Fits n (m -n 1) g = λ i u. grind_qf only (size i omega, cap, smaller i u) in
+    let different : Distinct n g =
+      λ i j u v eq. unique i j omega omega (grind_qf only (eq, smaller i u, smaller j v)) in
+    omega only (cap, cardinality n (m -n 1) g fits different)
+
+pub required_codes : (encode : ℕ → ℕ) (accept : ℕ → ℕ → ℕ → Type 0)
+    → Correct encode accept
+    → (m : ℕ) → Fits states m encode
+    → states ≤n m
+required_codes encode accept good m fit =
+    cardinality states m encode fit (injective encode accept good)
+
+pub storage : (encode : ℕ → ℕ) (accept : ℕ → ℕ → ℕ → Type 0)
+    → Correct encode accept
+    → (width : ℕ) → Fits states (2 ^ width) encode
+    → 116 ≤n width
+storage encode accept good width fit =
+    let needed = required_codes encode accept good _ fit in
+    let split : (width ≤n 115) ⊎ (116 ≤n width) = omega in
+    elim split [
+      | inl tiny ↦ absurd (omega only (needed, pow-le-pow_right {n = 2} omega tiny))
+      | inr enough ↦ enough
+    ]
+
+-- Conversely we can remove all holes, not just enough for the width
+-- bound. The same index has exactly the same meaning on every finite
+-- input, because expanding recovers the original price-function entry.
+abbrev pub compact : Window → ℕ
+compact w =
+    let c = join w % area -n bias in
+    cond (leb c (bias +n holes)) (c -n (c -n start) / 2) (c -n holes)
+
+abbrev pub expand : ℕ → Window
+expand z = cell (pos z)
+
+pub roundtrip : (w : Window) (y : ℝ)
+    → Target w y
+    → level w ≡ 1007
+    → (compact w <n states) × (expand (compact w) ≡ w)
+roundtrip (l, r) y h unit =
+    let c = join (l, r) % area in
+    let ok : Legal c = grind_qf only (unit, h.inside, h.far) in
+    let z = compact (l, r) in
+    let fit : z <n states = grind_qf only ok in
+    let recovered : pos z ≡ c = grind_qf only ok in
+    let a : (cell c).0 ≡ l = grind_qf only (h.fits, unit) in
+    let b : (cell c).1 ≡ r = grind_qf only (h.fits, unit) in
+    (fit, ap cell recovered ∙ ap (λ t. (t, (cell c).1)) a ∙ ap (λ t. (l, t)) b)
+
+abbrev pub accepts : ℕ → ℕ → ℕ → Type 0
+accepts z b k = price (expand z) b ≤n k
+
+-- For every admissible absolute target the short representation and
+-- the usual price function decide exactly the same real inequalities.
+pub sufficient : (w : Window) (y : ℝ)
+    → Target w y
+    → level w ≡ 1007
+    → (b : ℕ) → b ≤n last
+    → IsFinite (bits b)
+    → (k : ℕ) → k ≤n last
+    → accepts (compact w) b k ↔ (error y b ≤ tick 1007 k)
+sufficient w y h unit b size finite k bound =
+    let reader = decide w y h b size in
+    let valid : price w b ≤n overflow =
+      let impossible : price w b ≡ nonfinite → ⊥ = λ bad. reader.invalid bad finite in
+      grind_qf only (reader.bound, impossible) in
+    subst (λ u. (price u b ≤n k) ↔ (error y b ≤ tick 1007 k)) (sym (roundtrip w y h unit).1)
+      (subst (λ e. (price w b ≤n k) ↔ (error y b ≤ tick e k)) unit (reader.accept k bound,
+          λ ok.
+            let cases : (price w b ≤n k) ⊎ (k <n price w b) = omega in
+            elim cases [
+              | inl pass ↦ pass
+              | inr over ↦ absurd (not-lt_of_≤ _ _ ok (reader.reject k bound over valid))
+            ]))
+
+pub optimal : Correct (λ i. i) accepts
+optimal i h w l finite k bound =
+    let shape : compact (cell (pos i)) ≡ i = grind_qf only h in
+    rw shape at (sufficient _ _ (admitted i h).0 (admitted i h).1 w l finite k bound)
+
+-- The actual table entries are canonical. Two admissible real targets
+-- have identical decisions on every probe if and only if their full
+-- entries agree, even when the targets are different real numbers.
+pub classify : (a b : Window) (y z : ℝ)
+    → Target a y
+    → Target b z
+    → level a ≡ 1007
+    → level b ≡ 1007
+    → Equivalent y z ↔ (a ≡ b)
+classify a b y z ta tb ua ub =
+    let i = compact a in
+    let j = compact b in
+    let x = roundtrip a y ta ua in
+    let v = roundtrip b z tb ub in
+    (λ same.
+        let eq = separate i j x.0 v.0 λ w l finite k bound.
+          let left = optimal i x.0 w l finite k bound in
+          let right = optimal j v.0 w l finite k bound in
+          let ay = sufficient a y ta ua w l finite k bound in
+          let bz = sufficient b z tb ub w l finite k bound in
+          let equiv = same w l finite k bound in
+          (λ h. right.0 (bz.1 (equiv.0 (ay.0 (left.1 h)))),
+            λ h. left.0 (ay.1 (equiv.1 (bz.0 (right.1 h))))) in
+        sym x.1 ∙ ap expand eq ∙ v.1,
+      λ eq w l finite k bound.
+        let ay = sufficient a y ta ua w l finite k bound in
+        let bz = sufficient b z tb ub w l finite k bound in
+        (λ h. bz.0 (rw eq at (ay.1 h)), λ h. ay.0 (rw (← eq) at (bz.1 h))))

@@ -87,7 +87,10 @@ Here $y$ is the **exact solution**. The packaged tests use `atol=1e-9`
 and `rtol=0`. The two meters ignore those fields. For `--ulp` the spacing
 at an exact nonzero $y$ is $2^{\max(-1074,\lfloor\log_2 |y|\rfloor-52)}$.
 At zero it is $2^{-1074}$. At a power of two this convention uses the
-spacing on the side of larger magnitude.
+spacing on the side of larger magnitude. If the true sample is zero,
+even the smallest positive normal double exceeds the supported local
+budgets. A fixed tolerance with a positive absolute term can be more
+useful near zero.
 
 A meter returns the smallest whole number of ticks covering every
 sample. A score $s>0$ bounds the maximum scaled error in $(s-1,s]$.
@@ -176,7 +179,9 @@ python3 -B "$tool" check "$work/logistic" "$work/y.f64" --portable
 The compiler can refuse a problem. For an unresolved boundary, try
 `--order 20 --bits 224`. A smaller step may help if the contraction
 test fails, but changes the reporting grid. Exact ties can remain
-unresolved. The absolute meter supports targets up to $2^{34}$ in
+unresolved. Both meters need a precise tick bracket. If a target is
+exactly on a tick and its enclosure still has positive radius, increasing
+the precision alone may never settle it. The absolute meter supports targets up to $2^{34}$ in
 magnitude and requires targets below $2^{-15}$ in magnitude to be
 exact ticks. Use `--ulp` for small concentrations and variables crossing
 zero. See the [refusal study](study/README.md#limits).
@@ -194,6 +199,9 @@ a Lipschitz bound in a tube and the error carried from the previous
 step. It constructs a solution and proves uniqueness in the stated
 solution class. The same theorem links sample values to a 16-byte
 table entry and the [Rattle reader's contract](specs/Lib.antt).
+For the absolute meter's supported targets and all unsigned 64-bit
+budgets, the [minimum independent code width](../THEOREMS.md#how-much-information-does-a-test-need)
+is 116 bits per scalar.
 
 The verified [scan and meter functions](src/main.rt) operate on byte
 slices. The proof assumes they receive the certified table. The

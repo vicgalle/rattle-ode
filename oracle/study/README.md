@@ -179,7 +179,10 @@ On an Intel Xeon Silver 4214, for the nine initial full-state fixed
 tests, proposing one table took 3.13–4.33 seconds and checking it from
 source took 14.14–15.41 seconds. For the six meters the corresponding
 ranges were 3.07–4.46 and 14.49–16.64 seconds. Each value is the
-median of three runs. A table occupies 16 bytes per scalar.
+median of three runs. A table occupies 16 bytes per scalar. The
+[storage theorem](../../THEOREMS.md#how-much-information-does-a-test-need)
+shows that an independent absolute-meter entry needs at least 116 bits
+for the full family of supported targets and integer budgets.
 
 Scanning a passing buffer of 1,284–1,539 values took 2.09–2.88
 microseconds per call with fixed cutoffs. The meter took 18.11–22.32
@@ -209,7 +212,7 @@ python3 -B "$study/pack.py"
 python3 -B "$study/recheck.py" --jobs 8 --compare "$study/results/statements.json"
 ```
 
-Both kernels checked 1,360 modules in this replay. The 1,321 selected
+Both kernels checked 1,361 modules in this replay. The 1,331 selected
 statements include 1,095 individual [file attestations](../theory/src/Receipt.antt).
 The [statement hashes](results/statements.json) identify each one by
 problem, mode and the first 16 hexadecimal digits of the input SHA-256.

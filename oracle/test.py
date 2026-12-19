@@ -192,6 +192,40 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(Unresolved, "tick boundary"):
             encode(self.p, Q(1), Q(1, 2 * SCALE))
 
+    def test_absolute_classes(self):
+        # The probes in Storage.antt lie on a coarser grid than most
+        # binary64 spacings. Probe both sides of each half-tick target.
+        stride = 2**62  # half ticks
+        edge = 2**66
+        limit = 2**115
+        samples = {0, 2, edge - 2, edge, edge + 1, limit - 1, limit}
+        for e in range(66, 115):
+            samples.update((2**e, 2**e + 1, 2**e + 2))
+        probes = {}
+        for a in sorted(samples | {-s for s in samples}):
+            y = Q(a, 2 * SCALE)
+            cell = encode(self.p, y, Q(0))
+            data = Proposal([cell], []).pack()
+            lo = (a // stride) * stride
+            hi = -((-a) // stride) * stride
+            bounds = []
+            for bound in (lo, hi):
+                x = Q(bound, 2 * SCALE)
+                self.assertEqual(Q(float(x)), x)
+                k, _ = portable_score(data, doubles(float(x)))
+                self.assertEqual(k, (abs(a - bound) + 1) // 2)
+                self.assertLessEqual(k, 2**61)
+                bounds.append(2 * k)
+            probes[a] = (hi - bounds[1], lo + bounds[0])
+            self.assertEqual(probes[a], (a - a % 2, a + a % 2))
+            if a % 2:
+                for offset in (-1, 1):
+                    self.assertEqual(
+                        encode(self.p, y + Q(offset, 3 * SCALE), Q(0)), cell
+                    )
+        for a, b in zip(sorted(probes), sorted(probes)[1:]):
+            self.assertTrue(b > probes[a][1] or a < probes[b][0])
+
     def test_minimum(self):
         data = json.loads(LOGISTIC.read_text())
         self.spec.write_text(json.dumps({**data, "steps": 2}))
