@@ -1,3 +1,4 @@
+pub mod Duffing
 pub mod Top
 pub mod Lorenz
 -- Coupled Lotka–Volterra field at h = 1/32 in binary64.
@@ -34,3 +35,14 @@ tick = fin false 1 (negsuc 9)
 abbrev pub tolerance : Bool → Float
 tolerance false = fin false 1 (negsuc 15)
 tolerance true = fin false 1 (negsuc 31)
+
+-- Free motion at unit velocity. Starting at 2^48 makes a step
+-- of 1/32 exactly half the distance to the next binary64 number.
+abbrev pub offset : Float
+offset = fin false 1 (pos 48)
+
+abbrev pub flight : Float → Pair
+flight x = (x, fin false 1 (pos 0))
+
+abbrev pub drift : Float → Pair → Pair
+drift h p = (mul binary64 h p.1, fin false 0 (pos 0))

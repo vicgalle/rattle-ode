@@ -1,0 +1,154 @@
+-- A transverse upward crossing. The derivative is bounded below on
+-- every real time in every step, not just at the output samples.
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌ as ◌-ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌
+from convergence.Blocks use Passed, path, radius, unpack
+from convergence.Flow use velocity
+use convergence.Mesh as M
+from convergence.Observations use above, exact, sample, sound
+from convergence.Picard use point
+from convergence.Reconstruction use Problem
+from convergence.Validation use Certified, Segment, grows, time
+from native.Rat.Dec use T, and_left, and_right
+from reals.Analysis.Deriv use Deriv, rises
+from reals.Analysis.Root use Increasing, Increasing-mono, preimage
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_field
+from reals.Field.CompleteField use In, rat, 𝟘, ◌-◌, ◌<◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use
+    <_of_gap, mul-pos, not-lt_of_≤, rat-pos, ≤_antisymm, ≤_of_<, ≤_of_not-lt, ≤_refl, ≤_stable,
+    ≤_trans
+from reals.Field.Size use ≤_cases, ≤±_more
+from reals.Field.Strict use sub-pos
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use inv, leb, nat, ℚ, ◌*◌ as ◌*q◌, ◌+◌ as ◌+q◌, ◌-◌ as ◌-q◌
+from std.Bool use Bool, ◌&&◌
+from std.Path use refl, ◌≡◌
+
+pub record Event (x : ℝ → ℝ) (end : ℝ) (level lo hi : ℚ) : Type 1 where
+  pub when : ℝ
+  pub inside : In 𝟘 end when
+  pub window : In (rat lo) (rat hi) when
+  pub hit : x when ≡ rat level
+  pub unique : (u : ℝ) → In 𝟘 end u → x u ≡ rat level → u ≡ when
+  pub increasing : Increasing 𝟘 end x
+
+mod _ {x dx : ℝ → ℝ} {end : ℝ} (d : Deriv 𝟘 end x dx) (m : ℝ) (pos : 𝟘 < m)
+    (lower : (t : ℝ) → In 𝟘 end t → m ≤ dx t) where
+  up : Increasing 𝟘 end x
+  up a b ha hb h =
+      let gap =
+        rises d m a b ha hb (≤_of_< _ _ h)
+          λ t ht. lower t (≤_trans _ _ _ ha.0 ht.0, ≤_trans _ _ _ ht.1 hb.1) in
+      <_of_gap _ _ _ (mul-pos _ _ pos (sub-pos _ _ h)) (lin gap (reify atom) unfold follows in tt)
+
+  reflects : (a b : ℝ) → In 𝟘 end a → In 𝟘 end b → x a ≤ x b → a ≤ b
+  reflects a b ha hb h = ≤_of_not-lt _ _ λ k. not-lt_of_≤ _ _ h (up b a hb ha k)
+
+  pub locate : (level lo hi : ℚ)
+      → In 𝟘 end (rat lo)
+      → In 𝟘 end (rat hi)
+      → x (rat lo) ≤ rat level
+      → rat level ≤ x (rat hi)
+      → Event x end level lo hi
+  locate level lo hi a b early late =
+      let ordered = Increasing-mono 𝟘 end x up in
+      let long = ≤_trans _ _ _ a.0 a.1 in
+      let (t, ht, root) =
+        preimage 𝟘 end x dx d up long (rat level)
+          (≤_trans _ _ _ (ordered 𝟘 _ (≤_refl _, long) a a.0) early,
+            ≤_trans _ _ _ late (ordered _ end b (long, ≤_refl _) b.1)) in
+      record {
+        when = t;
+        inside = ht;
+        window = (reflects _ _ a ht (rw root early), reflects _ _ ht b (rw root late));
+        hit = root;
+        unique = λ u hu h.
+            ≤_antisymm _ _ (reflects _ _ hu ht (rw (h, root) (≤_refl _)))
+              (reflects _ _ ht hu (rw (root, h) (≤_refl _)));
+        increasing = up;
+      }
+
+abbrev pub within : ℚ → ℕ → ℚ → Bool
+within h j t = leb (nat j *q h) t && leb t (nat (suc j) *q h)
+
+abbrev parameter : ℚ → ℕ → ℚ → ℚ
+parameter h j t = inv h *q (t -q nat j *q h)
+
+in_step : (h : ℚ) (j : ℕ) (t : ℚ) → T (within h j t) → In (M.time h j) (M.time h (suc j)) (rat t)
+in_step h j t ok = (rw (rat-mul _ _) at (M.le (nat j *q h) t (and_left _ _ ok)),
+    rw (rat-mul _ _) at (M.le t (nat (suc j) *q h) (and_right _ _ ok)))
+
+inverts : (h : ℚ) (j : ℕ) (t : ℚ) → rat (parameter h j t) ≡ M.local h j (rat t)
+inverts h j t = simp (rat-sub, rat-mul) refl
+
+mod _ {I V : Type 0} (p : Problem I V) (pad : ℚ) (i : I) where
+  abbrev pub value : ℕ → ℚ → ℚ
+  value j t = sample (path p pad j i) (parameter p.h j t)
+
+  abbrev pub bracket : ℚ → ℚ → ℕ → ℚ → ℕ → ℚ → Bool
+  bracket r level a lo b hi =
+      (within p.h a lo && within p.h b hi)
+      && (leb (value a lo +q r) level && leb (level +q r) (value b hi))
+
+  mod _ {n : ℕ} {r : ℚ} (w : Certified p pad n r) (ready : T (M.ready p.h)) where
+    abbrev x : ℝ → ℝ
+    x = w.exact.path i
+
+    abbrev dx : ℝ → ℝ
+    dx = velocity p.field w.exact.path i
+
+    range : (j : ℕ) → suc j ≤ℕ n → (t : ℚ) → T (within p.h j t) → In 𝟘 (time p pad n) (rat t)
+    range j hj t ok =
+        let h = in_step _ _ _ ok in
+        (≤_trans _ _ _ (M.nonnegative p.h ready j) h.0,
+          ≤_trans _ _ _ h.1 (M.ordered p.h ready _ _ hj))
+
+    close : (j : ℕ)
+        → suc j ≤ℕ n
+        → (t : ℚ) → T (within p.h j t)
+        → x (rat t) - rat (value j t) ≤± rat (radius p pad (suc j))
+    close j hj t ok = rw (exact _ _, inverts _ _ _) (w.local j hj _ (in_step _ _ _ ok) i)
+
+    mod _ (m : ℚ) (checks : Passed p pad (above (p.field i) m) n) where
+      part : (j : ℕ) → suc j ≤ℕ n → (t : ℝ) → Segment p pad j t → rat m ≤ dx t
+      part j hj t ht =
+          let ok = (unpack p pad (above (p.field i) m) checks j hj).2 in
+          sound (p.field i) m (path p pad j) (radius p pad (suc j)) ok _ (M.back p.h ready j t ht)
+            (point I w.exact.path t) (w.local j hj t ht)
+
+      pub slope : (j : ℕ) → suc j ≤ℕ n → (t : ℝ) → In 𝟘 (time p pad (suc j)) t → rat m ≤ dx t
+      slope zero h t ht = part 0 h t (rw (M.begin p.h) ht)
+      slope (suc j) h t ht =
+          ≤_cases t (time p pad (suc j)) (≤_stable _ _) (λ k. slope j omega t (ht.0, k))
+            λ k. part (suc j) h t (k, ht.1)
+
+      -- The sign tests can use the radius at the end of the last cell
+      -- in the bracket. Later growth does not degrade a past event.
+      pub crossing :
+          Q.◌<◌ Q.𝟘 m
+          → (level : ℚ) (a : ℕ) (lo : ℚ) (b : ℕ) (hi : ℚ) (k : ℕ) (e : ℚ) → k ≤ℕ n
+          → suc a ≤ℕ k
+          → suc b ≤ℕ k
+          → radius p pad k ≡ e
+          → T (bracket e level a lo b hi)
+          → Event (w.exact.path i) (time p pad n) level lo hi
+      crossing pos level a lo b hi k e hk ha hb checkpoint ok =
+          let cap : (j : ℕ) → j ≤ℕ k → rat {R = ℝ} (radius p pad j) ≤ rat e =
+            λ j hj. rw (← checkpoint) (grows p pad (above (p.field i) m) checks k hk j hj) in
+          let loc = and_left _ _ ok in
+          let signs = and_right _ _ ok in
+          let early = rw (rat-add _ _) at (M.le (value a lo +q e) level (and_left _ _ signs)) in
+          let late = rw (rat-add _ _) at (M.le (level +q e) (value b hi) (and_right _ _ signs)) in
+          let l = and_left (within p.h a lo) _ loc in
+          let u = and_right _ (within p.h b hi) loc in
+          let end : suc (n -ℕ 1) ≡ n = omega in
+          let all : (t : ℝ) → In 𝟘 (time p pad n) t → rat m ≤ dx t =
+            λ t h. slope (n -ℕ 1) omega t (rw end h) in
+          locate (w.exact.solves i) _ (rat-pos ℝ m pos) all level lo hi (range a omega lo l)
+            (range b omega hi u)
+            (lin (early & (≤±_more _ _ _ (close a omega lo l) (cap _ ha)).1) (reify atom)
+              unfold follows in tt)
+            (lin (late & (≤±_more _ _ _ (close b omega hi u) (cap _ hb)).0) (reify atom)
+              unfold follows in tt)

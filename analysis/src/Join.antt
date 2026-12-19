@@ -1,0 +1,120 @@
+-- Patch adjacent solutions at a point where both the state and the
+-- right-hand side agree. The remainder estimate also covers pairs of
+-- times on opposite sides of the join.
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from reals.Analysis.Deriv use Deriv
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use In, max, min, whole, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use
+    max-eq_left, max-eq_right, min-eq_left, min-eq_right, ≤_antisymm, ≤_refl
+from reals.Field.Size use
+    square_nonneg, ≤_cases, ≤±-mul, ≤±-sub_comm, ≤±-sub_self, ≤±_cancel, ≤±_more, ≤±_nonneg,
+    ≤±_stable
+from reals.Field.Stable use by_cases
+from std.Path use ◌≡◌
+
+mod _ {a b : ℝ} {f g : ℝ → ℝ} (d : Deriv a b f g) where
+  slope : (x y : ℝ) → In a b x → In a b y → x ≤ y → g y - g x ≤± whole 2 * d.bound * (y - x)
+  slope x y hx hy h =
+      by_cases (y ≤ x) (≤±_stable _ _)
+        (λ k.
+          rw (≤_antisymm _ _ h k) (
+            ≤±-sub_self _ _ (lin (≤±_nonneg _ _ (d.value x hx)) (reify atom) unfold follows in tt)))
+        λ k.
+          let p = d.rest x y hx hy in
+          let q = d.rest y x hy hx in
+          ≤±_cancel (y - x) _ _ (λ no. k (lin no (reify atom) unfold follows in tt))
+            (lin (p.0 & q.0) (reify atom) unfold follows in tt,
+              lin (p.1 & q.1) (reify atom) unfold follows in tt)
+
+-- No division by an elapsed time is needed when combining remainders.
+cross : (x s y fx fs fy gx gs m n : ℝ)
+    → 𝟘 ≤ m
+    → 𝟘 ≤ n
+    → fs - fx - (s - x) * gx ≤± m * ((s - x) * (s - x))
+    → fy - fs - (y - s) * gs ≤± n * ((y - s) * (y - s))
+    → (y - s) * (gs - gx) ≤± (y - s) * (whole 2 * m * (s - x))
+    → 𝟘 ≤ (y - s) * (s - x)
+    → fy - fx - (y - x) * gx ≤± (m + n) * ((y - x) * (y - x))
+cross x s y fx fs fy gx gs m n hm hn p q g h =
+    let slack = hm ✕ square_nonneg (y - s) & hn ✕ square_nonneg (s - x) & hn ✕ h in
+    (lin (p.0 & q.0 & g.0 & slack) (reify atom) unfold follows in tt,
+      lin (p.1 & q.1 & g.1 & slack) (reify atom) unfold follows in tt)
+
+mod _ {a b c : ℝ} {f g : ℝ → ℝ} (ab : a ≤ b) (bc : b ≤ c) (l : Deriv a b f g)
+    (r : Deriv b c f g) where
+  left : In a b b
+  left = (ab, ≤_refl _)
+
+  right : In b c b
+  right = (≤_refl _, bc)
+
+  hl : 𝟘 ≤ l.bound
+  hl = ≤±_nonneg _ _ (l.value _ left)
+
+  hr : 𝟘 ≤ r.bound
+  hr = ≤±_nonneg _ _ (r.value _ right)
+
+  bound : (v : ℝ → ℝ)
+      → ((t : ℝ) → In a b t → v t ≤± l.bound)
+      → ((t : ℝ) → In b c t → v t ≤± r.bound)
+      → (t : ℝ) → In a c t
+      → v t ≤± l.bound + r.bound
+  bound v p q t ht =
+      ≤_cases t b (≤±_stable _ _)
+        (λ h. ≤±_more _ _ _ (p t (ht.0, h)) (lin hr (reify atom) unfold follows in tt))
+        λ h. ≤±_more _ _ _ (q t (h, ht.1)) (lin hl (reify atom) unfold follows in tt)
+
+  remainder : (x y : ℝ)
+      → In a c x
+      → In a c y
+      → f y - f x - (y - x) * g x ≤± (l.bound + r.bound) * ((y - x) * (y - x))
+  remainder x y hx hy =
+      ≤_cases x b (≤±_stable _ _)
+        (λ xb.
+          ≤_cases y b (≤±_stable _ _)
+            (λ yb.
+              ≤±_more _ _ _ (l.rest x y (hx.0, xb) (hy.0, yb))
+                (lin (hr ✕ square_nonneg (y - x)) (reify atom) unfold follows in tt))
+            λ by.
+              let d : y - b ≤± y - b = (lin by (reify atom) unfold follows in tt, ≤_refl _) in
+              cross x b y _ _ _ _ _ _ _ hl hr (l.rest x b (hx.0, xb) left)
+                (r.rest b y right (by, hy.1)) (≤±-mul _ _ _ _ d (slope l x b (hx.0, xb) left xb))
+                (lin (by ✕ xb) (reify atom) unfold follows in tt))
+        λ bx.
+          ≤_cases y b (≤±_stable _ _)
+            (λ yb.
+              let d : y - b ≤± b - y = (lin yb (reify atom) unfold follows in tt,
+                lin yb (reify atom) unfold follows in tt) in
+              let k = ≤±-sub_comm _ _ _ (slope r b x right (bx, hx.1) bx) in
+              let e = ≤±-mul _ _ _ _ d k in
+              let p =
+                cross x b y _ _ _ _ _ _ _ hr hl (r.rest x b (bx, hx.1) right)
+                  (l.rest b y left (hy.0, yb)) (lin e.0 (reify atom) unfold follows in tt,
+                    lin e.1 (reify atom) unfold follows in tt)
+                  (lin (yb ✕ bx) (reify atom) unfold follows in tt) in
+              (lin p.0 (reify atom) unfold follows in tt,
+                lin p.1 (reify atom) unfold follows in tt))
+            λ by.
+              ≤±_more _ _ _ (r.rest x y (bx, hx.1) (by, hy.1))
+                (lin (hl ✕ square_nonneg (y - x)) (reify atom) unfold follows in tt)
+
+  pub join : Deriv a c f g
+  join = record {
+    bound = l.bound + r.bound;
+    value = bound f l.value r.value;
+    slope = bound g l.slope r.slope;
+    rest = remainder;
+  }
+
+abbrev pub splice : ℝ → (ℝ → ℝ) → (ℝ → ℝ) → ℝ → ℝ
+splice b x y t = x (min t b) + (y (max t b) - y b)
+
+pub before : (b : ℝ) (x y : ℝ → ℝ) (t : ℝ) → t ≤ b → splice b x y t ≡ x t
+before b x y t h =
+    rw (min-eq_left ℝ t b h, max-eq_right ℝ t b h) (ring (reify atom) unfold alike in tt)
+
+pub after : (b : ℝ) (x y : ℝ → ℝ) → x b ≡ y b → (t : ℝ) → b ≤ t → splice b x y t ≡ y t
+after b x y h t k =
+    rw (min-eq_right ℝ t b k, max-eq_left ℝ t b k, h) (ring (reify atom) unfold alike in tt)

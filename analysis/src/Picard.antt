@@ -1,0 +1,222 @@
+-- Existence on a certified step. A polynomial reconstruction is the
+-- initial Picard iterate. A successful residual test keeps all iterates
+-- in its tube and cuts the diameter of each successive tail in half.
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+use convergence.Halving as H
+from convergence.Polynomial use
+    Expr, Inside, defect, eval, lip, lipschitz, lit, mag, magnitude, residual, var, ◌⊕◌, ◌⊗◌
+from convergence.Quintic use Curve, at_u, bounded, derivative, norm, slope
+from convergence.UnitCalculus use
+    Unit, differentiates, integrate, origin, primitive, regular, starts
+from reals.Analysis.Continuous use HasDeriv, Uniform, Uniform-add, Uniform-const
+from reals.Analysis.Deriv use Deriv
+from reals.Analysis.Derivative use HasDeriv-of_Deriv
+from reals.Analysis.Limits use
+    Contracts-of_HasDeriv, ConvergesUniformly, HasDeriv-of_ConvergesUniformly
+from reals.Analysis.Rules use Uniform-mul, Uniform-of_HasDeriv
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use rat, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use mul_assoc, zero-add, ≤_refl
+from reals.Field.Sequence use Converges, Converges-const, Converges-shift, Converges-unique
+from reals.Field.Size use ^_nonneg, zero-≤-one, ½_nonneg, ≤±-add, ≤±-sub_self, ≤±_more
+from reals.Rational.Rat use ℚ
+from std.Path use subst, ◌≡◌
+
+abbrev pub Vector : Type 0 → Type 1
+Vector I = I → ℝ
+
+abbrev pub Path : Type 0 → Type 1
+Path I = I → ℝ → ℝ
+
+abbrev pub point : (I : Type 0) → Path I → ℝ → Vector I
+point I x t i = x i t
+
+-- A common upper bound for a finite set of real numbers.
+abbrev pub Upper : Type 0 → Type 1
+Upper I = (v : Vector I) → (b : ℝ) × ((i : I) → v i ≤ b)
+
+pub record Tube (I : Type 0) : Type 1 where
+  pub field : I → Expr I
+  pub curve : I → Curve
+  pub initial : Vector I
+  pub box : I → ℚ
+  pub previous : ℝ
+  pub radius : ℝ
+  pub nonneg : 𝟘 ≤ radius
+  pub small : radius ≤ ½
+  pub start : (i : I) → initial i - at_u (curve i) 𝟘 ≤± previous
+  pub room : (i : I) → radius + rat (norm (curve i)) ≤ rat (box i)
+  pub shrinks : (i : I) → rat {R = ℝ} (lip (field i) box) ≤ ½
+  pub budget : (i : I)
+      → previous + (rat (lip (field i) box) * radius + rat (residual curve (field i) i)) ≤ radius
+
+mod _ {I : Type 0} (x : Path I) (ux : (i : I) → Uniform 𝟘 𝟙 (x i)) where
+  continuous : (e : Expr I) → Uniform 𝟘 𝟙 λ t. eval e (point I x t)
+  continuous (var i) = ux i
+  continuous (lit c) = Uniform-const 𝟘 𝟙 (rat c)
+  continuous (a ⊕ b) = Uniform-add _ _ _ _ (continuous a) (continuous b)
+  continuous (a ⊗ b) = Uniform-mul _ _ _ _ (zero-≤-one ℝ) (continuous a) (continuous b)
+
+mod _ {I : Type 0} (w : Tube I) where
+  abbrev pub center : Path I
+  center i t = at_u (w.curve i) t
+
+  abbrev pub rhs : Path I → Path I
+  rhs x i t = eval (w.field i) (point I x t)
+
+  abbrev pub Close : Path I → Type 1
+  Close x = (t : ℝ) → Unit t → (i : I) → x i t - center i t ≤± w.radius
+
+  inside : (x : Path I) → Close x → (t : ℝ) → Unit t → Inside w.box (point I x t)
+  inside x close t ht i =
+      let h = ≤±-add _ _ _ _ (close t ht i) (bounded (w.curve i) t ht) in
+      let eq : x i t - center i t + center i t ≡ x i t = ring (reify atom) unfold alike in tt in
+      ≤±_more _ _ _ (rw eq at h) (w.room i)
+
+  record Approx : Type 1 where
+    path : Path I
+    uniform : (i : I) → Uniform 𝟘 𝟙 (path i)
+    near : Close path
+
+  abbrev first : Approx
+  first = record {
+    path = center;
+    uniform = λ i.
+        Uniform-of_HasDeriv 𝟘 𝟙 _ _ (zero-≤-one ℝ)
+          (HasDeriv-of_Deriv 𝟘 𝟙 _ _ (derivative (w.curve i)));
+    near = λ t ht i. ≤±-sub_self _ _ w.nonneg;
+  }
+
+  mod _ (x : Approx) where
+    abbrev image : Path I
+    image i = primitive (rhs x.path i) (continuous x.path x.uniform (w.field i)) (w.initial i)
+
+    image_deriv : (i : I) → HasDeriv 𝟘 𝟙 (image i) (rhs x.path i)
+    image_deriv i = differentiates _ _ _
+
+    image_start : (i : I) → image i 𝟘 ≡ w.initial i
+    image_start i = starts _ _ _
+
+    error : (i : I) (t : ℝ)
+        → Unit t
+        → rhs x.path i t - slope (w.curve i) t
+          ≤± rat (lip (w.field i) w.box) * w.radius + rat (residual w.curve (w.field i) i)
+    error i t ht =
+        let h =
+          lipschitz w.box _ (inside _ x.near t ht) _ (inside _ first.near t ht) w.radius
+            (x.near t ht) (w.field i) in
+        let r = defect w.curve (w.field i) i t ht in
+        let eq : (rhs x.path i t - rhs center i t) + (rhs center i t - slope (w.curve i) t)
+            ≡ rhs x.path i t - slope (w.curve i) t =
+          ring (reify atom) unfold alike in tt in
+        rw eq at (≤±-add _ _ _ _ h r)
+
+    invariant : Close image
+    invariant t ht i =
+        let dg = HasDeriv-of_Deriv 𝟘 𝟙 _ _ (derivative (w.curve i)) in
+        let start = rw (← image_start i) at (w.start i) in
+        ≤±_more _ _ _ (integrate (image_deriv i) dg _ _ start (error i) t ht) (w.budget i)
+
+    abbrev next : Approx
+    next = record {
+      path = image;
+      uniform = λ i. Uniform-of_HasDeriv 𝟘 𝟙 _ _ (zero-≤-one ℝ) (image_deriv i);
+      near = invariant;
+    }
+
+  abbrev iter : ℕ → Approx
+  iter zero = first
+  iter (suc n) = next (iter n)
+
+  abbrev distance : Path I → Path I → ℝ → Type 1
+  distance x y d = (t : ℝ) → Unit t → (i : I) → x i t - y i t ≤± d
+
+  rate : (x y : Path I)
+      → Close x
+      → Close y
+      → (d : ℝ) → 𝟘 ≤ d
+      → distance x y d
+      → distance (rhs x) (rhs y) (½ * d)
+  rate x y hx hy d hd close t ht i =
+      let h =
+        lipschitz w.box _ (inside _ hx t ht) _ (inside _ hy t ht) d (close t ht) (w.field i) in
+      ≤±_more _ _ _ h (lin (w.shrinks i ✕ hd) (reify atom) unfold follows in tt)
+
+  contraction : (x y : Approx) (d : ℝ)
+      → 𝟘 ≤ d
+      → distance x.path y.path d
+      → distance (image x) (image y) (½ * d)
+  contraction x y d hd close t ht i =
+      let h = rate _ _ x.near y.near d hd close in
+      let start : image x i 𝟘 - image y i 𝟘 ≤± 𝟘 =
+        rw (image_start x i, image_start y i) (≤±-sub_self _ _ (≤_refl _)) in
+      rw (zero-add _) at
+        (integrate (image_deriv x i) (image_deriv y i) 𝟘 (½ * d) start (λ u hu. h u hu i) t ht)
+
+  diameter : (k m n : ℕ) → k ≤ℕ m → k ≤ℕ n → distance (iter m).path (iter n).path (½ ^ k)
+  diameter zero m n _ _ = λ t ht i.
+      let a = (iter m).near t ht i in
+      let b = (iter n).near t ht i in
+      (lin (w.small & a.0 & b.1) (reify atom) unfold follows in tt,
+        lin (w.small & a.1 & b.0) (reify atom) unfold follows in tt)
+  diameter (suc k) zero n u _ = absurd omega
+  diameter (suc k) (suc m) zero _ v = absurd omega
+  diameter (suc k) (suc m) (suc n) u v =
+      contraction (iter m) (iter n) _ (^_nonneg ½ k (½_nonneg ℝ)) (diameter k m n omega omega)
+
+  abbrev seq : I → ℕ → ℝ → ℝ
+  seq i n = (iter n).path i
+
+  shrinks : (i : I) → H.Shrinks (seq i)
+  shrinks i k m n u v t ht = diameter k m n u v t ht i
+
+  pub solution : Path I
+  solution i = H.limit (seq i) (shrinks i)
+
+  pub enclosure : Close solution
+  unfolding solution
+  enclosure t ht i = H.closed (seq i) (shrinks i) t ht _ _ λ n. (iter n).near t ht i
+
+  pub initial : (i : I) → solution i 𝟘 ≡ w.initial i
+  unfolding solution
+  initial i =
+      let c = Converges-shift _ _ (H.converges (seq i) (shrinks i) 𝟘 origin) in
+      let k : ◌≡◌ {A = ℕ → ℝ} (λ n. seq i (suc n) 𝟘) (λ n. w.initial i) =
+        λ j n. image_start (iter n) i j in
+      Converges-unique _ _ _ (subst (λ s. Converges s (solution i 𝟘)) k c)
+        (Converges-const (w.initial i))
+
+  slopes : (i : I) → ConvergesUniformly 𝟘 𝟙 (λ n. rhs (iter n).path i) (rhs solution i)
+  unfolding solution
+  slopes i ε p =
+      let (k, h) = H.small ε p in
+      ∣ (k,
+        λ n j t ht.
+          let pos = ^_nonneg ½ k (½_nonneg ℝ) in
+          let close : distance (iter n).path solution (½ ^ k) =
+            λ u hu l. H.rate (seq l) (shrinks l) k n j u hu in
+          let d = rate _ _ (iter n).near enclosure _ pos close t ht i in
+          ≤±_more _ _ _ d (lin (pos & h) (reify atom) unfold follows in tt)) ∣₁
+
+  pub ode : (i : I) → HasDeriv 𝟘 𝟙 (solution i) (rhs solution i)
+  unfolding solution
+  ode i =
+      HasDeriv-of_ConvergesUniformly 𝟘 𝟙 (λ n. seq i (suc n)) _ _ _ (λ n. image_deriv (iter n) i)
+        (λ t ht. Converges-shift _ _ (H.converges (seq i) (shrinks i) t ht)) (slopes i)
+
+  pub smooth : Upper I → (i : I) → Deriv 𝟘 𝟙 (solution i) (rhs solution i)
+  smooth upper i =
+      let bound = inside _ enclosure in
+      let speeds : (j : I) (t : ℝ) → Unit t → rhs solution j t ≤± rat (mag (w.field j) w.box) =
+        λ j t h. magnitude w.box _ (bound t h) (w.field j) in
+      let (b, major) = upper λ j. rat (mag (w.field j) w.box) in
+      let uniform = λ (j : I) (t : ℝ) (h : Unit t). ≤±_more _ _ b (speeds j t h) (major j) in
+      let moves = λ (j : I). Contracts-of_HasDeriv 𝟘 𝟙 b _ _ (ode j) (uniform j) in
+      let l = rat {R = ℝ} (lip (w.field i) w.box) in
+      let lip' = λ (x y e : ℝ) (hx : Unit x) (hy : Unit y) (small : x - y ≤± e).
+        rw (← mul_assoc l b e) at (
+          lipschitz w.box _ (bound x hx) _ (bound y hy) (b * e) (λ j. moves j x y e hx hy small)
+            (w.field i)) in
+      regular (ode i) (l * b) lip' _ _ (λ t h. bound t h i) (speeds i)

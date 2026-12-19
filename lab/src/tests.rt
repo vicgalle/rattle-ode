@@ -1,0 +1,53 @@
+//! Runtime regression tests. The mathematical guarantees live in analysis/src.
+use crate::{duffing, flight, lorenz, top};
+use core::num::MaybeNan;
+
+#[test]
+#[partial]
+fn event_windows() {
+    let (a, b, d) = top::crossing();
+    assert_eq!(a, 1098612287116);
+    assert_eq!(b, 1098612291502);
+    assert_eq!(d, 1000000000000);
+    let (a, b, d) = lorenz::crossing();
+    assert_eq!(a, 67151770671);
+    assert_eq!(b, 67151770869);
+    assert_eq!(d, 1000000000000);
+    let (a, b, d) = duffing::crossing();
+    assert_eq!(a, 1126895385487);
+    assert_eq!(b, 1126895443281);
+    assert_eq!(d, 1000000000000);
+}
+
+#[test]
+#[partial]
+fn samples_and_radii() {
+    let (p, r) = top::spin(70);
+    let (q, _) = top::spin(71);
+    assert_eq!(p.1.to_bits(), 13795627852728699912);
+    assert_eq!(q.1.to_bits(), 4577357662525471564);
+    assert_eq!(r.to_bits(), 4485585228861014016);
+    let (p, r) = lorenz::sample(128);
+    assert_eq!(p.0.to_bits(), 4613526758285669231);
+    assert_eq!(p.1.to_bits(), 4618426571279397059);
+    assert_eq!(p.2.to_bits(), 4608776570702663582);
+    assert_eq!(r.to_bits(), 4494592428115755008);
+    let (p, r) = duffing::sample(80);
+    assert_eq!(p.0.to_bits(), 4591427409185234596);
+    assert_eq!(p.1.to_bits(), 4605012393986001757);
+    assert_eq!(p.2.to_bits(), 4589761573335225023);
+    assert_eq!(p.3.to_bits(), 4607159855644023218);
+    assert_eq!(r.to_bits(), 4494592428115755008);
+}
+
+#[test]
+#[partial]
+fn half_ulp_drift() {
+    let offset = MaybeNan::new(281474976710656.0);
+    let coarse = flight(offset, 16, MaybeNan::new(0.03125));
+    let fine = flight(offset, 32, MaybeNan::new(0.015625));
+    let local = flight(MaybeNan::new(0.0), 32, MaybeNan::new(0.015625));
+    assert_eq!((coarse.0 - offset).to_bits(), 4607182418800017408);
+    assert_eq!((fine.0 - offset).to_bits(), 0);
+    assert_eq!(local.0.to_bits(), 4607182418800017408);
+}

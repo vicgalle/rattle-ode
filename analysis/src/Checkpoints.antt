@@ -1,0 +1,32 @@
+-- Save the binary64 state as well as the radius at block boundaries.
+-- Each block can then be checked without replaying the preceding steps.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from convergence.Audit use audit
+from convergence.Blocks use Block, Guard, Through, begin, join, valid
+from convergence.Reconstruction use Problem, advance, origin, run, seed
+from native.Rat.Dec use T
+from ode use iterate
+from reals.Rational.Rat use ℚ
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+mod _ {I V : Type 0} (p : Problem I V) (pad : ℚ) (guard : Guard I) where
+  abbrev pub Mark : ℕ → V → ℚ → Type 0
+  Mark n x r = Through p pad guard n r × (run p n ≡ x)
+
+  pub start : T (origin p (seed p)) → Mark 0 p.start (seed p)
+  start h = (begin p pad guard h, refl)
+
+  abbrev pub Chunk : V → ℚ → ℕ → V → ℚ → Type 0
+  Chunk x r k y s =
+      let f = advance p pad in
+      T (audit f (valid p pad guard) (x, r) k).1 × (iterate f (x, r) (suc k) ≡ (y, s))
+
+  mod _ (n : ℕ) (x : V) (r : ℚ) (past : Mark n x r) where
+    replay : (j : ℕ) → (iterate (advance p pad) (x, r) j).0 ≡ run p (n + j)
+    replay zero = let eq : n + 0 ≡ n = omega in rw eq (sym past.1)
+    replay (suc j) = let eq : n + suc j ≡ suc (n + j) = omega in rw eq (ap p.advance (replay j))
+
+    pub link : (k : ℕ) (y : V) (s : ℚ) → Chunk x r k y s → Mark (n + suc k) y s
+    link k y s proof =
+        let block : Block p pad guard n r k s = rw past.1 (proof.0, λ i. (proof.1 i).1) in
+        (join p pad guard n r past.0 k s block, sym (replay (suc k)) ∙ λ i. (proof.1 i).0)

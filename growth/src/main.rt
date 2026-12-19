@@ -4,6 +4,7 @@
 
 #[total]
 pub fn advance(y: f64) -> f64
+    requires { specs.NotNan y }
     ensures { result ≡ specs.advance y }
 {
     // 1 + h + h*h/2 = 8590065665 / 2^33, exactly representable.

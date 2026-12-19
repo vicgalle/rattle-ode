@@ -235,16 +235,190 @@ range argument across steps and a comparison with the differential equation.
   every result satisfying the [contract](growth/specs/Lib.antt) is finite
   and within `13/2³³` of `exp(n h)` for `0 ≤ n ≤ 65536`.
 
+## Polynomial systems
+
+Suppose a program gives you a finite sequence of states. Can you certify
+the run without knowing the solution or proving a truncation constant
+for the solver? [`Validation.certify`](analysis/src/Validation.antt) takes
+a checked trace and a positive rational step $h$. For $N$ steps and a
+final radius $r_N$, the resulting `Certified` record gives you
+
+- `exact`, a solution $x$ of the stated initial value problem on $[0,Nh]$.
+- `unique`, equality with any other solution there.
+- `samples`, finiteness of every stored coordinate and an absolute error
+  of at most $r_N$ at every grid point, including the initial point.
+- `continuous`, the same error bound for a piecewise polynomial through the samples.
+- `local`, the sharper bound $r_{j+1}$ everywhere on segment $j$.
+
+A [solution](analysis/src/Flow.antt) has the prescribed initial value and
+a proof of `Deriv` for each coordinate. This is AnTT's bounded derivative
+with a uniform quadratic remainder on the interval. The uniqueness theorem
+does not require a second solution to stay inside our enclosure.
+
+### From samples to a continuous solution
+
+On step $j$ set $t=(j+u)h$, $0\le u\le1$. Decode the adjacent samples as
+exact rationals. Fit a [quintic](analysis/src/Quintic.antt) $P$ through
+them in each coordinate. We propose coefficients from the Taylor recurrence
+for $P'=hF(P)$ through degree five, truncating each coefficient toward zero
+on a $2^{-80}$ grid. We then replace the linear term so the right endpoint
+matches exactly. The check works even when this prediction is poor, provided
+the resulting inequalities pass.
+
+For a polynomial $Q$, let $\lVert Q\rVert_1$ be the sum of the absolute
+values of its coefficients. It bounds $|Q(u)|$ on this unit interval.
+[Substitution](analysis/src/Polynomial.antt) and
+[polynomial arithmetic](analysis/src/PowerSeries.antt) give
+
+$$
+d_i=\lVert h F_i(P)-P_i'\rVert_1.
+$$
+
+Use the box $|x_i|\le \lVert P_i\rVert_1 + b$, where $b$ is a fixed
+padding, here $1/100$. The same expression for the field gives a Lipschitz
+bound $K_i$ for $hF_i$ in the maximum norm on the box. Bounds for a product
+use the usual product rule for differences.
+
+Start with $r_0$ covering any rounding in the initial state. For every
+step the [checks](analysis/src/Reconstruction.antt) require finite
+samples and verify, for all coordinates,
+
+$$
+0\le r_j\le r_{j+1}\le\min(b,1/2),\qquad
+K_i\le1/2,\qquad
+r_j+d_i+K_i r_{j+1}\le r_{j+1}.
+$$
+
+The last inequality says that the Picard integral operator maps the
+tube of radius $r_{j+1}$ around $P$ into itself. The three terms cover
+the initial mismatch, the integrated residual and the change in the
+field inside the tube. The operator contracts distances by at least
+a factor of two. [Picard iteration](analysis/src/Picard.antt) starts
+from $P$. The proof [constructs its uniform limit](analysis/src/Halving.antt),
+proves the differential equation, [changes the time variable](analysis/src/Mesh.antt)
+and [joins adjacent solutions](analysis/src/Join.antt). This also proves
+existence over the whole run. No continuation theorem is assumed.
+
+### Checking the error from both sides
+
+Let $Y_j$ be the computed samples. We want to know the largest error
+
+$$
+E_h=\max_{0\le j\le N}\max_i |Y_{j,i}-x_i(jh)|.
+$$
+
+A single tube supplies an upper bound. For a lower bound, take a second
+sequence $G$ on a grid with step $h/m$. The [guide](analysis/src/Reference.antt)
+can be any list of dyadic guesses. First certify it against the same
+field and initial value to obtain radius $s$. Then check
+
+$$
+d=\max_{j,i}|Y_{j,i}-G_{mj,i}|,\qquad d-s\le E_h\le d+s.
+$$
+
+[`TwoSided.certify`](analysis/src/TwoSided.antt) checks alignment,
+bounds every difference and checks a specific index attaining $d$.
+The triangle inequality gives the upper bound. At that index the
+reverse triangle inequality gives the lower bound. The proof does
+not need to identify the maximizer of the unknown true error.
+
+For tolerance $\tau$, `accept` proves all samples pass if $d+s\le\tau$.
+`reject` proves a specific failure if $d-s>\tau$. An interval straddling
+the tolerance leaves the question open. `refute` can also test another
+coordinate of interest. `first` pairs a violation at step $j$ with a
+separate upper bound through $j-1$. [`Recording.earliest`](analysis/src/Recording.antt)
+carries that result over to the saved binary64 words.
+
+[`Maximum.compare`](analysis/src/Maximum.antt)
+compares the two finite maxima for a pair of grids using their error
+intervals. These comparisons concern samples only.
+
+There is a separate [stopping theorem](analysis/src/Horizon.antt).
+For a particular step size and radius recurrence, it proves the last
+index with $r_j\le\tau$, checks the next radius and rules out any later
+passing prefix within that budget. Exhausting the budget does not show
+that a sample is wrong.
+
+### Locating a crossing
+
+To certify the time at which coordinate $i$ reaches level $a$,
+[`above`](analysis/src/Observations.antt) checks $F_i(x(t))\ge m>0$
+on each whole segment. It bounds the constant term of $F_i(P)$ from
+below after subtracting the absolute tail and a Lipschitz allowance
+for the tube. The [event theorem](analysis/src/Crossing.antt) evaluates
+the polynomial at two rational times. After allowing for the error,
+the first value must be at most $a$ and the second at least $a$.
+Continuity gives a crossing. Strict increase proves uniqueness on
+the entire interval. This test is specific to monotone coordinates.
+
+### Adding a polynomial problem
+
+Start with [`Systems.duffing`](analysis/src/Systems.antt). The polynomial
+checker accepts arbitrary finite expressions made from rational constants,
+variables, addition and multiplication. It does not impose a degree-two
+limit or require a particular numerical method.
+
+1. Choose a coordinate type `I` and a stored state type `V`. Use `two`
+   for two coordinates and `more` for each extra one. The `Axes` record
+   proves that successful tests cover every coordinate and gives a common
+   upper bound for any family of real values.
+2. Fill in [`Problem I V`](analysis/src/Reconstruction.antt). Write
+   `field` and `initial` for the real equation. Give `start`, `advance`
+   and `read` for the computed states. Use the same step function as in
+   your [Rattle contract](lab/src/duffing.rt), including the exact
+   grouping of floating-point operations. Set `h` to the full step.
+3. Prove `Through` for the desired prefix. [`Flight.coarse`](analysis/src/Flight.antt)
+   shows the small case in one block. For longer runs use
+   [`Checkpoints.link`](analysis/src/Checkpoints.antt) to check the
+   endpoint state and radius of each block. With no event, use `always`.
+   Pass the result to `certify`.
+4. For an event, use the derivative guard instead and supply the level,
+   times and containing cells to `crossing`. See the last declaration of
+   [`DuffingTrace`](analysis/src/DuffingTrace.antt).
+
+For the three lab problems [`tools/witnesses.py`](tools/witnesses.py)
+proposes the radii, states and event windows. [`tools/certificates.py`](tools/certificates.py)
+writes the corresponding AnTT declarations. These scripts know the three
+coordinate layouts and arithmetic expressions, so a new model needs its
+own adapter. Check the generated proofs with AnTT. An incorrect guess
+can prevent a proof from checking.
+
+## Driven Duffing oscillator
+
+The [Rattle program](lab/src/duffing.rt) integrates the polynomial system
+
+$$
+x'=v,\quad v'=x-x^3-v/5+3c/10,\quad c'=-6s/5,\quad s'=6c/5
+$$
+
+from $(-1,1,1,0)$. [`Driven.clock`](analysis/src/Driven.antt) proves
+that the last two components are $\cos(6t/5)$ and $\sin(6t/5)$. The
+squared distance from this clock has derivative zero and starts at zero.
+This identifies the forcing without using an analytic solution for $x$.
+
+`Driven.exact` and `Driven.unique` establish the forced second-order
+problem on $[0,5/4]$. `Driven.barrier` proves that every such solution
+crosses $x=0$ once, inside the interval returned by `crossing()`.
+[`LabResults.duffing_sample`](analysis/src/LabResults.antt) gives the
+returned radius $2^{-25}$ for all four coordinates through step 80.
+
 ## The Lorenz system
 
-[The example](README.md#the-lorenz-system) uses a posteriori certification.
-The input to the error proof is the sequence of binary64 triples from
-[RK4](lab/src/lorenz.rt), starting at $(1,1,1)$. The proof quantifies over
-every [solution](analysis/src/Lorenz.antt#L64) on $[0,1/8]$ in AnTT's
-`Deriv` sense, which requires a uniform quadratic bound on the remainder
-after linearization. It needs no reference values from that solution.
+[`LorenzTrace.certified`](analysis/src/LorenzTrace.antt) constructs the
+solution starting at $(1,1,1)$, proves uniqueness on $[0,1/8]$ and
+bounds the quintic reconstruction error by less than $2.621\cdot10^{-8}$.
+Its `event` proves that $y=3$ exactly once, in the interval returned by
+[`crossing()`](lab/src/lorenz.rt). [`LabResults.lorenz_sample`](analysis/src/LabResults.antt)
+bounds the error in each returned coordinate by $2^{-25}$ through step
+128 with $h=1/1024$.
 
-### Checking the curve
+### A second proof using cubic interpolation
+
+An earlier [energy proof](analysis/src/Lorenz.antt) gives a looser
+$2^{-15}$ bound for the samples and a cubic interpolant. It applies
+to every solution in the same `Deriv` sense.
+[`LabResults.lorenz_solution`](analysis/src/LabResults.antt) now supplies
+such a solution directly from the general certificate.
 
 On step $n$, put $h=1/1024$ and $t=(n+u)h$ with $0\le u\le 1$.
 [Hermite interpolation](analysis/src/Hermite.antt) joins the two computed
@@ -303,12 +477,6 @@ $$
 x(t)^2+y(t)^2+(z(t)-38)^2\le 1371+\frac{5776}{3}t.
 $$
 
-Existence uses the standard [local existence and continuation theorems](https://www.math.chalmers.se/Math/Grundutb/GU/MMG511/V19/Nonlinear_Existence_Max_solutuions_Flows.pdf)
-outside AnTT. The polynomial field is locally Lipschitz. If a maximal
-solution had a finite forward endpoint, the bound above would keep it
-in a compact ball, so it could be extended. The solution is smooth and
-has bounded second derivatives on the certified interval.
-
 ## Torque-free rigid body
 
 Take a body with principal moments of inertia $(24,25,27)$ in consistent
@@ -325,13 +493,20 @@ $$
 angular momentum equations. A change in the sign of $y$ means a reversal
 of the second body-axis component of angular velocity.
 
-The [Rattle example](lab/src/top.rt#L40) starts at $(3/5,-4/5,3/5)$
+The [Rattle example](lab/src/top.rt#L41) starts at $(3/5,-4/5,3/5)$
 and uses classical RK4 with $h=1/64$. For every solution of that initial
 value problem on $[0,2]$, [the certificate](analysis/src/TopCertificate.antt#L125)
 bounds the error in each component by $2^{-27}$ at all 129 samples.
 This includes the rounding of the initial fractions. The bound also holds
 [between samples](analysis/src/TopCertificate.antt#L144) for the polynomial
 curve described below.
+
+[The general certificate](analysis/src/TopTrace.antt) constructs the solution
+without using symmetry or a closed form. [`LabResults.top_solution`](analysis/src/LabResults.antt)
+supplies this solution to the specialized argument below. The lab uses
+the sharper sample bound from that argument and the tighter event window
+$[1.098612287116,1.098612291502]$ from the general certificate, returned
+by [`crossing()`](lab/src/top.rt#L74).
 
 ### Checking the trajectory
 
@@ -386,7 +561,7 @@ $$
 From the negative sample at $70/64$ to the zero, $|y|\le 1/200$.
 The derivative above lies between $1-(1/200)^4$ and 1. This gives
 [the interval](analysis/src/TopEvent.antt#L130) $[1.09861228,1.09861230]$
-without another RK4 step. [`reversal_window()`](lab/src/top.rt#L55)
+without another RK4 step. [`reversal_window()`](lab/src/top.rt#L67)
 returns the two precomputed numerators and their common denominator.
 
 ### Closed-form cross-check
@@ -397,10 +572,10 @@ $$
 x(t)=z(t)=\frac{6v}{D},\qquad y(t)=\frac{v^2-9}{D}.
 $$
 
-[`EulerTop.witness`](analysis/src/EulerTop.antt#L84) verifies that this
-curve solves the initial value problem, establishing existence in AnTT.
-[The cross-check](analysis/src/EulerTop.antt#L108) identifies the certified
-zero with $\log 3$. The test suite also checks the reversal proof with
+[`EulerTop.witness`](analysis/src/EulerTop.antt#L86) verifies that this
+curve solves the same initial value problem.
+[The cross-check](analysis/src/EulerTop.antt#L110) identifies the certified
+zero with $\log 3$. [`trace_time`](analysis/src/EulerTop.antt#L117) proves the same identity for the tighter window. The test suite also checks the reversal proof with
 the closed-form module emptied.
 
 ## Oscillator and populations

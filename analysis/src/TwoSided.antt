@@ -1,0 +1,230 @@
+-- A second, independently checked tube bounds the true grid error of
+-- a trace on a coarser mesh. Neither trajectory is taken to be exact.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Proofs.Real use rat-add, rat-sub, ℝ_algebra
+from RattleFloats.Proofs.Sizes use rat-abs
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Value use IsFinite
+from convergence.Audit use audit, covers
+use convergence.Flow as F
+from convergence.Mesh use le, nonnegative, ordered, ready
+from convergence.Reconstruction use Problem, finite_state, read, run
+from convergence.TubeCheck use finite
+from convergence.Validation use Certified, Exact, time
+from native.Nat use mul-le-mul_left
+from native.Rat.Dec use T, and_left, and_right
+from ode use iterate
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use In, abs, rat, whole, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use <_of_<_of_≤, rat-lt, ≤_trans
+from reals.Field.Size use abs-≤, whole-mul, ≤±-abs, ≤±_of_abs-≤
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use leb, ℚ
+from std.Bool use Bool, ◌&&◌
+from std.Path use ap, refl, ◌≡◌
+
+shift :
+    {W : Type 0} (f : W → W) (x : W) (n k : ℕ) → iterate f (iterate f x n) k ≡ iterate f x (n +ℕ k)
+shift f x n zero = let e : n +ℕ 0 ≡ n = omega in rw e refl
+shift f x n (suc k) = let e : n +ℕ suc k ≡ suc (n +ℕ k) = omega in rw e (ap f (shift f x n k))
+
+abbrev gap : (x y : ℚ) → ℚ
+gap x y = Q.abs (Q.◌-◌ x y)
+
+gap_eq : (x y : ℚ) → rat {R = ℝ} (gap x y) ≡ abs (rat x - rat y)
+gap_eq x y = rw (rat-abs ℝ_algebra (Q.◌-◌ x y), rat-sub x y) refl
+
+triangle : (x y z a b : ℝ) → abs (x - y) ≤ a → abs (z - y) ≤ b → abs (x - z) ≤ a + b
+triangle x y z a b h k =
+    let f = ≤±_of_abs-≤ _ _ h in
+    let g = ≤±_of_abs-≤ _ _ k in
+    abs-≤ _ _ (lin (f.0 & g.1) (reify atom) unfold follows in tt,
+      lin (f.1 & g.0) (reify atom) unfold follows in tt)
+
+mod _ {I V : Type 0} (p : Problem I V) (pad : ℚ) (n : ℕ) where
+  abbrev pub error : Exact p pad n → ℕ → I → ℝ
+  error x j i = abs (x.path i (time p pad j) - rat (read p (run p j) i))
+
+  -- For any solution, every error is at most d + r and a particular
+  -- coordinate on the grid attains an error of at least d - r.
+  pub record Evidence (d r : ℚ) (j : ℕ) (i : I) : Type 1 where
+    pub solution : Exact p pad n
+    pub inside : j ≤ℕ n
+    pub positive : rat {R = ℝ} r < rat d
+    pub finite_samples : (k : ℕ) → k ≤ℕ n → (l : I) → IsFinite (p.read (run p k) l)
+    pub upper : (x : Exact p pad n) (k : ℕ) → k ≤ℕ n → (l : I) → error x k l ≤ rat d + rat r
+    pub lower : (x : Exact p pad n) → rat d - rat r ≤ error x j i
+
+  pub record Meets (tolerance : ℚ) : Type 1 where
+    pub solution : Exact p pad n
+    pub finite_samples : (k : ℕ) → k ≤ℕ n → (l : I) → IsFinite (p.read (run p k) l)
+    pub within : (x : Exact p pad n) (k : ℕ) → k ≤ℕ n → (l : I) → error x k l ≤ rat tolerance
+
+  pub record Exceeds (tolerance : ℚ) (j : ℕ) (i : I) : Type 1 where
+    pub solution : Exact p pad n
+    pub inside : j ≤ℕ n
+    pub finite_sample : IsFinite (p.read (run p j) i)
+    pub outside : (x : Exact p pad n) → rat tolerance < error x j i
+
+  -- A violation together with proof that no earlier sample fails.
+  pub record First (tolerance : ℚ) (j : ℕ) (i : I) : Type 1 where
+    pub violation : Exceeds tolerance j i
+    pub before : (x : Exact p pad n) (k : ℕ)
+        → suc k ≤ℕ j
+        → (l : I) → IsFinite (p.read (run p k) l) × (error x k l ≤ rat tolerance)
+
+  pub first_initial : {t : ℚ} {i : I} → Exceeds t 0 i → First t 0 i
+  first_initial e = record { violation = e; before = λ x k h l. absurd omega }
+
+  pub accept :
+      {d r : ℚ} {j : ℕ} {i : I} (e : Evidence d r j i) (t : ℚ) → T (leb (Q.◌+◌ d r) t) → Meets t
+  accept {d} {r} e t ok = record {
+    solution = e.solution;
+    finite_samples = e.finite_samples;
+    within = λ x k hk l. ≤_trans _ _ _ (e.upper x k hk l) (rw (rat-add d r) at (le _ _ ok));
+  }
+
+  pub reject :
+      {d r : ℚ} {j : ℕ} {i : I} (e : Evidence d r j i) (t : ℚ) → Q.◌<◌ t (Q.◌-◌ d r) → Exceeds t j i
+  reject {d} {r} e t bad = record {
+    solution = e.solution;
+    inside = e.inside;
+    finite_sample = e.finite_samples _ e.inside _;
+    outside = λ x. <_of_<_of_≤ _ _ _ (rw (rat-sub d r) at ((rat-lt ℝ t _).0 bad)) (e.lower x);
+  }
+
+  mod _ {W : Type 0} (q : Problem I W) (m : ℕ) where
+    -- Tie the guide to the very same vector field and initial condition.
+    abbrev pub auxiliary : Problem I W
+    auxiliary = record q { field = p.field; initial = p.initial }
+
+    abbrev pub delta : V × W → I → ℚ
+    delta s i = gap (read p s.0 i) (read q s.1 i)
+
+    abbrev compare : ℚ → V × W → Bool
+    compare d s = finite_state p s.0 && p.axes.all λ i. leb (delta s i) d
+
+    abbrev next : V × W → V × W
+    next s = (p.advance s.0, iterate q.advance s.1 m)
+
+    abbrev states : ℕ → V × W
+    states j = (run p j, run q (m *ℕ j))
+
+    sync : (j : ℕ) → iterate next (p.start, q.start) j ≡ states j
+    sync zero = let h : m *ℕ 0 ≡ 0 = omega in rw h refl
+    sync (suc j) =
+        let h : m *ℕ suc j ≡ m *ℕ j +ℕ m = omega in
+        let e = shift q.advance q.start (m *ℕ j) m in rw (sync j, h) λ i. (run p (suc j), e i)
+
+    abbrev pub prefix : ℕ → ℚ → Bool
+    prefix j d = (audit next (compare d) (p.start, q.start) j).1
+
+    abbrev pub verified : ℚ → Bool
+    verified = prefix n
+
+    abbrev pub attained : ℕ → I → ℚ → Bool
+    attained j i d = leb d (delta (states j) i)
+
+    mod _ (mesh : T (ready p.h)) (align : rat {R = ℝ} p.h ≡ whole m * rat q.h) {r : ℚ}
+        (w : Certified auxiliary pad (m *ℕ n) r) where
+      clock : (j : ℕ) → time p pad j ≡ time auxiliary pad (m *ℕ j)
+      clock j = rw (whole-mul m j, align) (ring (reify atom) unfold alike in tt)
+
+      abbrev exact : Exact p pad n
+      exact = record {
+        path = w.exact.path;
+        initial = w.exact.initial;
+        solves = λ i. rw (clock n) (w.exact.solves i);
+      }
+
+      reference : (x : Exact p pad n) (k : ℕ)
+          → k ≤ℕ n
+          → (l : I) → abs (x.path l (time p pad k) - rat (read q (run q (m *ℕ k)) l)) ≤ rat r
+      reference x k hk l =
+          let ht : In 𝟘 (time p pad n) (time p pad k) =
+            (nonnegative p.h mesh k, ordered p.h mesh k n hk) in
+          let close = (w.samples (m *ℕ k) (mul-le-mul_left m hk) l).1 in
+          let h = F.unique p.axes.upper p.field x exact (time p pad k) ht l in rw (h, clock k) close
+
+      lower : (d : ℚ) (j : ℕ) (i : I)
+          → j ≤ℕ n
+          → T (attained j i d)
+          → (x : Exact p pad n) → rat d - rat r ≤ error x j i
+      lower d j i hj hit x =
+          let e = rw (gap_eq _ _) at (le d (delta (states j) i) hit) in
+          let a = x.path i (time p pad j) in
+          let b = rat {R = ℝ} (read p (run p j) i) in
+          let c = rat {R = ℝ} (read q (run q (m *ℕ j)) i) in
+          let h = reference x j hj i in
+          let f = ≤±-abs (a - b) in
+          let g = ≤±_of_abs-≤ _ _ h in
+          let k : abs (b - c) ≤ abs (a - b) + rat r =
+            abs-≤ _ _ (lin (f.1 & g.0) (reify atom) unfold follows in tt,
+              lin (f.0 & g.1) (reify atom) unfold follows in tt) in
+          lin (e & k) (reify atom) unfold follows in tt
+
+      -- A failure can be localized separately from the maximum. For
+      -- example the Duffing displacement itself violates a tolerance,
+      -- even when the largest discrepancy occurs in the drive phase.
+      pub refute : (t d : ℚ) (j : ℕ) (i : I)
+          → j ≤ℕ n
+          → T (finite_state p (run p j))
+          → T (attained j i d)
+          → Q.◌<◌ t (Q.◌-◌ d r)
+          → Exceeds t j i
+      refute t d j i hj ok hit bad = record {
+        solution = exact;
+        inside = hj;
+        finite_sample = finite p _ ok i;
+        outside = λ x.
+            <_of_<_of_≤ _ _ _ (rw (rat-sub d r) at ((rat-lt ℝ t _).0 bad)) (lower d j i hj hit x);
+      }
+
+      bound : (d : ℚ) (x : Exact p pad n) (k : ℕ)
+          → k ≤ℕ n
+          → T (compare d (states k))
+          → (l : I) → error x k l ≤ rat d + rat r
+      bound d x k hk ok l =
+          let e = p.axes.extract (λ i. leb (delta (states k) i) d) (and_right _ _ ok) l in
+          let h = rw (gap_eq _ _) at (le (delta (states k) l) d e) in
+          let b = triangle _ _ _ _ _ (reference x k hk l) h in
+          lin b (reify atom) unfold follows in tt
+
+      -- The universal upper check stops one sample before the alleged
+      -- first violation. It uses the same solution and the same guide.
+      pub first : (t prior d : ℚ) (j : ℕ) (i : I)
+          → suc j ≤ℕ n
+          → T (prefix j prior)
+          → T (leb (Q.◌+◌ prior r) t)
+          → T (finite_state p (run p (suc j)))
+          → T (attained (suc j) i d)
+          → Q.◌<◌ t (Q.◌-◌ d r)
+          → First t (suc j) i
+      first t prior d j i hj good small ok hit bad = record {
+        violation = refute t d (suc j) i hj ok hit bad;
+        before = λ x k hk l.
+            let valid =
+              rw (sync k) at (covers next (compare prior) (p.start, q.start) j good k omega) in
+            (finite p (run p k) (and_left _ _ valid) l,
+              ≤_trans _ _ _ (bound prior x k omega valid l)
+                (rw (rat-add prior r) at (le _ _ small)));
+      }
+
+      pub certify : (d : ℚ) (j : ℕ) (i : I)
+          → j ≤ℕ n
+          → Q.◌<◌ r d
+          → T (verified d)
+          → T (attained j i d)
+          → Evidence d r j i
+      certify d j i hj pos good hit =
+          let ok = λ (k : ℕ) (hk : k ≤ℕ n).
+            rw (sync k) at (covers next (compare d) (p.start, q.start) n good k hk) in
+          record {
+            solution = exact;
+            inside = hj;
+            positive = (rat-lt ℝ r d).0 pos;
+            finite_samples = λ k hk. finite p (run p k) (and_left _ _ (ok k hk));
+            upper = λ x k hk. bound d x k hk (ok k hk);
+            lower = lower d j i hj hit;
+          }

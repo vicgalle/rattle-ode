@@ -4,9 +4,11 @@
 #![total]
 
 use core::num::MaybeNan;
-use steppers::{System, Third};
+use steppers::{Classical, Midpoint, System, Third, integrate};
 
-#[derive(Drop)]
+ghost { use Rattle.steppers.specs as methods };
+
+#[derive(Clone, Copy, Drop)]
 struct Growth {
     half_step: MaybeNan<f64>,
 }
@@ -32,23 +34,32 @@ impl Third<MaybeNan<f64>> for Growth {
     }
 }
 
+/// Run both methods on the same initial value and mesh.
+pub fn compare(steps: u32, half_step: MaybeNan<f64>, start: MaybeNan<f64>) -> (MaybeNan<f64>, MaybeNan<f64>)
+    ensures {
+        let half = specs.increment half_step in
+        let a = methods.rk2 specs.plus half in
+        let b = methods.rk4 specs.plus half specs.third in
+        result ≡ (methods.iterate a start steps, methods.iterate b start steps)
+    }
+{
+    let system = Growth { half_step };
+    let a = integrate(&Midpoint(system), start, steps);
+    let b = integrate(&Classical(system), start, steps);
+    (a, b)
+}
+
+#[partial]
 #[unconfined]
 fn sample(steps: u32) {
     let half_step = MaybeNan::new(0.5) / MaybeNan::new(f64::rounded_from(steps as i64));
-    let system = Growth { half_step };
-    let mut a = MaybeNan::new(1.0);
-    let mut b = a;
-    let mut k = 0;
-    while k < steps {
-        a = steppers::midpoint(&system, a);
-        b = steppers::rk4(&system, b);
-        k += 1;
-    }
+    let (a, b) = compare(steps, half_step, MaybeNan::new(1.0));
     let midpoint = f64::from_bits(a.to_bits());
     let fourth = f64::from_bits(b.to_bits());
     println!("n = {}   midpoint = {}   RK4 = {}", steps, midpoint, fourth);
 }
 
+#[partial]
 #[unconfined]
 fn main() {
     sample(1);

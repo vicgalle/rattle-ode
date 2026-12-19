@@ -1,0 +1,373 @@
+{
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Silver 4214 CPU @ 2.20GHz",
+    "affinity": [
+      16
+    ],
+    "system": "Linux",
+    "kernel": "7.0.0-44-generic",
+    "python": "3.14.6",
+    "antt": "antt 0.0.0 (build src-84206f3683e9863fa6b36ad2603925dcde76001f6a97e32112480b8f396e57ec.bid-858d87022ab2fe5515c0b1581e961f09b91a8adb)"
+  },
+  "repeats": 3,
+  "step_limit": 500000000,
+  "digits": 50,
+  "order": 24,
+  "extra": 4,
+  "target": "1/1000000000",
+  "ratio": [
+    "79/5",
+    "813/50"
+  ],
+  "guides": [
+    {
+      "problem": "top",
+      "power": 10,
+      "steps": 2048,
+      "radius_ticks": 5585267758,
+      "grids": [
+        {
+          "endpoint_gap_ticks": 221865966185003383,
+          "problem": "top",
+          "power": 4,
+          "steps": 32,
+          "stride": 64,
+          "gap_ticks": 313675800345651179,
+          "witness_step": 25,
+          "witness_index": 1,
+          "verdict": "exceeds",
+          "first": {
+            "step": 1,
+            "index": 1,
+            "gap_ticks": 3064596627053342,
+            "prior_ticks": 53687092
+          }
+        },
+        {
+          "endpoint_gap_ticks": 13210744383650167,
+          "problem": "top",
+          "power": 5,
+          "steps": 64,
+          "stride": 32,
+          "gap_ticks": 19298039165601404,
+          "witness_step": 49,
+          "witness_index": 1,
+          "verdict": "exceeds",
+          "first": {
+            "step": 21,
+            "index": 1,
+            "gap_ticks": 1488758121485432,
+            "prior_ticks": 1066357302173098
+          }
+        },
+        {
+          "endpoint_gap_ticks": 804604781836663,
+          "problem": "top",
+          "power": 6,
+          "steps": 128,
+          "stride": 16,
+          "gap_ticks": 1195426444351281,
+          "witness_step": 97,
+          "witness_index": 1,
+          "verdict": "meets",
+          "first": null
+        },
+        {
+          "endpoint_gap_ticks": 49622948297079,
+          "problem": "top",
+          "power": 7,
+          "steps": 256,
+          "stride": 8,
+          "gap_ticks": 74363555061728,
+          "witness_step": 193,
+          "witness_index": 1,
+          "verdict": "meets",
+          "first": null
+        },
+        {
+          "endpoint_gap_ticks": 3081877371255,
+          "problem": "top",
+          "power": 8,
+          "steps": 512,
+          "stride": 4,
+          "gap_ticks": 4636694805939,
+          "witness_step": 387,
+          "witness_index": 1,
+          "verdict": "meets",
+          "first": null
+        }
+      ],
+      "bracket": [
+        1098612288668108887,
+        1098612288668110496,
+        1000000000000000000
+      ],
+      "event_prefix": 1125,
+      "event_radius_ticks": 971502668,
+      "proposal_ns": [
+        10793583903,
+        10660225754,
+        10707050968
+      ],
+      "check": {
+        "source_sha256": "ab00a468a8061b4815c835b0b189cbeade3e5aecb0be792a4c00845ea58ab098",
+        "bytes": 295617,
+        "wall_ns": [
+          41276963436,
+          41411592326,
+          41648414270
+        ],
+        "module_us": [
+          33137905,
+          33316552,
+          33558848
+        ],
+        "kernel_us": [
+          33034986,
+          33212138,
+          33452992
+        ],
+        "kernel_steps": 520245068,
+        "kernel_peak_bytes": 270445136,
+        "verdict": "accepted",
+        "declarations": 375
+      }
+    },
+    {
+      "problem": "lorenz",
+      "power": 14,
+      "steps": 2048,
+      "radius_ticks": 541296837,
+      "grids": [
+        {
+          "endpoint_gap_ticks": 387041318971254755,
+          "problem": "lorenz",
+          "power": 8,
+          "steps": 32,
+          "stride": 64,
+          "gap_ticks": 387041318971254755,
+          "witness_step": 32,
+          "witness_index": 1,
+          "verdict": "exceeds",
+          "first": {
+            "step": 1,
+            "index": 1,
+            "gap_ticks": 24940937964928679,
+            "prior_ticks": 0
+          }
+        },
+        {
+          "endpoint_gap_ticks": 24490593580099555,
+          "problem": "lorenz",
+          "power": 9,
+          "steps": 64,
+          "stride": 32,
+          "gap_ticks": 24490593580099555,
+          "witness_step": 64,
+          "witness_index": 1,
+          "verdict": "exceeds",
+          "first": {
+            "step": 2,
+            "index": 1,
+            "gap_ticks": 1511746946973351,
+            "prior_ticks": 784043275784476
+          }
+        },
+        {
+          "endpoint_gap_ticks": 1540318796064739,
+          "problem": "lorenz",
+          "power": 10,
+          "steps": 128,
+          "stride": 16,
+          "gap_ticks": 1540318796064739,
+          "witness_step": 128,
+          "witness_index": 1,
+          "verdict": "exceeds",
+          "first": {
+            "step": 112,
+            "index": 1,
+            "gap_ticks": 1222639550960855,
+            "prior_ticks": 1205667858738563
+          }
+        },
+        {
+          "endpoint_gap_ticks": 96578424416227,
+          "problem": "lorenz",
+          "power": 11,
+          "steps": 256,
+          "stride": 8,
+          "gap_ticks": 96578424416227,
+          "witness_step": 256,
+          "witness_index": 1,
+          "verdict": "meets",
+          "first": null
+        },
+        {
+          "endpoint_gap_ticks": 6061988653027,
+          "problem": "lorenz",
+          "power": 12,
+          "steps": 512,
+          "stride": 4,
+          "gap_ticks": 6061988653027,
+          "witness_step": 512,
+          "witness_index": 1,
+          "verdict": "meets",
+          "first": null
+        }
+      ],
+      "bracket": [
+        67151770754218939,
+        67151770754218943,
+        1000000000000000000
+      ],
+      "event_prefix": 1101,
+      "event_radius_ticks": 75897068,
+      "proposal_ns": [
+        10762586497,
+        10775412042,
+        10676528331
+      ],
+      "check": {
+        "source_sha256": "1770ea7139b2bc01de8f594e1ed3acbf4bf0e83e945bb862c24c5971230e5226",
+        "bytes": 299206,
+        "wall_ns": [
+          45717550034,
+          44869200404,
+          46280026445
+        ],
+        "module_us": [
+          37636950,
+          36662541,
+          38028632
+        ],
+        "kernel_us": [
+          37529236,
+          36555640,
+          37920180
+        ],
+        "kernel_steps": 722762672,
+        "kernel_peak_bytes": 550145480,
+        "verdict": "accepted",
+        "declarations": 376
+      }
+    },
+    {
+      "problem": "duffing",
+      "power": 10,
+      "steps": 1280,
+      "radius_ticks": 8990308464,
+      "grids": [
+        {
+          "endpoint_gap_ticks": 430004524623464063,
+          "problem": "duffing",
+          "power": 4,
+          "steps": 20,
+          "stride": 64,
+          "gap_ticks": 473871644855373084,
+          "witness_step": 20,
+          "witness_index": 2,
+          "verdict": "exceeds",
+          "first": {
+            "step": 1,
+            "index": 1,
+            "gap_ticks": 134694987421599954,
+            "prior_ticks": 0
+          }
+        },
+        {
+          "endpoint_gap_ticks": 26447695090419327,
+          "problem": "duffing",
+          "power": 5,
+          "steps": 40,
+          "stride": 32,
+          "gap_ticks": 29727849187118364,
+          "witness_step": 40,
+          "witness_index": 2,
+          "verdict": "exceeds",
+          "first": {
+            "step": 1,
+            "index": 1,
+            "gap_ticks": 4439173519557493,
+            "prior_ticks": 0
+          }
+        },
+        {
+          "endpoint_gap_ticks": 1636945650124415,
+          "problem": "duffing",
+          "power": 6,
+          "steps": 80,
+          "stride": 16,
+          "gap_ticks": 1860756324486428,
+          "witness_step": 80,
+          "witness_index": 2,
+          "verdict": "exceeds",
+          "first": {
+            "step": 14,
+            "index": 1,
+            "gap_ticks": 1231711719324806,
+            "prior_ticks": 1187940358846048
+          }
+        },
+        {
+          "endpoint_gap_ticks": 101767421232767,
+          "problem": "duffing",
+          "power": 7,
+          "steps": 160,
+          "stride": 8,
+          "gap_ticks": 116372704857372,
+          "witness_step": 160,
+          "witness_index": 2,
+          "verdict": "meets",
+          "first": null
+        },
+        {
+          "endpoint_gap_ticks": 6342475384447,
+          "problem": "duffing",
+          "power": 8,
+          "steps": 320,
+          "stride": 4,
+          "gap_ticks": 7275468819740,
+          "witness_step": 320,
+          "witness_index": 2,
+          "verdict": "meets",
+          "first": null
+        }
+      ],
+      "bracket": [
+        1126895412831107334,
+        1126895412831123395,
+        1000000000000000000
+      ],
+      "event_prefix": 1154,
+      "event_radius_ticks": 7443247167,
+      "proposal_ns": [
+        8388051077,
+        8270064351,
+        8229866292
+      ],
+      "check": {
+        "source_sha256": "7b69ca545e3321f3e97b844e6a936330fd43f46d2c41d9a9958a08869b29571b",
+        "bytes": 231911,
+        "wall_ns": [
+          37166815811,
+          36946935565,
+          36647784824
+        ],
+        "module_us": [
+          28799361,
+          28711776,
+          28390895
+        ],
+        "kernel_us": [
+          28720135,
+          28633879,
+          28312631
+        ],
+        "kernel_steps": 3218331335,
+        "kernel_peak_bytes": 281474952,
+        "verdict": "accepted",
+        "declarations": 251
+      }
+    }
+  ]
+}

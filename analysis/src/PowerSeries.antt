@@ -1,0 +1,73 @@
+-- Finite power series in local time, constant coefficient first.
+-- Multiplication keeps every coefficient, even above the reconstruction order.
+from RattleFloats.Proofs.Real use rat-add, rat-mul
+from RattleFloats.Solve.Real use alike, atom, ring
+from convergence.Hermite use horner
+from convergence.Quintic use Curve, at_u, slope
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌
+from reals.Field.FieldLaws use ≤_refl
+from reals.Field.Size use In, ≤±-sub_self, ◌≤±◌
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use abs, nat, ℚ, ◌*◌ as ◌*q◌, ◌+◌ as ◌+q◌
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev pub Poly : Type 0
+Poly = List ℚ
+
+abbrev pub add : Poly → Poly → Poly
+add [] ys = ys
+add (a ∷ xs) [] = a ∷ xs
+add (a ∷ xs) (b ∷ ys) = (a +q b) ∷ add xs ys
+
+abbrev pub scale : ℚ → Poly → Poly
+scale c [] = []
+scale c (a ∷ xs) = (c *q a) ∷ scale c xs
+
+abbrev pub mul : Poly → Poly → Poly
+mul [] ys = []
+mul (a ∷ xs) ys = add (scale a ys) (Q.𝟘 ∷ mul xs ys)
+
+abbrev pub norm : Poly → ℚ
+norm [] = Q.𝟘
+norm (x ∷ xs) = abs x +q norm xs
+
+abbrev pub value : Poly → ℝ → ℝ
+value [] u = 𝟘
+value (x ∷ xs) u = rat x + value xs u * u
+
+mod _ (u : ℝ) where
+  pub plus : (xs ys : Poly) → value (add xs ys) u ≡ value xs u + value ys u
+  plus [] ys = ring (reify atom) unfold alike in tt
+  plus (a ∷ xs) [] = ring (reify atom) unfold alike in tt
+  plus (a ∷ xs) (b ∷ ys) = rw (rat-add _ _, plus xs ys) (ring (reify atom) unfold alike in tt)
+
+  pub times : (c : ℚ) (xs : Poly) → value (scale c xs) u ≡ rat c * value xs u
+  times c [] = ring (reify atom) unfold alike in tt
+  times c (a ∷ xs) = rw (rat-mul _ _, times c xs) (ring (reify atom) unfold alike in tt)
+
+  pub product : (xs ys : Poly) → value (mul xs ys) u ≡ value xs u * value ys u
+  product [] ys = ring (reify atom) unfold alike in tt
+  product (a ∷ xs) ys =
+      rw (plus (scale a ys) _, times a ys, product xs ys) (ring (reify atom) unfold alike in tt)
+
+  pub bounded : (xs : Poly) → In 𝟘 𝟙 u → value xs u ≤± rat (norm xs)
+  bounded [] h = rw zero at (≤±-sub_self {R = ℝ} 𝟘 𝟘 (≤_refl _))
+    where
+      zero : 𝟘 {R = ℝ} - 𝟘 ≡ 𝟘
+      zero = ring (reify atom) unfold alike in tt
+  bounded (x ∷ xs) h = horner u h x (bounded xs h)
+
+abbrev pub path : Curve → Poly
+path p = [ p.0, p.1, p.2, p.3, p.4, p.5 ]
+
+abbrev pub velocity : Curve → Poly
+velocity p = p.1 ∷ nat 2 *q p.2 ∷ nat 3 *q p.3 ∷ nat 4 *q p.4 ∷ nat 5 *q p.5 ∷ []
+
+pub curve : (p : Curve) (u : ℝ) → value (path p) u ≡ at_u p u
+curve p u = ring (reify atom) unfold alike in tt
+
+pub speed : (p : Curve) (u : ℝ) → value (velocity p) u ≡ slope p u
+speed p u = simp rat-mul (ring (reify atom) unfold alike in tt)

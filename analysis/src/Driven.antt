@@ -1,0 +1,146 @@
+-- Equivalence of the autonomous polynomial lift to the externally forced
+-- Duffing equation. Only the forcing has an analytic representation.
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌
+from convergence.Crossing use Event
+use convergence.DuffingTrace as D
+from convergence.Energy use equal
+from convergence.Flow use IVP, velocity
+from convergence.Picard use Path
+from convergence.Systems use Four
+from convergence.TubeCheck use initial
+from convergence.Validation use time
+from reals.Analysis.Deriv use Deriv, after, antitone, identity, minus, plus, same, scaled, times
+from reals.Analysis.Trig use cos, cos-zero, cos_deriv, sin, sin-zero, sin_deriv
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use In, neg, rat, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌
+from reals.Field.FieldLaws use ≤_refl, ≤_trans
+from reals.Field.Size use square_nonneg, zero-≤-one
+from reals.Rational.Rat use ◌//◌
+from std.Bool use false, true
+from std.Option use none, some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+abbrev pub ω : ℝ
+ω = rat (6 // 5)
+
+abbrev pub force : ℝ → ℝ → ℝ → ℝ
+force t x v = x - x * x * x - rat (1 // 5) * v + rat (3 // 10) * cos (ω * t)
+
+pub record Solution (b : ℝ) (x v : ℝ → ℝ) : Type 1 where
+  pub start : (x 𝟘 ≡ neg 𝟙) × (v 𝟘 ≡ 𝟙)
+  pub velocity : Deriv 𝟘 b x v
+  pub acceleration : Deriv 𝟘 b v λ t. force t (x t) (v t)
+
+abbrev pub Lift : ℝ → Type 1
+Lift = IVP D.model.field (initial D.model)
+
+abbrev a : Four
+a = none
+
+abbrev b' : Four
+b' = some none
+
+abbrev c : Four
+c = some (some false)
+
+abbrev s : Four
+s = some (some true)
+
+zero : ω * 𝟘 ≡ 𝟘
+zero = ring (reify atom) unfold alike in tt
+
+mod _ {b : ℝ} where
+  interval : (t : ℝ) → In 𝟘 b t → In 𝟘 (ω * b) (ω * t)
+  interval t ht =
+      (lin ht.0 (reify atom) unfold follows in tt, lin ht.1 (reify atom) unfold follows in tt)
+
+  dc : Deriv 𝟘 b (λ t. cos (ω * t)) λ t. neg ω * sin (ω * t)
+  dc =
+      same _ _ (λ _ _. refl) (λ _ _. ring (reify atom) unfold alike in tt)
+        (after (cos_deriv 𝟘 (ω * b)) (scaled ω identity) interval)
+
+  ds : Deriv 𝟘 b (λ t. sin (ω * t)) λ t. ω * cos (ω * t)
+  ds =
+      same _ _ (λ _ _. refl) (λ _ _. ring (reify atom) unfold alike in tt)
+        (after (sin_deriv 𝟘 (ω * b)) (scaled ω identity) interval)
+
+  -- The squared distance to the analytic clock is constant and starts at zero.
+  pub clock :
+      (q : Lift b) (t : ℝ) → In 𝟘 b t → (q.path c t ≡ cos (ω * t)) × (q.path s t ≡ sin (ω * t))
+  clock q t ht =
+      let u = plus (q.solves c) (minus dc) in
+      let v = plus (q.solves s) (minus ds) in
+      let h =
+        antitone (plus (times u u) (times v v)) 𝟘 t (≤_refl _, ≤_trans _ _ _ ht.0 ht.1) ht ht.0
+          λ _ _. lin (zero-≤-one ℝ) (reify atom) unfold follows in tt in
+      let bound = rw (q.initial c, q.initial s, zero, cos-zero, sin-zero) at h in
+      (equal _ _ (
+          lin (bound & square_nonneg (q.path s t - sin (ω * t))) (reify atom) unfold follows in tt),
+        equal _ _ (
+          lin (bound & square_nonneg (q.path c t - cos (ω * t))) (reify atom) unfold follows in tt))
+
+  pub project : (q : Lift b) → Solution b (q.path a) (q.path b')
+  project q = record {
+    start = (q.initial a ∙ ring (reify atom) unfold alike in tt,
+        q.initial b' ∙ ring (reify atom) unfold alike in tt);
+    velocity = q.solves a;
+    acceleration =
+        same _ _ (λ _ _. refl)
+          (λ t ht. rw (← (clock q t ht).0) (ring (reify atom) unfold alike in tt)) (q.solves b');
+  }
+
+  mod _ {x v : ℝ → ℝ} (p : Solution b x v) where
+    abbrev full : Path Four
+    full none t = x t
+    full (some none) t = v t
+    full (some (some false)) t = cos (ω * t)
+    full (some (some true)) t = sin (ω * t)
+
+    origin : (i : Four) → full i 𝟘 ≡ initial D.model i
+    origin none = p.start.0 ∙ ring (reify atom) unfold alike in tt
+    origin (some none) = p.start.1 ∙ ring (reify atom) unfold alike in tt
+    origin (some (some false)) = rw zero cos-zero
+    origin (some (some true)) = rw zero sin-zero
+
+    solves : (i : Four) → Deriv 𝟘 b (full i) (velocity D.model.field full i)
+    solves none = p.velocity
+    solves (some none) =
+        same _ _ (λ _ _. refl) (λ _ _. ring (reify atom) unfold alike in tt) p.acceleration
+    solves (some (some false)) =
+        same _ _ (λ _ _. refl) (λ _ _. ring (reify atom) unfold alike in tt) dc
+    solves (some (some true)) = ds
+
+    pub lift : Lift b
+    lift = record { path = full; initial = origin; solves = solves }
+
+abbrev pub stop : ℝ
+stop = time D.model D.pad 80
+
+pub duration : stop ≡ rat (5 // 4)
+duration = ring (reify atom) unfold alike in tt
+
+abbrev pub x : ℝ → ℝ
+x = D.certified.exact.path a
+
+abbrev pub v : ℝ → ℝ
+v = D.certified.exact.path b'
+
+pub exact : Solution stop x v
+exact = project D.certified.exact
+
+pub unique : {y w : ℝ → ℝ} → Solution stop y w → (t : ℝ) → In 𝟘 stop t → (y t ≡ x t) × (w t ≡ v t)
+unfolding lift
+unique p t ht = (D.certified.unique (lift p) t ht a, D.certified.unique (lift p) t ht b')
+
+-- The same event is forced for every solution of the physical equation.
+pub barrier : {y w : ℝ → ℝ} → Solution stop y w → Event y stop (0 // 1) D.lo D.hi
+barrier p = record {
+  when = D.event.when;
+  inside = D.event.inside;
+  window = D.event.window;
+  hit = (unique p _ D.event.inside).0 ∙ D.event.hit;
+  unique = λ t ht h. D.event.unique t ht (sym (unique p t ht).0 ∙ h);
+  increasing =
+      λ u v hu hv h. rw ((unique p u hu).0, (unique p v hv).0) (D.event.increasing u v hu hv h);
+}

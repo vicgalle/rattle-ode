@@ -3,7 +3,9 @@
 #![targets("x86_64-linux")]
 #![total]
 
+mod duffing;
 mod lorenz;
+mod study;
 mod top;
 
 use core::num::MaybeNan;
@@ -25,6 +27,44 @@ pub fn reaction(n: u32) -> Real
 {
     let s = Scalar { field: Quadratic, step: MaybeNan::new(0.00390625) };
     integrate(&Classical(s), MaybeNan::new(1.0), n)
+}
+
+#[derive(Clone, Copy)]
+struct FreeFlight {
+    half_step: Real,
+}
+
+impl System<(Real, Real)> for FreeFlight {
+    ghost plus = { λ _. specs.plus };
+    ghost increment = { λ s. specs.drift s.half_step };
+
+    fn add(&self, x: (Real, Real), y: (Real, Real)) -> (Real, Real) {
+        (x.0 + y.0, x.1 + y.1)
+    }
+
+    fn half(&self, p: (Real, Real)) -> (Real, Real) {
+        (self.half_step * p.1, MaybeNan::new(0.0))
+    }
+}
+
+impl Third<(Real, Real)> for FreeFlight {
+    ghost divide = { λ _. specs.third };
+
+    fn third(&self, p: (Real, Real)) -> (Real, Real) {
+        let d = MaybeNan::new(3.0);
+        (p.0 / d, p.1 / d)
+    }
+}
+
+/// Constant velocity at a large offset. A smaller RK4 step can lose every increment.
+pub fn flight(start: Real, n: u32, half_step: Real) -> (Real, Real)
+    ensures {
+        let step = methods.rk4 specs.plus (specs.drift half_step) specs.third in
+        result ≡ methods.iterate step (specs.flight start) n
+    }
+{
+    let initial = (start, MaybeNan::new(1.0));
+    integrate(&Classical(FreeFlight { half_step }), initial, n)
 }
 
 #[derive(Clone, Copy)]
@@ -140,6 +180,10 @@ fn report(answer: Option<(Real, Real)>) {
 #[unconfined]
 #[partial]
 fn main() {
+    if std::env::args().nth(1).is_some() {
+        study::run();
+        return;
+    }
     let one = MaybeNan::new(1.0);
     let (x, y, z) = fixed_growth(256, 128);
     println!("Growth at t=1    midpoint {}   RK4 {}   DP5 {}", show(x), show(y), show(z));
@@ -164,19 +208,33 @@ fn main() {
     println!("Failed tolerance {}/1 ticks      y={}", done, show(last));
     let (q, v) = oscillator(1048576);
     println!("Verlet at t=16384   q={}   v={}   energy ratio={}", show(q), show(v), show(q * q + v * v));
+    let offset = MaybeNan::new(281474976710656.0);
+    let coarse = flight(offset, 16, MaybeNan::new(0.03125));
+    let fine = flight(offset, 32, MaybeNan::new(0.015625));
+    let local = flight(MaybeNan::new(0.0), 32, MaybeNan::new(0.015625));
+    println!(
+        "Unit flight   16 steps={}   32 steps={}   32 steps from the origin={}",
+        show(coarse.0 - offset), show(fine.0 - offset), show(local.0)
+    );
     let (before, radius) = top::spin(70);
     let (after, _) = top::spin(71);
     println!(
         "Euler top   y(70/64)={}   y(71/64)={}   radius={}",
         show(before.1), show(after.1), show(radius)
     );
-    let (lo, hi, denominator) = top::reversal_window();
-    println!("Euler top reversal   t in [{}, {}] / {}", lo, hi, denominator);
     let (point, bound) = lorenz::sample(128);
     println!(
         "Lorenz at t=1/8   x={}   y={}   z={}   radius={}",
         show(point.0), show(point.1), show(point.2), show(bound)
     );
+    let (duff, r) = duffing::sample(80);
+    println!("Duffing at t=5/4   x={}   v={}   radius={}", show(duff.0), show(duff.1), show(r));
+    let (a, b, d) = top::crossing();
+    println!("Euler top y=0   t in [{}, {}] / {}", a, b, d);
+    let (a, b, d) = lorenz::crossing();
+    println!("Lorenz y=3   t in [{}, {}] / {}", a, b, d);
+    let (a, b, d) = duffing::crossing();
+    println!("Duffing x=0   t in [{}, {}] / {}", a, b, d);
     let (prey, predators) = populations(288);
     println!("Lotka-Volterra at t=9   prey={}   predators={}", show(prey), show(predators));
     let guess = implicit_growth(8);
@@ -184,3 +242,6 @@ fn main() {
     println!("Stiff decay after 16 steps   {}", show(decay(16)));
     println!("Stiff decay after 323 and 324 steps   {}   {}", show(decay(323)), show(decay(324)));
 }
+
+#[cfg(test)]
+mod tests;

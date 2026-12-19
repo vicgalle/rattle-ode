@@ -1,0 +1,38 @@
+-- A sharp stopping index for this particular monitor and tolerance.
+-- Crossing the tolerance says nothing about the actual error at that index.
+from Prim.Native.Nat use suc, ℕ, ◌≤◌ as ◌≤ℕ◌
+from convergence.Blocks use Passed, Through, always, radius
+from convergence.Mesh use le, ready
+from convergence.Reconstruction use Problem
+from convergence.Validation use Certified, certify, grows
+from native.Rat.Dec use T
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use <_of_<_of_≤, rat-lt
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use leb, ℚ
+
+mod _ {I V : Type 0} (p : Problem I V) (pad tolerance : ℚ) where
+  pub record Last (n : ℕ) (r : ℚ) : Type 1 where
+    pub prefix : Certified p pad n r
+    pub meets : rat {R = ℝ} r ≤ rat tolerance
+    pub next : rat {R = ℝ} tolerance < rat (radius p pad (suc n))
+    pub maximal :
+        (k : ℕ) → suc n ≤ℕ k → Passed p pad always k → rat {R = ℝ} tolerance < rat (radius p pad k)
+
+  pub last :
+      T (ready p.h)
+      → (n : ℕ) (r s : ℚ) → Through p pad always n r
+      → Through p pad always (suc n) s
+      → T (leb r tolerance)
+      → Q.◌<◌ tolerance s
+      → Last n r
+  last mesh n r s a b small large =
+      let h = rw (← b.1) at ((rat-lt ℝ tolerance s).0 large) in
+      record {
+        prefix = certify p pad mesh always a;
+        meets = le _ _ small;
+        next = h;
+        maximal = λ k hk ok. <_of_<_of_≤ _ _ _ h (grows p pad always ok k omega (suc n) hk);
+      }

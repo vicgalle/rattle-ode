@@ -1,0 +1,123 @@
+-- Declarative inputs for the three scientific examples. The grid parameter
+-- k means 2^k steps per time unit. The executable takes the half step.
+from Prim.Native.Nat use ℕ, ◌^◌
+from RattleIeee.Float use Float, fin
+from RattleIntegers.Integer use negsuc
+from convergence.Polynomial use Expr, lit, var, ◌⊕◌, ◌⊗◌
+from convergence.Reconstruction use Axes, Problem
+use lab.Duffing as D
+use lab.Lorenz as L
+use lab.Top as T
+from native.Rat.Dec use and_left, and_right
+from ode use rk4
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use max, ◌≤◌
+from reals.Field.FieldLaws use max-le, ≤_refl, ≤_trans
+from reals.Rational.Rat use max as largest, nat, neg, ℚ, 𝟘, 𝟙, ◌//◌
+from std.Bool use Bool, false, true, ◌&&◌
+from std.Option use Option, none, some
+
+pub left : (a b : ℝ) → a ≤ max a b
+left a b = ((max-le a b _).0 (≤_refl _)).0
+
+pub right : (a b : ℝ) → b ≤ max a b
+right a b = ((max-le a b _).0 (≤_refl _)).1
+
+abbrev pub two : Axes Bool
+two = record {
+  all = λ f. f false && f true;
+  extract = λ f h. elim [ false ↦ and_left _ _ h | true ↦ and_right _ _ h ];
+  upper = λ f. (max (f false) (f true), elim [ false ↦ left _ _ | true ↦ right _ _ ]);
+  store = λ f. let a = f false in let b = f true in elim [ false ↦ a | true ↦ b ];
+  largest = λ f. largest (f false) (f true);
+}
+
+abbrev pub more : {I : Type 0} → Axes I → Axes (Option I)
+more s = record {
+  all = λ f. f none && s.all λ i. f (some i);
+  extract = λ f h. elim [
+    | none ↦ and_left _ _ h
+    | some j ↦ s.extract (λ k. f (some k)) (and_right _ _ h) j
+  ];
+  upper = λ f.
+      let (b, major) = s.upper λ i. f (some i) in
+      (max (f none) b, elim [ none ↦ left _ _ | some j ↦ ≤_trans _ _ _ (major j) (right _ _) ]);
+  store =
+      λ f. let a = f none in let g = s.store λ i. f (some i) in elim [ none ↦ a | some j ↦ g j ];
+  largest = λ f. largest (f none) (s.largest λ i. f (some i));
+}
+
+abbrev pub Three : Type 0
+Three = Option Bool
+
+abbrev pub Four : Type 0
+Four = Option Three
+
+abbrev pub triple : {A : Type 0} → A → A → A → Three → A
+triple a b c none = a
+triple a b c (some false) = b
+triple a b c (some true) = c
+
+abbrev pub four : {A : Type 0} → A → A → A → A → Four → A
+four a b c d none = a
+four a b c d (some j) = triple b c d j
+
+abbrev pub half : ℕ → Float
+half k = fin false 1 (negsuc k)
+
+abbrev pub width : ℕ → ℚ
+width k = 1 // (2 ^ k)
+
+abbrev minus : {I : Type 0} → Expr I → Expr I
+minus x = lit (neg 𝟙) ⊗ x
+
+abbrev pub top : ℕ → Problem Three T.Spin
+top k =
+    let x : Expr Three = var none in
+    let y : Expr Three = var (some false) in
+    let z : Expr Three = var (some true) in
+    record {
+      axes = more two;
+      field = triple (minus (y ⊗ z)) (z ⊗ x) (minus (x ⊗ y));
+      initial = triple (3 // 5) (neg (4 // 5)) (3 // 5);
+      start = T.start;
+      advance = rk4 T.plus (T.increment (half k)) T.third;
+      read = λ p. triple p.0 p.1 p.2;
+      h = width k;
+    }
+
+abbrev pub lorenz : ℕ → Problem Three L.State
+lorenz k =
+    let x : Expr Three = var none in
+    let y : Expr Three = var (some false) in
+    let z : Expr Three = var (some true) in
+    record {
+      axes = more two;
+      field =
+          triple (lit (nat 10) ⊗ (y ⊕ minus x)) (lit (nat 28) ⊗ x ⊕ minus y ⊕ minus (x ⊗ z))
+            (x ⊗ y ⊕ lit (neg (8 // 3)) ⊗ z);
+      initial = λ _. 𝟙;
+      start = L.start;
+      advance = rk4 T.plus (L.increment (half k)) T.third;
+      read = λ p. triple p.0 p.1 p.2;
+      h = width k;
+    }
+
+abbrev pub duffing : ℕ → Problem Four D.State
+duffing k =
+    let x : Expr Four = var none in
+    let v : Expr Four = var (some none) in
+    let c : Expr Four = var (some (some false)) in
+    let s : Expr Four = var (some (some true)) in
+    record {
+      axes = more (more two);
+      field =
+          four v (x ⊕ minus (x ⊗ x ⊗ x) ⊕ lit (neg (1 // 5)) ⊗ v ⊕ lit (3 // 10) ⊗ c)
+            (lit (neg (6 // 5)) ⊗ s) (lit (6 // 5) ⊗ c);
+      initial = four (neg 𝟙) 𝟙 𝟙 𝟘;
+      start = D.start;
+      advance = rk4 D.plus (D.increment (half k)) D.third;
+      read = λ p. four p.0 p.1 p.2 p.3;
+      h = width k;
+    }

@@ -1,0 +1,107 @@
+-- Maximum absolute error over the finite grid, including time zero.
+-- The guide witnesses need not locate the point attaining this maximum.
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_nonneg
+from convergence.Mesh use le
+from convergence.Reconstruction use Problem
+from convergence.Systems use left, right
+from convergence.TwoSided use Evidence, error
+from convergence.Validation use Exact
+from native.Rat.Dec use T
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use max, rat, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use max-le, ≤_trans
+from reals.Field.Size use mul_mono
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use leb, ℚ
+from reals.Rational.RatLaws use leb→≤
+from std.Bool use Bool, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+pub record Maximum (I : Type 0) : Type 1 where
+  pub value : (I → ℝ) → ℝ
+  pub above : (f : I → ℝ) (i : I) → f i ≤ value f
+  pub least : (f : I → ℝ) (b : ℝ) → ((i : I) → f i ≤ b) → value f ≤ b
+
+abbrev pub two : Maximum Bool
+two = record {
+  value = λ f. max (f false) (f true);
+  above = λ f. elim [ false ↦ left _ _ | true ↦ right _ _ ];
+  least = λ f b h. (max-le _ _ b).1 (h false, h true);
+}
+
+abbrev pub more : {I : Type 0} → Maximum I → Maximum (Option I)
+more m = record {
+  value = λ f. max (f none) (m.value λ i. f (some i));
+  above = λ f. elim [
+    | none ↦ left _ _
+    | some i ↦ ≤_trans _ _ _ (m.above (λ j. f (some j)) i) (right _ _)
+  ];
+  least = λ f b h. (max-le _ _ b).1 (h none, m.least (λ j. f (some j)) b λ j. h (some j));
+}
+
+mod _ {I : Type 0} (m : Maximum I) (f : ℕ → I → ℝ) where
+  pub grid : ℕ → ℝ
+  grid zero = m.value (f 0)
+  grid (suc n) = max (grid n) (m.value (f (suc n)))
+
+  pub above : (n k : ℕ) → k ≤ℕ n → (i : I) → f k i ≤ grid n
+  unfolding grid
+  above zero k h i = let e : k ≡ 0 = omega in rw e (m.above (f 0) i)
+  above (suc n) k h i =
+      let cases : (k ≤ℕ n) ⊎ (k ≡ suc n) = omega in
+      elim cases [
+        | inl a ↦ ≤_trans _ _ _ (above n k a i) (left _ _)
+        | inr e ↦ rw e (≤_trans _ _ _ (m.above (f (suc n)) i) (right _ _))
+      ]
+
+  pub least : (n : ℕ) (b : ℝ) → ((k : ℕ) → k ≤ℕ n → (i : I) → f k i ≤ b) → grid n ≤ b
+  unfolding grid
+  least zero b h = m.least _ _ (h 0 omega)
+  least (suc n) b h = (max-le _ _ b).1 (least n b λ k hk. h k omega, m.least _ _ (h (suc n) omega))
+
+mod _ {I V : Type 0} (m : Maximum I) (p : Problem I V) (pad : ℚ) (n : ℕ) where
+  abbrev pub peak : Exact p pad n → ℝ
+  peak x = grid m (error p pad n x) n
+
+  pub bounds : {d r : ℚ} {j : ℕ} {i : I}
+      → Evidence p pad n d r j i
+      → (x : Exact p pad n) → (rat d - rat r ≤ peak x) × (peak x ≤ rat d + rat r)
+  bounds e x = (≤_trans _ _ _ (e.lower x) (above m _ n _ e.inside _), least m _ n _ (e.upper x))
+
+-- Comparing two grids needs no asymptotic error law. The conclusion
+-- concerns only these two runs and their respective exact IVPs.
+mod _ {I V W : Type 0} (m : Maximum I) (pad : ℚ) (p : Problem I V) (n : ℕ) (q : Problem I W) (k : ℕ)
+    (lo hi : ℚ) where
+  pub record Ratio : Type 1 where
+    pub coarse : Exact p pad n
+    pub fine : Exact q pad k
+    pub scales : (x : Exact p pad n) (y : Exact q pad k)
+        → (rat lo * peak m q pad k y ≤ peak m p pad n x)
+          × (peak m p pad n x ≤ rat hi * peak m q pad k y)
+
+  pub compare : {d r e s : ℚ} {i j : ℕ} {a b : I}
+      → Evidence p pad n d r i a
+      → Evidence q pad k e s j b
+      → T (leb Q.𝟘 lo)
+      → T (leb Q.𝟘 hi)
+      → T (leb (Q.◌*◌ lo (Q.◌+◌ e s)) (Q.◌-◌ d r))
+      → T (leb (Q.◌+◌ d r) (Q.◌*◌ hi (Q.◌-◌ e s)))
+      → Ratio
+  compare {d} {r} {e} {s} u v low high first second =
+      let l = rat_nonneg lo (leb→≤ _ _ low) in
+      let h = rat_nonneg hi (leb→≤ _ _ high) in
+      let lower = rw (rat-mul lo _, rat-add e s, rat-sub d r) at (le _ _ first) in
+      let upper = rw (rat-add d r, rat-mul hi _, rat-sub e s) at (le _ _ second) in
+      record {
+        coarse = u.solution;
+        fine = v.solution;
+        scales = λ x y.
+            let ax = bounds m p pad n u x in
+            let by = bounds m q pad k v y in
+            (≤_trans _ _ _ (mul_mono _ _ _ l by.1) (≤_trans _ _ _ lower ax.0),
+              ≤_trans _ _ _ ax.1 (≤_trans _ _ _ upper (mul_mono _ _ _ h by.0)));
+      }

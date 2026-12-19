@@ -1,0 +1,154 @@
+-- A pure roundoff control for the same binary64 RK4 implementation.
+-- Free motion x' = v, v' = 0 from (2^48,1) over one time unit.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌ as ◌+ℕ◌
+from RattleFloats.Solve.Real use alike, atom, ring
+from RattleFloats.Value use val
+from RattleIeee.Arithmetic use sub
+from RattleIeee.Float use Float, binary64, fin
+from RattleIntegers.Integer use negsuc, pos
+from convergence.Blocks use always, begin, join
+use convergence.Flow as F
+from convergence.Polynomial use lit, var
+from convergence.Reconstruction use Problem, dyadic, run, seed
+from convergence.Systems use half, two, width
+use convergence.TwoSided as E
+from convergence.Validation use Certified, Exact, certify, time
+from lab use Pair, drift, flight, offset, plus, third
+from ode use iterate, rk4
+from reals.Analysis.Deriv use constant, identity, plus as sum, same
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use In, rat, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌
+from reals.Field.FieldLaws use one-mul, ≤_refl
+from reals.Field.Size use zero-≤-one
+from reals.Rational.Rat use computes, nat, ℚ, ◌//◌
+from std.Bool use Bool, false, true
+from std.Path use refl, sym, ◌≡◌
+
+abbrev pub base : ℕ
+base = 281474976710656
+
+abbrev pub model : ℕ → Problem Bool Pair
+model k = record {
+  axes = two;
+  field = elim [ false ↦ var true | true ↦ lit (nat 0) ];
+  initial = elim [ false ↦ nat base | true ↦ nat 1 ];
+  start = flight offset;
+  advance = rk4 plus (drift (half k)) third;
+  read = λ p. elim [ false ↦ p.0 | true ↦ p.1 ];
+  h = width k;
+}
+
+abbrev pad : ℚ
+pad = 1 // 100
+
+pub coarse : Certified (model 4) pad 16 (dyadic 19)
+unfolding val computes
+coarse =
+    let p = model 4 in
+    certify p pad tt always
+      (join p pad always 0 (seed p) (begin p pad always tt) 15 (dyadic 19) (tt, refl))
+
+-- The dyadic guess uses one extra significand bit. Its accuracy follows
+-- from the residual check. It is not executed by the Rattle program.
+abbrev guide : Problem Bool ℕ
+guide = record {
+  axes = two;
+  field = (model 5).field;
+  initial = (model 5).initial;
+  start = 0;
+  advance = suc;
+  read = λ j. elim [
+    | false ↦ fin false (9007199254740992 +ℕ j) (negsuc 4)
+    | true ↦ fin false 1 (pos 0)
+  ];
+  h = width 5;
+}
+
+reference : Certified guide pad 32 (dyadic 35)
+unfolding val computes
+reference =
+    certify guide pad tt always
+      (join guide pad always 0 (seed guide) (begin guide pad always tt) 31 (dyadic 35) (tt, refl))
+
+abbrev witness_step : ℕ
+witness_step = 32
+
+abbrev tolerance : ℚ
+tolerance = 1 // 2
+
+pub fine : E.Evidence (model 5) pad 32 (nat 1) (dyadic 35) witness_step false
+unfolding val computes
+fine =
+    E.certify (model 5) pad 32 guide 1 tt (sym (one-mul _)) reference (nat 1) witness_step false
+      omega (λ h. absurd h) tt tt
+
+pub exceeds : E.Exceeds (model 5) pad 32 tolerance witness_step false
+unfolding computes
+exceeds = E.reject (model 5) pad 32 fine tolerance λ h. absurd h
+
+-- Compute the observed displacement in the coarse run, in the fine run,
+-- and in the fine run with the origin shifted to the initial position.
+abbrev pub local : Float
+local = (iterate (model 5).advance (flight (fin false 0 (pos 0))) 32).0
+
+abbrev pub demo : Float × Float × Float
+demo = (sub binary64 (run (model 4) 16).0 offset, sub binary64 (run (model 5) 32).0 offset, local)
+
+pub displacements : demo ≡ (fin false 1 (pos 0), fin false 0 (pos 0), fin false 1 (pos 0))
+displacements = refl
+
+-- Cross-check using the elementary solution. RK4 has zero truncation
+-- error here, so the change on refinement is entirely due to rounding.
+abbrev exact : Bool → ℝ → ℝ
+exact false t = rat (nat base) + t
+exact true t = 𝟙
+
+solution : (k n : ℕ) → Exact (model k) pad n
+solution k n = record {
+  path = exact;
+  initial = elim [ false ↦ ring (reify atom) unfold alike in tt | true ↦ refl ];
+  solves = elim [
+    | false ↦
+        same _ _ (λ _ _. refl) (λ _ _. ring (reify atom) unfold alike in tt)
+          (sum (constant _) identity)
+    | true ↦ constant _
+  ];
+}
+
+pub final : (k n : ℕ)
+    → time (model k) pad n ≡ 𝟙
+    → (x : Exact (model k) pad n) → x.path false 𝟙 ≡ rat (nat base) + 𝟙
+unfolding solution
+final k n h x =
+    let end : In 𝟘 (time (model k) pad n) 𝟙 = rw h (zero-≤-one ℝ, ≤_refl _) in
+    F.unique two.upper _ x (solution k n) _ end false
+
+pub loss : (x : Exact (model 5) pad 32) → x.path false 𝟙 - rat (val (run (model 5) 32).0) ≡ 𝟙
+loss x =
+    let value : val (run (model 5) 32).0 ≡ nat base = unfold val in refl in
+    rw (final 5 32 (ring (reify atom) unfold alike in tt) x, value)
+      (ring (reify atom) unfold alike in tt)
+
+pub coarse_exact :
+    (x : Exact (model 4) pad 16) → x.path false 𝟙 - rat (val (run (model 4) 16).0) ≡ 𝟘
+coarse_exact x =
+    let value : val (run (model 4) 16).0 ≡ nat 281474976710657 = unfold val in refl in
+    rw (final 4 16 (ring (reify atom) unfold alike in tt) x, value)
+      (ring (reify atom) unfold alike in tt)
+
+-- Over the reals the same four stages give the exact free-flight map
+-- for every step and initial velocity.
+abbrev real_step : ℝ → ℝ × ℝ → ℝ × ℝ
+real_step h =
+    rk4 (λ p q. (p.0 + q.0, p.1 + q.1)) (λ p. (½ * h * p.1, 𝟘))
+      λ p. (rat (1 // 3) * p.0, rat (1 // 3) * p.1)
+
+pub no_truncation : (x v h : ℝ) → real_step h (x, v) ≡ (x + h * v, v)
+no_truncation x v h =
+    let a : (real_step h (x, v)).0 ≡ x + h * v = ring (reify atom) unfold alike in tt in
+    let b : (real_step h (x, v)).1 ≡ v = ring (reify atom) unfold alike in tt in λ i. (a i, b i)
+
+pub stationary : (n : ℕ) → run (model 5) n ≡ flight offset
+stationary zero = refl
+stationary (suc n) = rw (stationary n) refl

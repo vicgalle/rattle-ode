@@ -1,8 +1,10 @@
 -- Optional closed-form cross-check. The residual and reversal proofs
 -- import only the differential equations, never this module.
 from RattleFloats.Solve.Real use alike, atom, follows, lin, of_≡, ring
-from convergence.TopDynamics use Solution
+from convergence.LabResults use top_end, top_solution
+from convergence.TopDynamics use Solution, unique
 from convergence.TopEvent use Window, before, event, next
+use convergence.TopTrace as T
 from reals.Analysis.Deriv use Deriv, after, constant, minus, plus, same, scaled, times
 from reals.Analysis.Exp use exp, exp-zero, exp_deriv, exp_injective, exp_nonneg
 from reals.Analysis.Inverse use Deriv-inv, IsInv-inv_from, inv_from
@@ -15,7 +17,7 @@ from reals.Field.Size use mul_cancel, square_nonneg
 from reals.Field.Strict use whole-suc-pos
 from reals.Rational.Rat use ◌//◌
 from std.Logic use inr
-from std.Path use refl, ◌≡◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
 abbrev pub d : ℝ → ℝ
 d t = whole 9 + exp t * exp t
@@ -109,3 +111,13 @@ pub cross_check : In before next crossing × Window crossing × (y crossing ≡ 
 cross_check =
     let (t, bracket, window, zero, _) = event witness in
     rw (← locate t zero) (bracket, window, zero)
+
+-- The generic checker constructs its own solution. Only here do we
+-- identify its event time with log 3, using uniqueness on [0,2].
+pub trace_time : T.event.when ≡ crossing
+trace_time =
+    let same = unique witness top_solution T.event.when (rw top_end at T.event.inside) in
+    locate _ (same.1 ∙ T.event.hit)
+
+pub trace_window : In (rat T.lo) (rat T.hi) crossing
+trace_window = rw trace_time at T.event.window

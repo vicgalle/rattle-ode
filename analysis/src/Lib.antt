@@ -48,7 +48,6 @@ pub mod TopEnergy
 pub mod TopCheck
 pub mod TopCertificate
 pub mod TopEvent
-pub mod EulerTop
 pub mod LorenzCheck
 pub mod LorenzEnergy
 pub mod Lorenz
@@ -56,6 +55,34 @@ pub mod LorenzFlow
 pub mod Binary64
 pub mod BlindSpot
 pub mod RoundedGrowth
+pub mod PowerSeries
+pub mod Polynomial
+pub mod UnitCalculus
+pub mod Halving
+pub mod Picard
+pub mod Join
+pub mod Flow
+pub mod Mesh
+pub mod Reconstruction
+pub mod Blocks
+pub mod Checkpoints
+pub mod TubeCheck
+pub mod Validation
+pub mod Observations
+pub mod Crossing
+pub mod Horizon
+pub mod Systems
+pub mod Reference
+pub mod TwoSided
+pub mod Maximum
+pub mod Recording
+pub mod Flight
+pub mod TopTrace
+pub mod LorenzTrace
+pub mod DuffingTrace
+pub mod Driven
+pub mod LabResults
+pub mod EulerTop
 from reals.Analysis.Exp use exp
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field

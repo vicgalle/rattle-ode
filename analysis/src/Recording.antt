@@ -1,0 +1,114 @@
+-- Relate a list of raw IEEE words to the iteration used in a proof.
+-- A replay checks both directions, including every initial word.
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
+from RattleIeee.Bits use of_bits, to_bits
+from RattleIeee.Float use Float, binary64, inf
+from convergence.Reconstruction use Problem, run
+from convergence.TwoSided use Evidence, First
+from ode use iterate
+from reals.Rational.Rat use ℚ
+from std.Bool use false
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, ◌≡◌
+
+abbrev pub Triple : Type 0
+Triple = ℕ × ℕ × ℕ
+
+abbrev pub Quad : Type 0
+Quad = ℕ × ℕ × ℕ × ℕ
+
+abbrev pub three : Float × Float × Float → Triple
+three x = (to_bits binary64 x.0, to_bits binary64 x.1, to_bits binary64 x.2)
+
+abbrev pub four : Float × Float × Float × Float → Quad
+four x = (to_bits binary64 x.0, to_bits binary64 x.1, to_bits binary64 x.2, to_bits binary64 x.3)
+
+abbrev pub read_three : Triple → Float × Float × Float
+read_three x = (of_bits binary64 x.0, of_bits binary64 x.1, of_bits binary64 x.2)
+
+abbrev pub read_four : Quad → Float × Float × Float × Float
+read_four x =
+    (of_bits binary64 x.0, of_bits binary64 x.1, of_bits binary64 x.2, of_bits binary64 x.3)
+
+abbrev map : {V W : Type 0} → (V → W) → List V → List W
+map f [] = []
+map f (x ∷ xs) = f x ∷ map f xs
+
+abbrev rest : {V : Type 0} → List V → List V
+rest [] = []
+rest (x ∷ xs) = xs
+
+mod _ {V : Type 0} (f : V → V) where
+  abbrev stream : V → ℕ → List V
+  stream v zero = [ v ]
+  stream v (suc n) = v ∷ stream (f v) n
+
+  move : (v : V) (j : ℕ) → iterate f v (suc j) ≡ iterate f (f v) j
+  move v zero = refl
+  move v (suc j) = ap f (move v j)
+
+mod _ {I V : Type 0} (p : Problem I V) where
+  abbrev head : List V → I → Float
+  head [] i = inf false
+  head (x ∷ xs) i = p.read x i
+
+  indexed : (x : V) (n j : ℕ)
+      → j ≤ n
+      → (i : I) → head (iterate rest (stream p.advance x n) j) i ≡ p.read (iterate p.advance x j) i
+  indexed x zero zero h i = refl
+  indexed x zero (suc j) h i = absurd omega
+  indexed x (suc n) zero h i = refl
+  indexed x (suc n) (suc j) h i =
+      rw (move rest (stream p.advance x (suc n)) j, move p.advance x j)
+        (indexed (p.advance x) n j omega i)
+
+  mod _ {W : Type 0} (encode : V → W) (decode : W → V) (n : ℕ) (rows : List W) where
+    abbrev pub Matches : Type 0
+    Matches =
+        (map encode (stream p.advance p.start n) ≡ rows)
+        × (map decode rows ≡ stream p.advance p.start n)
+
+    abbrev pub stored : Problem I (List V)
+    stored = record {
+      axes = p.axes;
+      field = p.field;
+      initial = p.initial;
+      start = map decode rows;
+      advance = rest;
+      read = head;
+      h = p.h;
+    }
+
+    pub agrees :
+        Matches → (j : ℕ) → j ≤ n → (i : I) → stored.read (run stored j) i ≡ p.read (run p j) i
+    agrees ok j h i = rw ok.1 (indexed p.start n j h i)
+
+    -- The bounds now refer to the decoded words themselves. No numerical
+    -- accuracy assumption about the recorded values enters the result.
+    pub transfer : (pad : ℚ) {d r : ℚ} {j : ℕ} {i : I}
+        → Matches
+        → Evidence p pad n d r j i
+        → Evidence stored pad n d r j i
+    transfer pad {j = j} {i = i} ok e = record {
+      solution = e.solution;
+      inside = e.inside;
+      positive = e.positive;
+      finite_samples = λ k hk l. rw (agrees ok k hk l) (e.finite_samples k hk l);
+      upper = λ x k hk l. rw (agrees ok k hk l) (e.upper x k hk l);
+      lower = λ x. rw (agrees ok j e.inside i) (e.lower x);
+    }
+
+    pub earliest :
+        (pad : ℚ) {t : ℚ} {j : ℕ} {i : I} → Matches → First p pad n t j i → First stored pad n t j i
+    earliest pad {j = j} {i = i} ok e =
+        let f = e.violation in
+        let inside = f.inside in
+        record {
+          violation = record {
+            solution = f.solution;
+            inside = inside;
+            finite_sample = rw (agrees ok j inside i) f.finite_sample;
+            outside = λ x. rw (agrees ok j inside i) (f.outside x);
+          };
+          before = λ x k hk l. rw (agrees ok k omega l) (e.before x k hk l);
+        }

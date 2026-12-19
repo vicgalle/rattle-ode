@@ -4,7 +4,7 @@ Solve $y' = f(y)$ in [Rattle](https://github.com/anthropics/rattle/tree/main/rat
 and use [AnTT](https://github.com/anthropics/rattle/tree/main/antt) to
 prove how far the computed answer can be from the true solution.
 
-[Certified solutions](#certified-solutions) · [Compare the solvers](#compare-the-solvers) · [Lorenz system](#the-lorenz-system) · [Rigid body example](#a-freely-rotating-rigid-body) · [Try the proofs](#try-the-proofs) · [Use your own equation](#use-your-own-equation) · [Theorem guide](THEOREMS.md)
+[Try the proofs](#try-the-proofs) · [Compare solvers](#compare-the-solvers) · [Scientific examples](#can-you-prove-that-a-run-missed-its-target) · [Experiments](experiments/README.md) · [Proof guide](THEOREMS.md) · [What is verified](VERIFICATION.md)
 
 ## Certified solutions
 
@@ -113,8 +113,8 @@ python3 rattle/examples/ode/tools/check.py --examples
 ```
 
 AnTT checks the numerical proofs. The [native build](#build-and-test)
-also checks the Rattle implementations against their contracts. Both use
-the same [grid definitions](fp/specs/Lib.antt).
+also checks the Rattle implementations against their contracts. The [verification guide](VERIFICATION.md)
+explains how the two checks fit together.
 
 ### Exponential growth
 
@@ -179,6 +179,11 @@ To return a certified radius for your own equation, see
 The generic `integrate_with_budget` function checks the requested tolerance.
 You supply the proof that your budget covers the numerical error.
 
+For a **polynomial system**, you can work directly with the rounded
+trajectory, even when you have no formula for the solution. Follow the
+[walkthrough](THEOREMS.md#adding-a-polynomial-problem) to specify the
+equations and check a particular run.
+
 ## Adaptive steps
 
 [`Adaptive`](fp/src/lib.rt#L94) compares two estimates of the next value.
@@ -190,7 +195,7 @@ a shorter step.
 fails the test, it stops at the last accepted state. **Check `elapsed`**
 before using `value` as the answer at the requested time.
 
-For [exponential growth](lab/src/main.rt#L84), a tick lasts $1/1024$ time
+For [exponential growth](lab/src/main.rt#L124), a tick lasts $1/1024$ time
 units. The [binary64 proof](analysis/src/AdaptiveGrowth.antt#L146) covers
 any initial step size and any target through tick 1,024. Both solvers reach
 the target. Midpoint/Euler at tolerance $2^{-16}$ has absolute error at most
@@ -200,77 +205,129 @@ Why does the equation matter? In [a counterexample](analysis/src/BlindSpot.antt)
 the derivative vanishes at every sampled time. Both adaptive solvers accept
 a step at zero tolerance and return 0. The exact answer is 17.
 
+## Can you prove that a run missed its target?
+
+Suppose you need **every coordinate at every sample** to be accurate to
+$10^{-9}$. A large error bound leaves the question open. A lower bound
+can show where a run actually fails.
+
+We checked classical RK4 on five grids for each of three systems. Here
+is what happens on the grids used in the [lab](lab/src/main.rt). The
+intervals enclose the *largest absolute error*, including roundoff.
+
+| Problem | Steps | Proved range of the largest error | Meets $10^{-9}$? |
+| --- | ---: | --- | --- |
+| [Euler top](#a-freely-rotating-rigid-body) | 128 | [9.88828e-10, 9.88839e-10] | Yes |
+| [Lorenz](#the-lorenz-system) | 128 | [1.27412e-9, 1.27413e-9] | No |
+| [Duffing](#the-driven-duffing-oscillator) | 80 | [1.53917e-9, 1.53919e-9] | No |
+
+For Duffing, the first failure is in **velocity at step 14**. The proof
+also checks all four coordinates at every earlier sample. Lorenz first
+fails in $y$ at step 112. Doubling the steps makes all three pass. The [full study](experiments/README.md)
+gives the other grids, independent CAPD checks, and timings.
+
+The proof works in two stages. First it fits a curve through consecutive
+floating-point states. The difference between the curve's derivative and
+the ODE gives a [bound along the entire curve](THEOREMS.md#polynomial-systems).
+This step also proves that the initial value problem has a unique solution
+on the interval.
+
+For a tighter answer at the samples, we check a second curve through
+higher-precision points on a finer grid. Suppose that curve is within
+$r$ of the solution and its largest difference from RK4 on the common
+grid is $d$. Then the largest RK4 sample error is between $d-r$ and $d+r$.
+[AnTT checks both inequalities](analysis/src/TwoSided.antt). Neither curve
+has to be the exact solution.
+
+## The driven Duffing oscillator
+
+A particle starts at the bottom of the left well and moves to the right.
+Will it cross the barrier at $x=0$? The [experiment](lab/src/duffing.rt)
+starts from $x(0)=-1$, $x'(0)=1$ and solves
+
+$$
+x''=x-x^3-\frac{1}{5} x'+\frac{3}{10}\cos(6t/5).
+$$
+
+The [proof](analysis/src/Driven.antt) shows that the particle crosses
+**exactly once** on $[0,5/4]$, at a time in
+
+$$
+[1.126895385487,\;1.126895443281].
+$$
+
+RK4 also tracks the sine and cosine of the drive. With 80 steps the
+largest difference from the finer grid is in the cosine. The proof
+shows that **displacement alone** also misses the target of $10^{-9}$
+at $t=5/4$.
+
 ## The Lorenz system
 
-How do you check a numerical answer when you have no formula for the
-solution? Start the [Lorenz system](lab/src/lorenz.rt) at $(1,1,1)$.
+Start the [Lorenz system](lab/src/lorenz.rt) at $(1,1,1)$.
 
 $$
-x'=10(y-x),\qquad y'=28x-y-xz,\qquad z'=xy-\frac{8}{3}z.
+x'=10(y-x),\qquad y'=28x-y-xz,\qquad z'=xy-\frac{8}{3} z.
 $$
 
-After 128 RK4 steps of size $1/1024$, the [example](#try-the-proofs)
-prints the values below. The last column gives [proved intervals](analysis/src/Lorenz.antt#L234)
-for the true solution at $t=1/8$.
+At $t=1/8$ the program returns $y=5.986813580002663$.
+Its [sample function](lab/src/lorenz.rt) supplies a [proved radius](analysis/src/LabResults.antt)
+of $2^{-25}$ for every coordinate at all 129 grid points. The
+two-sided calculation above measures how conservative it is.
 
-| Coordinate | Computed value | Proved interval |
-| --- | ---: | --- |
-| x | 2.8174527092036707 | [2.81742, 2.81749] |
-| y | 5.986813580002663 | [5.98678, 5.98685] |
-| z | 1.3539728294135567 | [1.35394, 1.35401] |
+When does $y$ first reach 3? The [event proof](analysis/src/LorenzTrace.antt)
+puts the unique crossing on this interval in
 
-The proof fits a cubic curve through each pair of rounded samples. It
-then asks how closely the curve's slope follows the differential equation.
-That mismatch, called the **residual**, tells us how much error the curve
-can accumulate.
+$$
+[0.067151770671,\;0.067151770869].
+$$
 
-The [absolute error bound](analysis/src/Lorenz.antt#L215) is $2^{-15}$
-per coordinate at all 129 samples, including roundoff. It also holds
-[between samples](analysis/src/Lorenz.antt#L210) for the cubic curve.
-The certificate ends at $t=1/8$.
-
-AnTT proves this for any solution with the stated initial values and checks
-uniqueness. The [existence argument](THEOREMS.md#the-lorenz-system)
-uses a standard theorem outside AnTT.
+This is a short-time result. It says nothing about the long-term
+predictability of a chaotic trajectory.
 
 ## A freely rotating rigid body
 
-A rigid body spins freely in space. When does its angular velocity about
-the intermediate axis change sign? The [Euler top example](lab/src/top.rt)
-uses RK4 to solve three coupled nonlinear equations in scaled body coordinates.
+When does the angular velocity about the intermediate axis change sign?
+The [Euler top example](lab/src/top.rt) solves three coupled equations in
+scaled body coordinates, starting at $(3/5,-4/5,3/5)$.
 
 $$
 x'=-yz,\qquad y'=zx,\qquad z'=-xy.
 $$
-
-For the initial state $(3/5,-4/5,3/5)$, the `Euler top` line from
-[the examples](#try-the-proofs) shows two consecutive samples.
 
 | Time | Computed *y* |
 | ---: | ---: |
 | 70/64 | -0.004862250983992851 |
 | 71/64 | +0.010762295125258746 |
 
-The [residual check](THEOREMS.md#torque-free-rigid-body) fits a quintic
-curve through each pair of rounded samples. Each coordinate stays within
-$2^{-27}$ of the true solution at all 129 grid points and along the
-curve between them. The bound includes roundoff.
-
-Both signs are reliable, but the samples are $1/64$ of a time unit apart.
-How precisely can we locate the reversal without taking another step?
-
-The equations give $x=z$ and $x^2+y^2=1$ along this trajectory. So
-$y'=1-y^2$, which is very close to 1 near the crossing. Starting from the
-last negative sample, the [proof](analysis/src/TopEvent.antt#L130)
-shows there is exactly one reversal on $[0,2]$ and puts it in the interval
+A [symmetry argument](THEOREMS.md#torque-free-rigid-body) bounds the
+error at every sample by $2^{-27}$. That settles both signs. The
+[general event proof](analysis/src/TopTrace.antt) locates the unique
+reversal on $[0,2]$ much more precisely.
 
 $$
-1.09861228 \le t_\ast \le 1.09861230.
+1.098612287116 \le t_\ast \le 1.098612291502.
 $$
 
-The certificate uses the computed samples and the equations alone.
-As a [cross-check](analysis/src/EulerTop.antt#L108), the closed-form
-solution gives $t_\ast=\log 3$, inside the proved interval.
+Only afterwards do we use the analytic solution to
+[cross-check that $t_\ast=\log 3$](analysis/src/EulerTop.antt).
+
+## When a smaller step loses all motion
+
+A particle moves at unit velocity for one second, starting at $2^{48}$.
+RK4 in real arithmetic gives the exact displacement, 1, for any step size
+that divides the interval. The [binary64 implementation](lab/src/main.rt)
+behaves differently.
+
+| Steps | Computed displacement |
+| ---: | ---: |
+| 16 | 1 |
+| 32 | 0 |
+| 32, measuring from the starting point | 1 |
+
+At this position, $1/32$ is halfway to the next representable number.
+The tie rounds back to the starting position at every step.
+[The proof](analysis/src/Flight.antt) checks the stalled update, its
+unit error after one second, and the result after shifting the origin.
 
 ## More examples
 
@@ -294,11 +351,12 @@ Then run these commands from the directory containing `antt/`.
 
 ```sh
 cd rattle
+bazel test //examples/ode/...
 bazel run //examples/ode/lab:lab
 ```
 
 The [lab](lab/src/main.rt) runs the growth, decay, oscillator, Lorenz,
-rigid body and population examples. You can also run the smaller demos from `rattle/`.
+rigid body, Duffing, free motion and population examples. You can also run the smaller demos from `rattle/`.
 
 ```sh
 bazel run //examples/ode/compare:compare  # Midpoint and RK4 at different step sizes

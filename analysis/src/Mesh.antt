@@ -1,0 +1,87 @@
+-- Physical time t and local reconstruction parameter u.
+from Prim.Native.Nat use suc, ℕ, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Proofs.Real use rat-mul, rat_mono
+from RattleFloats.Solve.Real use alike, atom, follows, lin, multiple, of_≡, ring, to_≡, ◌&◌, ◌✕◌
+from convergence.UnitCalculus use Unit
+from native.Rat.Dec use T, and_left, and_right
+from reals.Analysis.Deriv use Deriv, constant, identity, minus, plus, same, scaled
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use In, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use mul_nonneg, ≤_antisymm
+from reals.Field.Size use whole-suc, whole_mono, whole_nonneg
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use inv, leb, ℚ
+from reals.Rational.RatLaws use leb→≤
+from std.Bool use Bool, ◌&&◌
+from std.Path use refl, ◌≡◌
+
+pub le : (a b : ℚ) → T (leb a b) → rat {R = ℝ} a ≤ rat b
+le a b h = rat_mono _ _ (leb→≤ _ _ h)
+
+mod _ (h : ℚ) where
+  abbrev pub ready : Bool
+  ready = let d = Q.◌*◌ h (inv h) in leb Q.𝟘 h && (leb Q.𝟘 (inv h) && (leb d Q.𝟙 && leb Q.𝟙 d))
+
+  abbrev pub time : ℕ → ℝ
+  time n = whole n * rat h
+
+  abbrev pub clock : ℕ → ℝ → ℝ
+  clock n u = time n + rat h * u
+
+  abbrev pub local : ℕ → ℝ → ℝ
+  local n t = rat (inv h) * (t - time n)
+
+  pub begin : time 0 ≡ 𝟘
+  begin = ring (reify atom) unfold alike in tt
+
+  pub tick : (n : ℕ) → time (suc n) ≡ time n + rat h
+  tick n = rw (whole-suc n) (ring (reify atom) unfold alike in tt)
+
+  pub zero : (n : ℕ) → local n (time n) ≡ 𝟘
+  zero n = ring (reify atom) unfold alike in tt
+
+  pub derivative : (n : ℕ) → Deriv (time n) (time (suc n)) (local n) λ _. rat (inv h)
+  derivative n =
+      same _ _ (λ _ _. refl) (λ _ _. ring (reify atom) unfold alike in tt)
+        (scaled _ (plus identity (minus (constant (time n)))))
+
+  mod _ (pass : T ready) where
+    pub positive : 𝟘 {R = ℝ} ≤ rat h
+    positive = le _ _ (and_left _ _ pass)
+
+    inverse : 𝟘 {R = ℝ} ≤ rat (inv h)
+    inverse = le _ _ (and_left _ _ (and_right _ _ pass))
+
+    pub unit : rat {R = ℝ} h * rat (inv h) ≡ 𝟙
+    unit =
+        let r =
+          and_right (leb Q.𝟘 h)
+            (leb Q.𝟘 (inv h) && (leb (Q.◌*◌ h (inv h)) Q.𝟙 && leb Q.𝟙 (Q.◌*◌ h (inv h)))) pass in
+        let k = and_right (leb Q.𝟘 (inv h)) _ r in
+        rw (← rat-mul h (inv h))
+          (≤_antisymm _ _ (le _ _ (and_left _ _ k)) (le _ _ (and_right _ _ k)))
+
+    pub one : (n : ℕ) → local n (time (suc n)) ≡ 𝟙
+    one n = rw (tick n) (to_≡ (lin (of_≡ unit) (reify atom) unfold follows in tt))
+
+    pub nonnegative : (n : ℕ) → 𝟘 ≤ time n
+    nonnegative n = mul_nonneg _ _ (whole_nonneg ℝ n) positive
+
+    pub ordered : (m n : ℕ) → m ≤ℕ n → time m ≤ time n
+    ordered m n k = lin (whole_mono ℝ m n k ✕ positive) (reify atom) unfold follows in tt
+
+    pub during : (n : ℕ) (u : ℝ) → Unit u → In (time n) (time (suc n)) (clock n u)
+    during n u hu = (lin (positive ✕ hu.0) (reify atom) unfold follows in tt,
+        rw (tick n) (lin (positive ✕ hu.1) (reify atom) unfold follows in tt))
+
+    pub back : (n : ℕ) (t : ℝ) → In (time n) (time (suc n)) t → Unit (local n t)
+    back n t ht = (lin (inverse ✕ ht.0) (reify atom) unfold follows in tt,
+        lin (inverse ✕ (rw (tick n) at ht.1) & of_≡ unit) (reify atom) unfold follows in tt)
+
+    pub local_clock : (n : ℕ) (u : ℝ) → local n (clock n u) ≡ u
+    local_clock n u = to_≡ (lin (multiple u (of_≡ unit)) (reify atom) unfold follows in tt)
+
+    pub clock_local : (n : ℕ) (t : ℝ) → clock n (local n t) ≡ t
+    clock_local n t =
+        to_≡ (lin (multiple (t - time n) (of_≡ unit)) (reify atom) unfold follows in tt)

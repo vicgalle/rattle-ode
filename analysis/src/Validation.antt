@@ -1,0 +1,155 @@
+-- From a successful binary trace check to existence, uniqueness and
+-- forward error on the whole physical time interval.
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Solve.Real use atom, follows, lin, multiple, of_≡, to_≡
+from RattleFloats.Value use IsFinite
+from convergence.Blocks use Guard, Passed, Through, path, radius, unpack
+use convergence.Flow as F
+use convergence.Join as J
+use convergence.Mesh as M
+use convergence.Picard as P
+from convergence.Quintic use at_u
+from convergence.Reconstruction use Problem, finite_state, origin, read, run, seed, test
+from convergence.TubeCheck use Near, begins, finish, finite, initial, next_finite, tube
+from native.Rat.Dec use T, and_left
+from reals.Analysis.Deriv use after, same
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use In, abs, rat, 𝟘, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_refl, ≤_trans
+from reals.Field.Size use abs-≤, ≤±_more
+from reals.Rational.Rat use ℚ
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, sym, ◌≡◌
+
+mod _ {I V : Type 0} (p : Problem I V) (pad : ℚ) where
+  abbrev pub time : ℕ → ℝ
+  time = M.time p.h
+
+  abbrev pub Exact : ℕ → Type 1
+  Exact n = F.IVP p.field (initial p) (time n)
+
+  abbrev pub Segment : ℕ → ℝ → Type 0
+  Segment j = In (time j) (time (suc j))
+
+  abbrev pub Dense : P.Path I → ℕ → ℚ → Type 1
+  Dense x j e =
+      (t : ℝ) → Segment j t → (i : I) → x i t - at_u (path p pad j i) (M.local p.h j t) ≤± rat e
+
+  pub record Witness (n : ℕ) : Type 1 where
+    pub exact : Exact n
+    pub segments : (j : ℕ) → suc j ≤ℕ n → Dense exact.path j (radius p pad (suc j))
+
+  mod _ (ready : T (M.ready p.h)) where
+    grid : {n : ℕ} (w : Witness n)
+        → T (origin p (seed p))
+        → (j : ℕ) → j ≤ℕ n
+        → Near p (run p j) (radius p pad j) (P.point I w.exact.path (time j))
+    grid w ok zero h i = rw (M.begin p.h, w.exact.initial i) (begins p _ ok i)
+    grid w ok (suc j) h i =
+        let ht : Segment j (time (suc j)) = (M.ordered p.h ready j (suc j) omega, ≤_refl _) in
+        rw (M.one p.h ready j, finish p (run p j) (run p (suc j)) i) at (w.segments j h _ ht i)
+
+    mod _ (n : ℕ) (w : Witness n)
+        (near : Near p (run p n) (radius p pad n) (P.point I w.exact.path (time n)))
+        (ok : T
+          (test p pad (run p n) (run p (suc n)) (radius p pad n) (radius p pad (suc n)))) where
+      abbrev box : P.Tube I
+      box = tube p pad (run p n) (run p (suc n)) _ _ ok _ near
+
+      abbrev piece : P.Path I
+      piece i t = P.solution box i (M.local p.h n t)
+
+      meets : (i : I) → w.exact.path i (time n) ≡ piece i (time n)
+      meets i = rw (M.zero p.h n) (sym (P.initial box i))
+
+      solves : F.Solves p.field (time n) (time (suc n)) piece
+      solves i =
+          let d = after (P.smooth box p.axes.upper i) (M.derivative p.h n) (M.back p.h ready n) in
+          same _ _ (λ _ _. refl)
+            (λ t _. to_≡ (
+              lin (multiple (F.velocity p.field piece i t) (of_≡ (M.unit p.h ready))) (reify atom)
+                unfold follows in tt))
+            d
+
+      abbrev longer : Exact (suc n)
+      longer =
+          F.extend p.field w.exact piece meets (M.nonnegative p.h ready n)
+            (M.ordered p.h ready n (suc n) omega) solves
+
+      prior : (j : ℕ) → suc j ≤ℕ n → Dense longer.path j (radius p pad (suc j))
+      prior j hj t ht i =
+          let h = ≤_trans _ _ _ ht.1 (M.ordered p.h ready _ _ hj) in
+          rw (J.before (time n) (w.exact.path i) (piece i) t h) (w.segments j hj t ht i)
+
+      last : Dense longer.path n (radius p pad (suc n))
+      last t ht i =
+          rw (J.after (time n) (w.exact.path i) (piece i) (meets i) t ht.0)
+            (P.enclosure box _ (M.back p.h ready n t ht) i)
+
+      extend : Witness (suc n)
+      extend = record {
+        exact = longer;
+        segments = λ j hj.
+            let cases : (suc j ≤ℕ n) ⊎ (j ≡ n) = omega in
+            elim cases [ inl h ↦ prior j h | inr eq ↦ rw eq last ];
+      }
+
+    pub build : (guard : Guard I) (n : ℕ) → Passed p pad guard n → Witness n
+    build guard zero pass = record {
+      exact = rw (M.begin p.h) (F.begin p.field (initial p));
+      segments = λ j hj. absurd omega;
+    }
+    build guard (suc n) pass =
+        let past : Passed p pad guard n = record {
+          initial = pass.initial;
+          steps = λ j hj. pass.steps j omega;
+        } in
+        let w = build guard n past in
+        extend n w (grid w pass.initial n omega) (unpack p pad guard pass n omega).0
+
+  -- The public result uses one bound at every time. The sharper running
+  -- bounds remain available in the witness for event localization.
+  pub record Certified (n : ℕ) (r : ℚ) : Type 1 where
+    pub exact : Exact n
+    pub unique :
+        (other : Exact n) (t : ℝ) → In 𝟘 (time n) t → (i : I) → other.path i t ≡ exact.path i t
+    pub samples : (j : ℕ)
+        → j ≤ℕ n
+        → (i : I)
+        → IsFinite (p.read (run p j) i)
+          × (abs (exact.path i (time j) - rat (read p (run p j) i)) ≤ rat r)
+    pub continuous : (j : ℕ) → suc j ≤ℕ n → Dense exact.path j r
+    pub local : (j : ℕ) → suc j ≤ℕ n → Dense exact.path j (radius p pad (suc j))
+
+  mod _ (guard : Guard I) {n : ℕ} (pass : Passed p pad guard n) where
+    all_finite : (j : ℕ) → j ≤ℕ n → T (finite_state p (run p j))
+    all_finite zero _ = and_left _ _ pass.initial
+    all_finite (suc j) h =
+        next_finite p pad (run p j) (run p (suc j)) _ _ (unpack p pad guard pass j h).0
+
+    pub grows :
+        (k : ℕ) → k ≤ℕ n → (j : ℕ) → j ≤ℕ k → rat {R = ℝ} (radius p pad j) ≤ rat (radius p pad k)
+    grows zero hk j hj = let eq : j ≡ 0 = omega in rw eq (≤_refl _)
+    grows (suc k) hk j hj =
+        let cases : (j ≤ℕ k) ⊎ (j ≡ suc k) = omega in
+        elim cases [
+          | inl h ↦ ≤_trans _ _ _ (grows k omega j h) (M.le _ _ (unpack p pad guard pass k hk).1)
+          | inr eq ↦ rw eq (≤_refl _)
+        ]
+
+  pub certify :
+      T (M.ready p.h) → (guard : Guard I) {n : ℕ} {r : ℚ} → Through p pad guard n r → Certified n r
+  certify ready guard {n} {r} proof =
+      let pass = proof.0 in
+      let w = build ready guard n pass in
+      let cap : (j : ℕ) → j ≤ℕ n → rat {R = ℝ} (radius p pad j) ≤ rat r =
+        λ j h. rw (← proof.1) (grows guard pass n omega j h) in
+      record {
+        exact = w.exact;
+        unique = λ other. F.unique p.axes.upper p.field other w.exact;
+        samples = λ j h i. (finite p _ (all_finite guard pass j h) i,
+            abs-≤ _ _ (≤±_more _ _ _ (grid ready w pass.initial j h i) (cap j h)));
+        continuous = λ j h t ht i. ≤±_more _ _ _ (w.segments j h t ht i) (cap (suc j) h);
+        local = w.segments;
+      }

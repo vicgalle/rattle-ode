@@ -1,0 +1,44 @@
+-- A uniform limit for a sequence whose tails have diameter at most 2^-k.
+-- Clamping extends the limit outside the unit interval without requiring
+-- convergence of the original sequence there.
+from Prim.Native.Nat use ℕ, ◌≤◌ as ◌≤ℕ◌
+from convergence.UnitCalculus use Unit
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use Cauchy, Converges, rat, ½, 𝟘, 𝟙, ◌-◌, ◌^◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use one-mul
+from reals.Field.Sequence use Converges-between, Converges-const, Converges-lim, Converges-sub, lim
+from reals.Field.Size use halves_pass, zero-≤-one, ≤±_more
+from reals.Field.Strict use In-clamp, clamp, clamp_inside
+from reals.Rational.Rat use ℚ, 𝟘 as zeroq, ◌<◌ as ◌<q◌
+from std.Path use subst
+
+pub small : (ε : ℚ) → zeroq <q ε → (n : ℕ) × (½ {R = ℝ} ^ n ≤ rat ε)
+small ε pos = let (n, h) = halves_pass ℝ 1 ε pos in (n, rw (one-mul _) at h)
+
+abbrev pub Shrinks : (ℕ → ℝ → ℝ) → Type 1
+Shrinks s = (k m n : ℕ) → k ≤ℕ m → k ≤ℕ n → (t : ℝ) → Unit t → s m t - s n t ≤± ½ ^ k
+
+mod _ (s : ℕ → ℝ → ℝ) (shrinks : Shrinks s) where
+  cauchy : (t : ℝ) → Unit t → Cauchy λ n. s n t
+  cauchy t ht ε p =
+      let (k, h) = small ε p in ∣ (k, λ m n i j. ≤±_more _ _ _ (shrinks k m n i j t ht) h) ∣₁
+
+  pub limit : ℝ → ℝ
+  limit t = lim (λ n. s n (clamp 𝟘 𝟙 t)) (cauchy _ (In-clamp _ _ _ (zero-≤-one ℝ)))
+
+  pub converges : (t : ℝ) → Unit t → Converges (λ n. s n t) (limit t)
+  unfolding limit
+  converges t ht =
+      subst (λ u. Converges (λ n. s n u) (limit t)) (clamp_inside 𝟘 𝟙 t ht)
+        (Converges-lim _ (cauchy _ (In-clamp _ _ _ (zero-≤-one ℝ))))
+
+  pub rate : (k n : ℕ) → k ≤ℕ n → (t : ℝ) → Unit t → s n t - limit t ≤± ½ ^ k
+  rate k n h t ht =
+      let c = Converges-sub _ _ _ _ (Converges-const (s n t)) (converges t ht) in
+      Converges-between _ _ c k _ _ λ m j. shrinks k n m h j t ht
+
+  pub closed : (t : ℝ) → Unit t → (x r : ℝ) → ((n : ℕ) → s n t - x ≤± r) → limit t - x ≤± r
+  closed t ht x r inside =
+      let c = Converges-sub _ _ _ _ (converges t ht) (Converges-const x) in
+      Converges-between _ _ c 0 _ _ λ n _. inside n

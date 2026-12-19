@@ -1,0 +1,116 @@
+-- Executable certificate calculation. The Taylor coefficients and the
+-- proposed budgets here are heuristics. The proof uses only the endpoints
+-- of the fitted curve and the inequalities verified by the tests below.
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleFloats.Ieee use Float, finite
+from RattleFloats.Value use val
+from convergence.Picard use Upper
+from convergence.Polynomial use Expr, lip, lit, residual, subst, ◌⊗◌
+from convergence.PowerSeries use Poly
+from convergence.Quintic use Curve, fit, norm
+from native.Rat.Dec use T
+from ode use iterate
+from reals.Rational.Rat use
+    abs, inv, leb, nat, neg, reduce, whole_part, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌
+from std.Bool use Bool, ◌&&◌
+from std.List use [], ◌∷◌
+
+-- Only all and the upper bound enter the soundness argument. Storing
+-- a table avoids recomputing a Taylor coefficient for each occurrence.
+pub record Axes (I : Type 0) : Type 1 where
+  pub all : (I → Bool) → Bool
+  pub extract : (test : I → Bool) → T (all test) → (i : I) → T (test i)
+  pub upper : Upper I
+  pub store : (I → ℚ) → I → ℚ
+  pub largest : (I → ℚ) → ℚ
+
+pub record Problem (I V : Type 0) : Type 1 where
+  pub axes : Axes I
+  pub field : I → Expr I
+  pub initial : I → ℚ
+  pub start : V
+  pub advance : V → V
+  pub read : V → I → Float
+  pub h : ℚ
+
+abbrev coeff : ℕ → Poly → ℚ
+coeff _ [] = 𝟘
+coeff zero (x ∷ _) = x
+coeff (suc n) (_ ∷ xs) = coeff n xs
+
+-- Keep proposal denominators small. The fit corrects the linear term
+-- so the endpoints still interpolate the exact decoded samples.
+abbrev pub scale : ℕ
+scale = 1208925819614629174706176
+
+abbrev pub dyadic : ℕ → ℚ
+dyadic n = n // scale
+
+abbrev chop : ℚ → ℚ
+chop q =
+    let d = scale in let x = nat d * q in (nat (whole_part x) - nat (whole_part (neg x))) * (1 // d)
+
+-- Round the radius up and check its validity independently.
+abbrev up : ℚ → ℚ
+up q = dyadic (suc (whole_part (nat scale * q)))
+
+mod _ {I V : Type 0} (p : Problem I V) where
+  abbrev pub run : ℕ → V
+  run = iterate p.advance p.start
+
+  abbrev pub read : V → I → ℚ
+  read x i = val (p.read x i)
+
+  abbrev pub scaled : I → Expr I
+  scaled i = lit p.h ⊗ p.field i
+
+  abbrev term : ℕ → (I → Poly) → I → ℚ
+  term n u = p.axes.store λ i. chop ((1 // suc n) * coeff n (subst (scaled i) u))
+
+  abbrev pub curves : V → V → I → Curve
+  curves x y =
+      let a = read x in
+      let b = term 0 λ i. [ a i ] in
+      let c = term 1 λ i. [ a i, b i ] in
+      let d = term 2 λ i. [ a i, b i, c i ] in
+      let e = term 3 λ i. [ a i, b i, c i, d i ] in
+      let f = term 4 λ i. [ a i, b i, c i, d i, e i ] in
+      λ i. fit (a i) (read y i) (c i) (d i) (e i) (f i)
+
+  abbrev pub finite_state : V → Bool
+  finite_state x = p.axes.all λ i. finite (p.read x i)
+
+  abbrev pub origin : ℚ → Bool
+  origin r = finite_state p.start && p.axes.all λ i. leb (abs (p.initial i - read p.start i)) r
+
+  abbrev pub box : ℚ → (I → Curve) → I → ℚ
+  box pad u i = reduce (pad + norm (u i))
+
+  abbrev pub rate : ℚ → (I → Curve) → I → ℚ
+  rate pad u i = lip (scaled i) (box pad u)
+
+  abbrev pub error : (I → Curve) → I → ℚ
+  error u i = residual u (scaled i) i
+
+  abbrev pub propose : ℚ → (I → Curve) → ℚ → ℚ
+  propose pad u a = p.axes.largest λ i. up ((a + error u i) * inv (𝟙 - rate pad u i))
+
+  abbrev pub row : ℚ → (I → Curve) → ℚ → ℚ → I → Bool
+  row pad u a b i = let k = rate pad u i in leb k (1 // 2) && leb (a + (k * b + error u i)) b
+
+  abbrev pub test : ℚ → V → V → ℚ → ℚ → Bool
+  test pad x y a b =
+      finite_state y
+      && (leb 𝟘 b && (leb b (1 // 2) && (leb b pad && p.axes.all (row pad (curves x y) a b))))
+
+  abbrev pub seed : ℚ
+  seed = up (p.axes.largest λ i. abs (p.initial i - read p.start i))
+
+  abbrev pub advance : ℚ → V × ℚ → V × ℚ
+  advance pad s = let y = p.advance s.0 in (y, propose pad (curves s.0 y) s.1)
+
+  abbrev pub trace : ℚ → ℕ → V × ℚ
+  trace pad = iterate (advance pad) (p.start, seed)
+
+  abbrev pub check : ℚ → V × ℚ → Bool
+  check pad s = let q = advance pad s in test pad s.0 q.0 s.1 q.1

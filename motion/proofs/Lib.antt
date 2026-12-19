@@ -1,3 +1,10 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.ode.crate.needs use integrate-loop-k-preserved-goal
+
+pub integrate-loop-k-preserved {𝓁} : integrate-loop-k-preserved-goal {𝓁}
+integrate-loop-k-preserved known =
+    rw (known.k.is, known.x-2.is, known.v-2.is, known.a-2.is, known.mid_v.is, known.mid_a.is,
+        known.j.is)
+      (omega, (omega, omega, omega), (omega, omega, omega))

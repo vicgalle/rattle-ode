@@ -10,7 +10,8 @@ import subprocess
 import sys
 import tempfile
 
-from tableau import ANTT, ROOT, materialize
+from certificates import materialize as certificates
+from tableau import ROOT, antt, materialize
 
 PROJECTS = (
     "specs",
@@ -26,7 +27,7 @@ REPO = ROOT.parents[2]
 
 def invoke(*args):
     return subprocess.run(
-        [ANTT, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        [antt(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
     )
 
 
@@ -40,6 +41,8 @@ def success(result):
 def check(jobs):
     materialize(check=True)
     print("Dormand–Prince generated sources agree.", flush=True)
+    certificates(check=True)
+    print("All three trace certificates agree with the generator.", flush=True)
     # Formatting works on the native proof files too. Their generated
     # imports only become available during a Rattle build.
     success(invoke("fmt", "--check", *sorted(ROOT.rglob("*.antt"))))
@@ -109,14 +112,24 @@ def evaluate():
         ("analysis/src/Checks.antt", "example", "Two steps (midpoint, RK4)"),
         ("analysis/src/Examples.antt", "fixed", "Growth (midpoint, RK4, DP5)"),
         (
-            "analysis/src/Lorenz.antt",
+            "analysis/src/LabResults.antt",
             "demo",
-            "Lorenz ((x, y, z) at t=1/8, absolute radius)",
+            "Lorenz at t=1/8 and Duffing at t=5/4 (state, absolute radius)",
         ),
         (
             "lab/specs/Top.antt",
-            "reversal",
+            "window",
             "Euler top reversal (lower numerator, upper numerator, denominator)",
+        ),
+        (
+            "lab/specs/Lorenz.antt",
+            "window",
+            "Lorenz y=3 (lower numerator, upper numerator, denominator)",
+        ),
+        (
+            "lab/specs/Duffing.antt",
+            "window",
+            "Duffing x=0 (lower numerator, upper numerator, denominator)",
         ),
         (
             "analysis/src/TopCertificate.antt",
@@ -147,6 +160,11 @@ def evaluate():
             "analysis/src/Examples.antt",
             "implicit",
             "Picard and decay after 16, 323, 324 steps",
+        ),
+        (
+            "analysis/src/Flight.antt",
+            "demo",
+            "Displacement (16 steps, 32 steps, 32 steps with shifted origin)",
         ),
         (
             "analysis/src/BlindSpot.antt",
@@ -203,6 +221,83 @@ parsed = elim (parse_items source tt) [ accepted _ ↦ true | refused _ ↦ fals
 # Each mutant must reach the intended theorem and be rejected there.
 # Parse errors, timeouts and exhausted kernel budgets do not count.
 MUTATIONS = (
+    (
+        "analysis/src/Flight.antt",
+        "witness_step = 32",
+        "witness_step = 31",
+        "analysis/src/Flight.antt",
+        "fine",
+    ),
+    (
+        "analysis/src/Flight.antt",
+        "9007199254740992 +ℕ j",
+        "9007199254740993 +ℕ j",
+        "analysis/src/Flight.antt",
+        "reference",
+    ),
+    (
+        "analysis/src/Flight.antt",
+        "tolerance = 1 // 2",
+        "tolerance = 1 // 1",
+        "analysis/src/Flight.antt",
+        "exceeds",
+    ),
+    (
+        "lab/specs/Duffing.antt",
+        "amplitude = div binary64 (fin false 3 (pos 0))",
+        "amplitude = div binary64 (fin false 1 (pos 0))",
+        "analysis/src/DuffingTrace.antt",
+        "block0",
+    ),
+    (
+        "analysis/src/DuffingTrace.antt",
+        "15 state16 (dyadic 3600843390184900)\nunfolding",
+        "15 state16 (dyadic 3600843390184899)\nunfolding",
+        "analysis/src/DuffingTrace.antt",
+        "block0",
+    ),
+    (
+        "analysis/src/DuffingTrace.antt",
+        "6766427847999435",
+        "6766427847999434",
+        "analysis/src/DuffingTrace.antt",
+        "block0",
+    ),
+    (
+        "lab/specs/Duffing.antt",
+        "1126895443281",
+        "1126895400000",
+        "analysis/src/DuffingTrace.antt",
+        "event",
+    ),
+    (
+        "lab/specs/Duffing.antt",
+        "radius = fin false 1 (negsuc 24)",
+        "radius = fin false 1 (negsuc 25)",
+        "analysis/src/LabResults.antt",
+        "duffing_limit",
+    ),
+    (
+        "analysis/src/Systems.antt",
+        "lit (neg (8 // 3))",
+        "lit (neg (9 // 3))",
+        "analysis/src/LorenzTrace.antt",
+        "block0",
+    ),
+    (
+        "analysis/src/TopTrace.antt",
+        "above (model.field coordinate) (1 // 4)",
+        "above (model.field coordinate) (1 // 2)",
+        "analysis/src/TopTrace.antt",
+        "block0",
+    ),
+    (
+        "analysis/src/Driven.antt",
+        "ω = rat (6 // 5)",
+        "ω = rat (7 // 5)",
+        "analysis/src/Driven.antt",
+        "clock",
+    ),
     (
         "lab/specs/Top.antt",
         "(109861228, 109861230, 100000000)",
@@ -335,7 +430,9 @@ MUTATIONS = (
 def negative_tests():
     with tempfile.TemporaryDirectory() as work:
         copy = Path(work) / "ode"
-        shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+        shutil.copytree(
+            ROOT, copy, ignore=shutil.ignore_patterns(".git", "__pycache__")
+        )
         for manifest in copy.rglob("antt-project.json"):
             # Keep internal mounts relative so all tests see only the modified copy.
             config = json.loads(manifest.read_text())
@@ -351,6 +448,7 @@ def negative_tests():
         saved = formula.read_text()
         formula.write_text("-- No closed form.\n")
         success(invoke("check", "--no-cache", copy / "analysis/src/TopEvent.antt"))
+        success(invoke("check", "--no-cache", copy / "analysis/src/LabResults.antt"))
         formula.write_text(saved)
         print("Verified the Euler top reversal without the closed form.", flush=True)
 

@@ -1,0 +1,120 @@
+-- Calculus on a single step in the parameter u ∈ [0,1].
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from reals.Analysis.Continuous use HasDeriv, HasDeriv-narrow, Uniform
+from reals.Analysis.Deriv use Deriv, constant, identity, scaled
+from reals.Analysis.Derivative use HasDeriv-of_Deriv, antiderivative, antiderivative_deriv
+from reals.Analysis.Limits use Contracts-of_HasDeriv
+from reals.Analysis.Rules use HasDeriv-add, HasDeriv-neg, HasDeriv-same
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use In, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌
+from reals.Field.FieldLaws use mul-one, zero-add, ≤_refl
+from reals.Field.Size use square_nonneg, zero-≤-one, ≤_cases, ≤±-add, ≤±_more, ≤±_nonneg, ≤±_stable
+from std.Path use refl, ◌≡◌
+
+abbrev pub Unit : ℝ → Type 0
+Unit = In 𝟘 𝟙
+
+pub origin : Unit 𝟘
+origin = (≤_refl _, zero-≤-one ℝ)
+
+pub end : Unit 𝟙
+end = (zero-≤-one ℝ, ≤_refl _)
+
+mod _ (f : ℝ → ℝ) (u : Uniform 𝟘 𝟙 f) (z : ℝ) where
+  abbrev pub primitive : ℝ → ℝ
+  primitive t = let a = antiderivative 𝟘 𝟙 f (zero-≤-one ℝ) u in (z - a 𝟘) + a t
+
+  pub starts : primitive 𝟘 ≡ z
+  starts = ring (reify atom) unfold alike in tt
+
+  pub differentiates : HasDeriv 𝟘 𝟙 primitive f
+  differentiates =
+      let d = antiderivative_deriv 𝟘 𝟙 f (zero-≤-one ℝ) u in
+      let c = z - antiderivative 𝟘 𝟙 f (zero-≤-one ℝ) u 𝟘 in
+      let k = HasDeriv-of_Deriv 𝟘 𝟙 _ _ (constant c) in
+      HasDeriv-same 𝟘 𝟙 _ _ _ _ (λ _ _. refl) (λ t _. zero-add _) (HasDeriv-add 𝟘 𝟙 _ _ _ _ k d)
+
+pub difference : {f f' g g' : ℝ → ℝ} {a b : ℝ}
+    → HasDeriv a b f f'
+    → HasDeriv a b g g'
+    → HasDeriv a b (λ t. f t - g t) λ t. f' t - g' t
+difference {a} {b} df dg = HasDeriv-add _ _ _ _ _ _ df (HasDeriv-neg _ _ _ _ dg)
+
+pub integrate : {f f' g g' : ℝ → ℝ}
+    → HasDeriv 𝟘 𝟙 f f'
+    → HasDeriv 𝟘 𝟙 g g'
+    → (a b : ℝ) → f 𝟘 - g 𝟘 ≤± a
+    → ((u : ℝ) → Unit u → f' u - g' u ≤± b)
+    → (t : ℝ) → Unit t
+    → f t - g t ≤± a + b
+integrate {f} {f'} {g} {g'} df dg a b start rates t ht =
+    let step : t - 𝟘 ≤± 𝟙 = (lin (ht.0 & ht.1) (reify atom) unfold follows in tt,
+      lin ht.1 (reify atom) unfold follows in tt) in
+    let gain = Contracts-of_HasDeriv 𝟘 𝟙 b _ _ (difference df dg) rates t 𝟘 𝟙 ht origin step in
+    let eq : (f 𝟘 - g 𝟘) + (f t - g t - (f 𝟘 - g 𝟘)) ≡ f t - g t =
+      ring (reify atom) unfold alike in tt in
+    rw (mul-one b, eq) at (≤±-add _ _ _ _ start gain)
+
+-- A Lipschitz derivative gives the uniform quadratic remainder used by
+-- Deriv. The tangent line is fixed at x even when the step goes backwards.
+mod _ {f f' : ℝ → ℝ} (d : HasDeriv 𝟘 𝟙 f f') (l : ℝ)
+    (lip : (s t e : ℝ) → Unit s → Unit t → s - t ≤± e → f' s - f' t ≤± l * e) where
+  segment : (x y a b e : ℝ)
+      → Unit a
+      → Unit b
+      → In a b x
+      → In a b y
+      → y - x ≤± e
+      → ((t : ℝ) → In a b t → t - x ≤± e)
+      → f y - f x - (y - x) * f' x ≤± l * e * e
+  segment x y a b e ha hb hx hy step near =
+      let inside : (t : ℝ) → In a b t → Unit t = λ t ht.
+        (lin (ha.0 & ht.0) (reify atom) unfold follows in tt,
+          lin (hb.1 & ht.1) (reify atom) unfold follows in tt) in
+      let tangent = HasDeriv-of_Deriv a b _ _ (scaled (f' x) identity) in
+      let dg = difference (HasDeriv-narrow 𝟘 𝟙 a b _ _ ha.0 hb.1 d) tangent in
+      let rates = λ (t : ℝ) (ht : In a b t).
+        rw (← mul-one (f' x)) at (lip t x e (inside t ht) (inside x hx) (near t ht)) in
+      let move = Contracts-of_HasDeriv a b (l * e) _ _ dg rates y x e hy hx step in
+      let eq : f y - f' x * y - (f x - f' x * x) ≡ f y - f x - (y - x) * f' x =
+        ring (reify atom) unfold alike in tt in
+      rw eq at move
+
+  pub remainder :
+      (x y : ℝ) → Unit x → Unit y → f y - f x - (y - x) * f' x ≤± l * ((y - x) * (y - x))
+  remainder x y hx hy =
+      ≤_cases x y (≤±_stable _ _)
+        (λ h.
+          let near : (t : ℝ) → In x y t → t - x ≤± y - x = λ t p.
+            (lin (p.0 & p.1) (reify atom) unfold follows in tt,
+              lin p.1 (reify atom) unfold follows in tt) in
+          let hy' : In x y y = (h, ≤_refl y) in
+          let eq : l * (y - x) * (y - x) ≡ l * ((y - x) * (y - x)) =
+            ring (reify atom) unfold alike in tt in
+          rw eq at (segment x y x y _ hx hy (≤_refl _, h) hy' (near y hy') near))
+        λ h.
+          let near : (t : ℝ) → In y x t → t - x ≤± x - y = λ t p.
+            (lin p.0 (reify atom) unfold follows in tt,
+              lin (p.0 & p.1) (reify atom) unfold follows in tt) in
+          let hy' : In y x y = (≤_refl y, h) in
+          let eq : l * (x - y) * (x - y) ≡ l * ((y - x) * (y - x)) =
+            ring (reify atom) unfold alike in tt in
+          rw eq at (segment x y y x _ hy hx (h, ≤_refl _) hy' (near y hy') near)
+
+  pub regular :
+      (a b : ℝ) → ((t : ℝ) → Unit t → f t ≤± a) → ((t : ℝ) → Unit t → f' t ≤± b) → Deriv 𝟘 𝟙 f f'
+  regular a b bound slope =
+      let ha = ≤±_nonneg _ _ (bound 𝟘 origin) in
+      let hb = ≤±_nonneg _ _ (slope 𝟘 origin) in
+      let unit : 𝟘 {R = ℝ} - 𝟘 ≤± 𝟙 = (lin origin.1 (reify atom) unfold follows in tt,
+        lin origin.1 (reify atom) unfold follows in tt) in
+      let hl = ≤±_nonneg _ _ (lip 𝟘 𝟘 𝟙 origin origin unit) in
+      record {
+        bound = a + b + l;
+        value = λ t p. ≤±_more _ _ _ (bound t p) (lin (hb & hl) (reify atom) unfold follows in tt);
+        slope = λ t p. ≤±_more _ _ _ (slope t p) (lin (ha & hl) (reify atom) unfold follows in tt);
+        rest = λ x y p q. ≤±_more _ _ _ (remainder x y p q) (
+            lin (ha ✕ square_nonneg (y - x) & hb ✕ square_nonneg (y - x)) (reify atom)
+              unfold follows in tt);
+      }

@@ -1,0 +1,113 @@
+-- Discharge the bounds returned by the three Rattle entry points.
+-- The witnesses here come from the residual tests, including for the top.
+from Prim.Native.Nat use ℕ, ◌≤◌ as ◌≤ℕ◌
+from RattleFloats.Ieee use Float
+from RattleFloats.Proofs.Real use rat_mono
+from RattleFloats.Solve.Real use alike, atom, ring
+from RattleFloats.Value use IsFinite, val
+use convergence.DuffingTrace as D
+use convergence.Lorenz as Classic
+use convergence.LorenzTrace as L
+from convergence.Reconstruction use run
+from convergence.RoundedRun use value
+from convergence.Systems use Four, Three
+use convergence.TopCertificate as Sharp
+use convergence.TopDynamics as Euler
+use convergence.TopTrace as T
+from convergence.Validation use time
+use lab.Duffing as DuffingModel
+use lab.Lorenz as LorenzModel
+from reals.Analysis.Deriv use same
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use abs, rat, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_trans
+from reals.Rational.Rat use computes
+from std.Bool use false, true
+from std.Option use none, some
+from std.Path use refl, ◌∙◌, ◌≡◌
+
+abbrev pub duffing : Four → ℝ → ℝ
+duffing = D.certified.exact.path
+
+abbrev pub lorenz : Three → ℝ → ℝ
+lorenz = L.certified.exact.path
+
+abbrev pub top : Three → ℝ → ℝ
+top = T.certified.exact.path
+
+duffing_limit : rat D.bound ≤ value DuffingModel.radius
+unfolding val computes
+duffing_limit = rat_mono _ _ tt
+
+lorenz_limit : rat L.bound ≤ value LorenzModel.radius
+unfolding val computes
+lorenz_limit = rat_mono _ _ tt
+
+pub duffing_sample : (j : ℕ)
+    → j ≤ℕ 80
+    → (i : Four)
+    → let f = D.model.read (run D.model j) i in
+      IsFinite f × (abs (duffing i (time D.model D.pad j) - value f) ≤ value DuffingModel.radius)
+duffing_sample j hj i =
+    let (finite, bound) = D.certified.samples j hj i in (finite, ≤_trans _ _ _ bound duffing_limit)
+
+pub lorenz_sample : (j : ℕ)
+    → j ≤ℕ 128
+    → (i : Three)
+    → let f = L.model.read (run L.model j) i in
+      IsFinite f × (abs (lorenz i (time L.model L.pad j) - value f) ≤ value LorenzModel.radius)
+lorenz_sample j hj i =
+    let (finite, bound) = L.certified.samples j hj i in (finite, ≤_trans _ _ _ bound lorenz_limit)
+
+pub lorenz_end : time L.model L.pad 128 ≡ Classic.stop
+lorenz_end = ring (reify atom) unfold alike in tt
+
+pub lorenz_solution : Classic.Solution (lorenz none) (lorenz (some false)) (lorenz (some true))
+lorenz_solution =
+    let s = L.certified.exact in
+    record {
+      initial = (s.initial none ∙ ring (reify atom) unfold alike in tt,
+          s.initial (some false) ∙ ring (reify atom) unfold alike in tt,
+          s.initial (some true) ∙ ring (reify atom) unfold alike in tt);
+      first =
+          same _ _ (λ _ _. refl) (λ _ _. ring (reify atom) unfold alike in tt)
+            (rw lorenz_end at (s.solves none));
+      second =
+          same _ _ (λ _ _. refl) (λ _ _. ring (reify atom) unfold alike in tt)
+            (rw lorenz_end at (s.solves (some false)));
+      third =
+          same _ _ (λ _ _. refl) (λ _ _. ring (reify atom) unfold alike in tt)
+            (rw lorenz_end at (s.solves (some true)));
+    }
+
+pub top_end : time T.model T.pad 128 ≡ Euler.stop
+top_end = ring (reify atom) unfold alike in tt
+
+pub top_solution : Euler.Solution (top none) (top (some false)) (top (some true))
+top_solution =
+    let s = T.certified.exact in
+    record {
+      initial = (s.initial none, s.initial (some false) ∙ ring (reify atom) unfold alike in tt,
+          s.initial (some true));
+      first =
+          same _ _ (λ _ _. refl) (λ _ _. ring (reify atom) unfold alike in tt)
+            (rw top_end at (s.solves none));
+      second = rw top_end at (s.solves (some false));
+      third =
+          same _ _ (λ _ _. refl) (λ _ _. ring (reify atom) unfold alike in tt)
+            (rw top_end at (s.solves (some true)));
+    }
+
+-- The additional symmetry argument improves the sample bound to 2^-27.
+pub top_sample : (j : ℕ)
+    → j ≤ℕ 128
+    → let t = time T.model T.pad j in
+      let p = run T.model j in
+      Sharp.Close p.0 (top none t)
+      × Sharp.Close p.1 (top (some false) t)
+      × Sharp.Close p.2 (top (some true) t)
+top_sample = Sharp.certified top_solution
+
+abbrev pub demo : (LorenzModel.State × Float) × (DuffingModel.State × Float)
+demo = ((run L.model 128, LorenzModel.radius), (run D.model 80, DuffingModel.radius))

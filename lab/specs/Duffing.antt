@@ -1,0 +1,42 @@
+-- Driven double well. The last two coordinates are the forcing oscillator.
+from Prim.Native.Nat use ℕ
+from RattleIeee.Arithmetic use add, div, mul, sub
+from RattleIeee.Float use Float, binary64, canonicalize, fin, neg
+from RattleIntegers.Integer use negsuc, pos
+from std.Bool use false, true
+
+abbrev pub State : Type 0
+State = Float × Float × Float × Float
+
+abbrev pub start : State
+start = let one = fin false 1 (pos 0) in (fin true 1 (pos 0), one, one, fin false 0 (pos 0))
+
+abbrev pub plus : State → State → State
+plus p q = (add binary64 p.0 q.0, add binary64 p.1 q.1, add binary64 p.2 q.2, add binary64 p.3 q.3)
+
+abbrev pub increment : Float → State → State
+increment h p =
+    let five = fin false 5 (pos 0) in
+    let damping = div binary64 (fin false 1 (pos 0)) five in
+    let amplitude = div binary64 (fin false 3 (pos 0)) (fin false 5 (pos 1)) in
+    let omega = div binary64 (fin false 3 (pos 1)) five in
+    let cube = mul binary64 (mul binary64 p.0 p.0) p.0 in
+    let force = sub binary64 (sub binary64 p.0 cube) (mul binary64 damping p.1) in
+    let dv = add binary64 force (mul binary64 amplitude p.2) in
+    (mul binary64 h p.1, mul binary64 h dv,
+      mul binary64 h (mul binary64 (canonicalize (neg omega)) p.3),
+      mul binary64 h (mul binary64 omega p.2))
+
+abbrev pub third : State → State
+third p =
+    let d = fin false 3 (pos 0) in
+    (div binary64 p.0 d, div binary64 p.1 d, div binary64 p.2 d, div binary64 p.3 d)
+
+abbrev pub radius : Float
+radius = fin false 1 (negsuc 24)
+
+abbrev pub window : ℕ × ℕ × ℕ
+window = (1126895385487, 1126895443281, 1000000000000)
+
+abbrev pub step : Float
+step = fin false 1 (negsuc 6)

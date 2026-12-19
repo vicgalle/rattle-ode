@@ -1,0 +1,55 @@
+//! Experimental driver. The timed loop excludes output and trace collection.
+//! Usage: lab MODEL POWER STEPS REPETITIONS
+use core::hint::black_box;
+use core::num::MaybeNan;
+use odefloat::Real;
+use std::time::Instant;
+use crate::{duffing, lorenz, top};
+
+fn sample(system: u32, n: u32, step: Real) -> duffing::State {
+    if system == 2 {
+        duffing::advance(n, step)
+    } else {
+        let (x, y, z) = if system == 0 {
+            top::advance(n, step)
+        } else {
+            lorenz::advance(n, step)
+        };
+        (x, y, z, MaybeNan::new(0.0))
+    }
+}
+
+#[partial]
+#[unconfined]
+pub fn run() {
+    let mut args = std::env::args().skip(1);
+    let name = args.next().unwrap();
+    let system = match name.as_str() {
+        "top" => 0,
+        "lorenz" => 1,
+        "duffing" => 2,
+        _ => panic!("expected top, lorenz or duffing"),
+    };
+    let power: u32 = args.next().unwrap().parse().unwrap();
+    let steps: u32 = args.next().unwrap().parse().unwrap();
+    let runs: u32 = args.next().unwrap().parse().unwrap();
+    let half = MaybeNan::new(0.5);
+    let mut step = half;
+    for _ in 0..power {
+        step = step * half;
+    }
+    // Print every raw bit pattern, including signed zero. This also warms up
+    // the solver before the batches. Each call restarts at the initial state.
+    for index in 0..=steps {
+        let (a, b, c, d) = sample(system, index, step);
+        println!("state {} {} {} {} {}", index, a.to_bits(), b.to_bits(), c.to_bits(), d.to_bits());
+    }
+    for _ in 0..9 {
+        let start = Instant::now();
+        for _ in 0..runs {
+            black_box(sample(system, black_box(steps), black_box(step)));
+        }
+        let elapsed = start.elapsed();
+        println!("ns {}", elapsed.as_nanos());
+    }
+}

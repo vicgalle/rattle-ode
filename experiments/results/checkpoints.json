@@ -1,0 +1,1085 @@
+{
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Silver 4214 CPU @ 2.20GHz",
+    "affinity": [
+      10
+    ],
+    "system": "Linux",
+    "kernel": "7.0.0-44-generic",
+    "python": "3.14.6",
+    "antt": "antt 0.0.0 (build src-84206f3683e9863fa6b36ad2603925dcde76001f6a97e32112480b8f396e57ec.bid-858d87022ab2fe5515c0b1581e961f09b91a8adb)"
+  },
+  "step_limit": 500000000,
+  "repeats": 3,
+  "tolerance": "1/1000000",
+  "grids": [
+    {
+      "problem": "top",
+      "power": 4,
+      "steps": 32,
+      "radius_ticks": 10369385042993305599,
+      "bracket": [
+        109861116553689,
+        109861373861355,
+        100000000000000
+      ],
+      "event_prefix": 18,
+      "event_radius_ticks": 1555328805587708895,
+      "proposal_ns": [
+        180381975,
+        176571896,
+        174316827
+      ],
+      "check": {
+        "source_sha256": "766ce2681c26f7dc7e57135f5900962702aac911cf01f3e64320c13878aa5dd8",
+        "bytes": 3284,
+        "wall_ns": [
+          9409702383,
+          7995030668,
+          7918618682
+        ],
+        "module_us": [
+          572791,
+          566848,
+          555899
+        ],
+        "kernel_us": [
+          569446,
+          563568,
+          552596
+        ],
+        "kernel_steps": 8829853,
+        "kernel_peak_bytes": 47937432,
+        "verdict": "accepted",
+        "declarations": 21
+      }
+    },
+    {
+      "problem": "top",
+      "power": 5,
+      "steps": 64,
+      "radius_ticks": 380905394687758868,
+      "bracket": [
+        109861224901074,
+        109861234882151,
+        100000000000000
+      ],
+      "event_prefix": 36,
+      "event_radius_ticks": 60331900663052683,
+      "proposal_ns": [
+        189543040,
+        198947445,
+        190229051
+      ],
+      "check": {
+        "source_sha256": "9ebccddd2c857c5bd5df209dc6c9df3c8a0ecaa5a04a88c7764c42e438c3b369",
+        "bytes": 4240,
+        "wall_ns": [
+          8564448919,
+          8977932065,
+          8961915917
+        ],
+        "module_us": [
+          1171556,
+          1162808,
+          1174627
+        ],
+        "kernel_us": [
+          1166761,
+          1157982,
+          1169817
+        ],
+        "kernel_steps": 17694002,
+        "kernel_peak_bytes": 48108136,
+        "verdict": "accepted",
+        "declarations": 27
+      }
+    },
+    {
+      "problem": "top",
+      "power": 6,
+      "steps": 128,
+      "radius_ticks": 17189904149528323,
+      "bracket": [
+        109861228711602,
+        109861229150121,
+        100000000000000
+      ],
+      "event_prefix": 71,
+      "event_radius_ticks": 2650677641849918,
+      "proposal_ns": [
+        393170454,
+        390239337,
+        387356820
+      ],
+      "check": {
+        "source_sha256": "3200e7ef6219979cf505b08e87d34b42d046604090cf76a1516faad490649a70",
+        "bytes": 6189,
+        "wall_ns": [
+          10158062358,
+          10056226871,
+          10106934098
+        ],
+        "module_us": [
+          2325931,
+          2291185,
+          2295202
+        ],
+        "kernel_us": [
+          2318568,
+          2283884,
+          2287940
+        ],
+        "kernel_steps": 35331400,
+        "kernel_peak_bytes": 48083856,
+        "verdict": "accepted",
+        "declarations": 39
+      }
+    },
+    {
+      "problem": "top",
+      "power": 7,
+      "steps": 256,
+      "radius_ticks": 893810323313700,
+      "bracket": [
+        109861228859630,
+        109861228881997,
+        100000000000000
+      ],
+      "event_prefix": 141,
+      "event_radius_ticks": 135190688545116,
+      "proposal_ns": [
+        769104676,
+        801983543,
+        776643955
+      ],
+      "check": {
+        "source_sha256": "e61a0a1434ffd42324f71ef327889f8de1b02ad3e0dd4c0b662718db7b2d7b71",
+        "bytes": 10098,
+        "wall_ns": [
+          12420033521,
+          12461037225,
+          12581634996
+        ],
+        "module_us": [
+          4626798,
+          4628814,
+          4652565
+        ],
+        "kernel_us": [
+          4614512,
+          4616583,
+          4640429
+        ],
+        "kernel_steps": 70828892,
+        "kernel_peak_bytes": 48113736,
+        "verdict": "accepted",
+        "declarations": 63
+      }
+    },
+    {
+      "problem": "top",
+      "power": 8,
+      "steps": 512,
+      "radius_ticks": 50732678447126,
+      "bracket": [
+        109861228866425,
+        109861228867697,
+        100000000000000
+      ],
+      "event_prefix": 282,
+      "event_radius_ticks": 7681837738377,
+      "proposal_ns": [
+        1585003213,
+        1525656899,
+        1552304682
+      ],
+      "check": {
+        "source_sha256": "04e1eace2a802646f4b958acae6f32040900ea7651add26841796ca3c8bc3db0",
+        "bytes": 17804,
+        "wall_ns": [
+          17117830109,
+          17152647580,
+          17188114386
+        ],
+        "module_us": [
+          9267607,
+          9269273,
+          9283522
+        ],
+        "kernel_us": [
+          9245291,
+          9247083,
+          9261291
+        ],
+        "kernel_steps": 142294490,
+        "kernel_peak_bytes": 84012040,
+        "verdict": "accepted",
+        "declarations": 111
+      }
+    },
+    {
+      "problem": "lorenz",
+      "power": 8,
+      "steps": 32,
+      "radius_ticks": 11325261742676990919,
+      "bracket": [
+        6715173917737,
+        6715181054690,
+        100000000000000
+      ],
+      "event_prefix": 18,
+      "event_radius_ticks": 1630834331318895528,
+      "proposal_ns": [
+        159089659,
+        104624764,
+        104356619
+      ],
+      "check": {
+        "source_sha256": "5993bee896bf684f6fdd23fccfc4e221310929e67f12999e7658e8964ecd0b87",
+        "bytes": 3293,
+        "wall_ns": [
+          8574400499,
+          8619895777,
+          8634291771
+        ],
+        "module_us": [
+          742705,
+          746563,
+          740809
+        ],
+        "kernel_us": [
+          739115,
+          742837,
+          737215
+        ],
+        "kernel_steps": 12994750,
+        "kernel_peak_bytes": 54179280,
+        "verdict": "accepted",
+        "declarations": 21
+      }
+    },
+    {
+      "problem": "lorenz",
+      "power": 9,
+      "steps": 64,
+      "radius_ticks": 565119209006848998,
+      "bracket": [
+        6715176924134,
+        6715177277649,
+        100000000000000
+      ],
+      "event_prefix": 35,
+      "event_radius_ticks": 80780060202363491,
+      "proposal_ns": [
+        253976156,
+        204228816,
+        205788595
+      ],
+      "check": {
+        "source_sha256": "29eb12b30d8b919fc53e80a9fdfdec2c0b61242a877a19b8c4fee1385d545736",
+        "bytes": 4254,
+        "wall_ns": [
+          9337752413,
+          9418661652,
+          8846913238
+        ],
+        "module_us": [
+          1478382,
+          1504135,
+          1370163
+        ],
+        "kernel_us": [
+          1473395,
+          1499087,
+          1365439
+        ],
+        "kernel_steps": 26143423,
+        "kernel_peak_bytes": 54280496,
+        "verdict": "accepted",
+        "declarations": 27
+      }
+    },
+    {
+      "problem": "lorenz",
+      "power": 10,
+      "steps": 128,
+      "radius_ticks": 31675841370385527,
+      "bracket": [
+        6715177067146,
+        6715177086870,
+        100000000000000
+      ],
+      "event_prefix": 69,
+      "event_radius_ticks": 4506705977633822,
+      "proposal_ns": [
+        450555164,
+        397080412,
+        384191110
+      ],
+      "check": {
+        "source_sha256": "0ae7e41f632e0c6efde1f87efc4c853ee9c4d84049e5018e0569fd1d691d5806",
+        "bytes": 6230,
+        "wall_ns": [
+          10254995915,
+          10151610284,
+          10112785380
+        ],
+        "module_us": [
+          2786900,
+          2757841,
+          2728884
+        ],
+        "kernel_us": [
+          2779993,
+          2750806,
+          2721875
+        ],
+        "kernel_steps": 52302127,
+        "kernel_peak_bytes": 72884152,
+        "verdict": "accepted",
+        "declarations": 39
+      }
+    },
+    {
+      "problem": "lorenz",
+      "power": 11,
+      "steps": 256,
+      "radius_ticks": 1876374723523276,
+      "bracket": [
+        6715177074928,
+        6715177076114,
+        100000000000000
+      ],
+      "event_prefix": 138,
+      "event_radius_ticks": 270774316603781,
+      "proposal_ns": [
+        756771827,
+        776829325,
+        757758352
+      ],
+      "check": {
+        "source_sha256": "d202c8df8796e09498b3fa81093ffd244537f196bad9ed397a111b88c7738e6a",
+        "bytes": 10167,
+        "wall_ns": [
+          12938305736,
+          12944296457,
+          12956127745
+        ],
+        "module_us": [
+          5514306,
+          5539865,
+          5495845
+        ],
+        "kernel_us": [
+          5502422,
+          5528070,
+          5484287
+        ],
+        "kernel_steps": 104749087,
+        "kernel_peak_bytes": 145530424,
+        "verdict": "accepted",
+        "declarations": 63
+      }
+    },
+    {
+      "problem": "lorenz",
+      "power": 12,
+      "steps": 512,
+      "radius_ticks": 114212890691556,
+      "bracket": [
+        6715177075391,
+        6715177075465,
+        100000000000000
+      ],
+      "event_prefix": 276,
+      "event_radius_ticks": 16593694304547,
+      "proposal_ns": [
+        1540037606,
+        1509900798,
+        1527204289
+      ],
+      "check": {
+        "source_sha256": "da99c9deb3794662b159dd5c0cc38e70d88fef0b78f898e159668514c9fb301d",
+        "bytes": 17944,
+        "wall_ns": [
+          18449649658,
+          18411698058,
+          18370888986
+        ],
+        "module_us": [
+          11064550,
+          11001509,
+          10971356
+        ],
+        "kernel_us": [
+          11043484,
+          10980998,
+          10950147
+        ],
+        "kernel_steps": 209482379,
+        "kernel_peak_bytes": 291177224,
+        "verdict": "accepted",
+        "declarations": 111
+      }
+    },
+    {
+      "problem": "duffing",
+      "power": 4,
+      "steps": 20,
+      "radius_ticks": 25980419922671658321,
+      "bracket": [
+        112687048927855,
+        112692115011410,
+        100000000000000
+      ],
+      "event_prefix": 19,
+      "event_radius_ticks": 23480467652487224067,
+      "proposal_ns": [
+        82139571,
+        80134117,
+        80918368
+      ],
+      "check": {
+        "source_sha256": "a225fd567bfb31b0b45b42d1127309fc91a559d24e7b9bf89c8fe825b2887feb",
+        "bytes": 3423,
+        "wall_ns": [
+          7901209098,
+          7921116475,
+          7918035591
+        ],
+        "module_us": [
+          567182,
+          568599,
+          579700
+        ],
+        "kernel_us": [
+          563960,
+          565279,
+          576341
+        ],
+        "kernel_steps": 44643097,
+        "kernel_peak_bytes": 70676832,
+        "verdict": "accepted",
+        "declarations": 21
+      }
+    },
+    {
+      "problem": "duffing",
+      "power": 5,
+      "steps": 40,
+      "radius_ticks": 758309039886167303,
+      "bracket": [
+        112689473154900,
+        112689614424858,
+        100000000000000
+      ],
+      "event_prefix": 37,
+      "event_radius_ticks": 654763423757206489,
+      "proposal_ns": [
+        154877975,
+        153282053,
+        148500195
+      ],
+      "check": {
+        "source_sha256": "7d5babecdeebab9ab0486314e4d2bb82ff3f01ae6d968c302e78f2c0d7991f29",
+        "bytes": 3929,
+        "wall_ns": [
+          8585520873,
+          8558839495,
+          8433937212
+        ],
+        "module_us": [
+          1155313,
+          1166240,
+          1180179
+        ],
+        "kernel_us": [
+          1151371,
+          1162158,
+          1176072
+        ],
+        "kernel_steps": 91804350,
+        "kernel_peak_bytes": 70553064,
+        "verdict": "accepted",
+        "declarations": 24
+      }
+    },
+    {
+      "problem": "duffing",
+      "power": 6,
+      "steps": 80,
+      "radius_ticks": 31705262896663014,
+      "bracket": [
+        112689538548757,
+        112689544328036,
+        100000000000000
+      ],
+      "event_prefix": 73,
+      "event_radius_ticks": 26786019469227485,
+      "proposal_ns": [
+        301367330,
+        298648143,
+        307417111
+      ],
+      "check": {
+        "source_sha256": "59acc5d8a8bd9fee1c71b5b02610175e68b6d1ad0aac356a34deeea2996f204d",
+        "bytes": 4966,
+        "wall_ns": [
+          9635927380,
+          9606655111,
+          9664269050
+        ],
+        "module_us": [
+          2301520,
+          2288295,
+          2320981
+        ],
+        "kernel_us": [
+          2296154,
+          2283001,
+          2315645
+        ],
+        "kernel_steps": 186847839,
+        "kernel_peak_bytes": 90006440,
+        "verdict": "accepted",
+        "declarations": 30
+      }
+    },
+    {
+      "problem": "duffing",
+      "power": 7,
+      "steps": 160,
+      "radius_ticks": 1597792471914426,
+      "bracket": [
+        112689541148683,
+        112689541436856,
+        100000000000000
+      ],
+      "event_prefix": 145,
+      "event_radius_ticks": 1335633978207849,
+      "proposal_ns": [
+        659687959,
+        596271364,
+        585080605
+      ],
+      "check": {
+        "source_sha256": "91742cf2374c337cd2260cab73d009f80fb7c5dc3e9dbcc6313c3f32e8d2918e",
+        "bytes": 7630,
+        "wall_ns": [
+          12035057236,
+          11969445182,
+          12041627376
+        ],
+        "module_us": [
+          4658797,
+          4601881,
+          4695570
+        ],
+        "kernel_us": [
+          4650429,
+          4593723,
+          4687107
+        ],
+        "kernel_steps": 376188984,
+        "kernel_peak_bytes": 178998040,
+        "verdict": "accepted",
+        "declarations": 45
+      }
+    },
+    {
+      "problem": "duffing",
+      "power": 8,
+      "steps": 320,
+      "radius_ticks": 89190080742776,
+      "bracket": [
+        112689541275712,
+        112689541291715,
+        100000000000000
+      ],
+      "event_prefix": 289,
+      "event_radius_ticks": 74168029926518,
+      "proposal_ns": [
+        1158484044,
+        1164262573,
+        1160828136
+      ],
+      "check": {
+        "source_sha256": "e2e6229a432a7fc044fee5479cbaae695019d69f0d3c817190b1e2d1cff045dd",
+        "bytes": 12880,
+        "wall_ns": [
+          16688622595,
+          17044426203,
+          16944171820
+        ],
+        "module_us": [
+          9344299,
+          9450437,
+          9475773
+        ],
+        "kernel_us": [
+          9329905,
+          9435766,
+          9461322
+        ],
+        "kernel_steps": 754102358,
+        "kernel_peak_bytes": 356781640,
+        "verdict": "accepted",
+        "declarations": 75
+      }
+    }
+  ],
+  "horizons": [
+    {
+      "problem": "top",
+      "power": 4,
+      "last": 16,
+      "last_ticks": 1103696628809157711,
+      "next_ticks": 1317996228909982970,
+      "check": {
+        "source_sha256": "9943aa8d98f0dc32e4aa9610b02d27e1eb702f268eea05df7affcadef1c5a2d5",
+        "bytes": 2155,
+        "wall_ns": [
+          7641933415,
+          8426406752,
+          8385351356
+        ],
+        "module_us": [
+          289161,
+          316662,
+          316295
+        ],
+        "kernel_us": [
+          287266,
+          314563,
+          314225
+        ],
+        "kernel_steps": 4295773,
+        "kernel_peak_bytes": 46083232,
+        "verdict": "accepted",
+        "declarations": 12
+      }
+    },
+    {
+      "problem": "top",
+      "power": 5,
+      "last": 89,
+      "last_ticks": 1179311736567582112,
+      "next_ticks": 1230423285512379042,
+      "check": {
+        "source_sha256": "64f6cdf45d3f31c2301d4664a09f8327f6351c07dd6c2ee77e8ffd06245cee89",
+        "bytes": 4650,
+        "wall_ns": [
+          8796120898,
+          9538207958,
+          9562935107
+        ],
+        "module_us": [
+          1477564,
+          1558083,
+          1548154
+        ],
+        "kernel_us": [
+          1471869,
+          1552898,
+          1542795
+        ],
+        "kernel_steps": 22997249,
+        "kernel_peak_bytes": 46361224,
+        "verdict": "accepted",
+        "declarations": 27
+      }
+    },
+    {
+      "problem": "top",
+      "power": 6,
+      "last": 353,
+      "last_ticks": 1197192516807509487,
+      "next_ticks": 1217050349043294014,
+      "check": {
+        "source_sha256": "d5b7e2af5cd4c6a58d6d2738eb4d354dcecd06ed2ab4d5ccca1b9dfd7337eadc",
+        "bytes": 13344,
+        "wall_ns": [
+          12903456607,
+          14081658257,
+          14303745779
+        ],
+        "module_us": [
+          5631093,
+          6046088,
+          6082816
+        ],
+        "kernel_us": [
+          5615363,
+          6029235,
+          6066643
+        ],
+        "kernel_steps": 89748468,
+        "kernel_peak_bytes": 46280736,
+        "verdict": "accepted",
+        "declarations": 78
+      }
+    },
+    {
+      "problem": "top",
+      "power": 7,
+      "last": 1077,
+      "last_ticks": 1203332654049694946,
+      "next_ticks": 1213011538155019704,
+      "check": {
+        "source_sha256": "b44b89e4e6d0b52fa74e455b11d5c9058ecf4a4fb6048a1aa84042555742c5f8",
+        "bytes": 36308,
+        "wall_ns": [
+          24300365284,
+          25396306178,
+          26683609813
+        ],
+        "module_us": [
+          16973480,
+          17677984,
+          19384224
+        ],
+        "kernel_us": [
+          16930472,
+          17633453,
+          19335610
+        ],
+        "kernel_steps": 271429593,
+        "kernel_peak_bytes": 46379800,
+        "verdict": "accepted",
+        "declarations": 213
+      }
+    },
+    {
+      "problem": "top",
+      "power": 8,
+      "last": 2878,
+      "last_ticks": 1205682539607029845,
+      "next_ticks": 1210506022911425944,
+      "check": {
+        "source_sha256": "d640291936fca428c4b508003ce35c008578a47f51caac5b3cae73e674cb5d98",
+        "bytes": 94475,
+        "wall_ns": [
+          52689887713,
+          59610978917,
+          56837925426
+        ],
+        "module_us": [
+          45240975,
+          50926500,
+          48694834
+        ],
+        "kernel_us": [
+          45127216,
+          50806251,
+          48575897
+        ],
+        "kernel_steps": 721766225,
+        "kernel_peak_bytes": 46335888,
+        "verdict": "accepted",
+        "declarations": 549
+      }
+    },
+    {
+      "problem": "lorenz",
+      "power": 8,
+      "last": 15,
+      "last_ticks": 1068088883054756360,
+      "next_ticks": 1231600341684551745,
+      "check": {
+        "source_sha256": "c966f2412fc7b7085d91ec5b5d02ec8aa44805b76448e7a7be0c86d65522eea9",
+        "bytes": 2166,
+        "wall_ns": [
+          7510465968,
+          8276091438,
+          8210972971
+        ],
+        "module_us": [
+          302451,
+          338434,
+          330390
+        ],
+        "kernel_us": [
+          300678,
+          336327,
+          328333
+        ],
+        "kernel_steps": 5536221,
+        "kernel_peak_bytes": 48284480,
+        "verdict": "accepted",
+        "declarations": 12
+      }
+    },
+    {
+      "problem": "lorenz",
+      "power": 9,
+      "last": 75,
+      "last_ticks": 1205820271647415817,
+      "next_ticks": 1293471700373588230,
+      "check": {
+        "source_sha256": "c7998bbe68856494eefcb9be2e23f776cb76f18f3a1a449698ddc7f567820da1",
+        "bytes": 4168,
+        "wall_ns": [
+          8586803585,
+          9186170105,
+          9052385434
+        ],
+        "module_us": [
+          1363830,
+          1448854,
+          1445520
+        ],
+        "kernel_us": [
+          1359518,
+          1444388,
+          1441132
+        ],
+        "kernel_steps": 26729147,
+        "kernel_peak_bytes": 51706232,
+        "verdict": "accepted",
+        "declarations": 24
+      }
+    },
+    {
+      "problem": "lorenz",
+      "power": 10,
+      "last": 226,
+      "last_ticks": 1196917113983596732,
+      "next_ticks": 1250222696894492183,
+      "check": {
+        "source_sha256": "e683062958bb1bbd01a7a48047508ab20eb47740ca3bbb3c357760ea22379bba",
+        "bytes": 9283,
+        "wall_ns": [
+          11397698713,
+          11553942278,
+          11611639270
+        ],
+        "module_us": [
+          4106162,
+          4195071,
+          4197524
+        ],
+        "kernel_us": [
+          4095846,
+          4184168,
+          4186794
+        ],
+        "kernel_steps": 80067019,
+        "kernel_peak_bytes": 51677552,
+        "verdict": "accepted",
+        "declarations": 54
+      }
+    },
+    {
+      "problem": "lorenz",
+      "power": 11,
+      "last": 565,
+      "last_ticks": 1191958176869002657,
+      "next_ticks": 1228516625739201783,
+      "check": {
+        "source_sha256": "ed28fc660f9fbd13d15e0e3729558713bfe4426c518c9bc17a15d8b38f618107",
+        "bytes": 19879,
+        "wall_ns": [
+          17506635041,
+          17516085567,
+          17404227324
+        ],
+        "module_us": [
+          10187281,
+          10238793,
+          10139672
+        ],
+        "kernel_us": [
+          10162833,
+          10215012,
+          10115562
+        ],
+        "kernel_steps": 200083731,
+        "kernel_peak_bytes": 51804384,
+        "verdict": "accepted",
+        "declarations": 117
+      }
+    },
+    {
+      "problem": "lorenz",
+      "power": 12,
+      "last": 1295,
+      "last_ticks": 1206969990628899173,
+      "next_ticks": 1230979839454787513,
+      "check": {
+        "source_sha256": "630428a98c3e335c94a1c9d745e0c85f4ce680f21f5ca7fac7f36f665767ef47",
+        "bytes": 42713,
+        "wall_ns": [
+          30487840293,
+          30872785436,
+          30791663114
+        ],
+        "module_us": [
+          23177883,
+          23459791,
+          23465591
+        ],
+        "kernel_us": [
+          23126137,
+          23408624,
+          23413616
+        ],
+        "kernel_steps": 458279422,
+        "kernel_peak_bytes": 51902416,
+        "verdict": "accepted",
+        "declarations": 252
+      }
+    },
+    {
+      "problem": "duffing",
+      "power": 4,
+      "last": 2,
+      "last_ticks": 937034362170563312,
+      "next_ticks": 1541420311559390396,
+      "check": {
+        "source_sha256": "04a1cd34e7cea030fadf555e4a4da42fdf19fb30008cdf66c951bd886f62f21d",
+        "bytes": 2205,
+        "wall_ns": [
+          7250740843,
+          7285250564,
+          7409575579
+        ],
+        "module_us": [
+          56432,
+          57195,
+          59143
+        ],
+        "kernel_us": [
+          54718,
+          55447,
+          57333
+        ],
+        "kernel_steps": 4481942,
+        "kernel_peak_bytes": 7617272,
+        "verdict": "accepted",
+        "declarations": 12
+      }
+    },
+    {
+      "problem": "duffing",
+      "power": 5,
+      "last": 48,
+      "last_ticks": 1157711347240457039,
+      "next_ticks": 1226967574826840574,
+      "check": {
+        "source_sha256": "d1872250ef5f935e0239a330777bee928c14ae0a6f32542f5e88f37d40fb543c",
+        "bytes": 3335,
+        "wall_ns": [
+          8420085491,
+          8510041792,
+          8522870383
+        ],
+        "module_us": [
+          1176958,
+          1190532,
+          1200967
+        ],
+        "kernel_us": [
+          1173790,
+          1187372,
+          1197700
+        ],
+        "kernel_steps": 110305728,
+        "kernel_peak_bytes": 70272848,
+        "verdict": "accepted",
+        "declarations": 18
+      }
+    },
+    {
+      "problem": "duffing",
+      "power": 6,
+      "last": 160,
+      "last_ticks": 1117907366421060026,
+      "next_ticks": 1210801631036133071,
+      "check": {
+        "source_sha256": "1d284302597691ebd92ed2a867c6b3259ab39c3b7235455177094b331579eecf",
+        "bytes": 7164,
+        "wall_ns": [
+          10946374185,
+          12283193072,
+          12267016066
+        ],
+        "module_us": [
+          3724820,
+          4130581,
+          4149253
+        ],
+        "kernel_us": [
+          3717268,
+          4122344,
+          4141201
+        ],
+        "kernel_steps": 364180927,
+        "kernel_peak_bytes": 70245824,
+        "verdict": "accepted",
+        "declarations": 39
+      }
+    },
+    {
+      "problem": "duffing",
+      "power": 7,
+      "last": 386,
+      "last_ticks": 1149287380930184027,
+      "next_ticks": 1211395761104868509,
+      "check": {
+        "source_sha256": "96aedb663b10a1c25668ff6d7dc0cbba08f6f38d2080b233653aed332e1eaeab",
+        "bytes": 15333,
+        "wall_ns": [
+          16141300984,
+          18143825569,
+          16760777464
+        ],
+        "module_us": [
+          8975506,
+          9911459,
+          9098456
+        ],
+        "kernel_us": [
+          8958247,
+          9893425,
+          9080874
+        ],
+        "kernel_steps": 873263571,
+        "kernel_peak_bytes": 70378736,
+        "verdict": "accepted",
+        "declarations": 84
+      }
+    },
+    {
+      "problem": "duffing",
+      "power": 8,
+      "last": 886,
+      "last_ticks": 1193630130610148102,
+      "next_ticks": 1224335824916324775,
+      "check": {
+        "source_sha256": "84cc699eb31fde4e8e97d63fb40705f1f09e82829cbc8dbc0c3e605d4440a673",
+        "bytes": 32029,
+        "wall_ns": [
+          27924891283,
+          28142665574,
+          28024171659
+        ],
+        "module_us": [
+          20671182,
+          20823272,
+          20715423
+        ],
+        "kernel_us": [
+          20633352,
+          20786084,
+          20678306
+        ],
+        "kernel_steps": 2002940467,
+        "kernel_peak_bytes": 70529104,
+        "verdict": "accepted",
+        "declarations": 177
+      }
+    }
+  ],
+  "state_checkpoints": true
+}

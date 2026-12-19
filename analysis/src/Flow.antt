@@ -1,0 +1,159 @@
+-- Physical-time solutions and uniqueness for polynomial systems.
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌, ◌✕◌
+use convergence.Join as J
+from convergence.Picard use Path, Upper, Vector, point
+from convergence.Polynomial use Expr, Inside, eval, lip, lipschitz
+from reals.Analysis.Deriv use Deriv, after, antitone, identity, minus, plus, same, scaled
+from reals.Analysis.Exp use exp, exp_deriv, exp_nonneg, one-≤-exp
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field, ℝ_set
+from reals.Field.CompleteField use In, abs, rat, whole, ½, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use mul_nonneg, ≤_antisymm, ≤_refl, ≤_trans
+from reals.Field.Size use
+    ^_nonneg, below_halves, below_whole, whole_nonneg, ½_nonneg, ≤±-abs, ≤±-sub_comm, ≤±_more,
+    ≤±_nonneg
+from reals.Rational.Rat use nat
+from std.Logic use ∥∥₁_elim
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+mod _ {I : Type 0} (f : I → Expr I) where
+  abbrev pub velocity : Path I → Path I
+  velocity x i t = eval (f i) (point I x t)
+
+  abbrev pub Solves : ℝ → ℝ → Path I → Type 1
+  Solves a b x = (i : I) → Deriv a b (x i) (velocity x i)
+
+  pub record IVP (init : Vector I) (stop : ℝ) : Type 1 where
+    pub path : Path I
+    pub initial : (i : I) → path i 𝟘 ≡ init i
+    pub solves : Solves 𝟘 stop path
+
+  pub begin : (z : Vector I) → IVP z 𝟘
+  begin z = record {
+    path = λ i t. z i;
+    initial = λ i. refl;
+    solves = λ i.
+        let v = eval (f i) z in
+        let a = ≤±-abs (z i) in
+        let b = ≤±-abs v in
+        record {
+          bound = abs (z i) + abs v;
+          value = λ _ _. ≤±_more _ _ _ a (lin (≤±_nonneg _ _ b) (reify atom) unfold follows in tt);
+          slope = λ _ _. ≤±_more _ _ _ b (lin (≤±_nonneg _ _ a) (reify atom) unfold follows in tt);
+          rest = λ x y hx hy.
+              rw (← ≤_antisymm 𝟘 x hx.0 hx.1, ← ≤_antisymm 𝟘 y hy.0 hy.1)
+                (lin (a.0 & a.1) (reify atom) unfold follows in tt,
+                  lin (a.0 & a.1) (reify atom) unfold follows in tt);
+        };
+  }
+
+  mod _ {z : Vector I} {a b : ℝ} (p : IVP z a) (q : Path I)
+      (continuous : (i : I) → p.path i a ≡ q i a) where
+    abbrev pub joined : Path I
+    joined i = J.splice a (p.path i) (q i)
+
+    pub prefix : (t : ℝ) → t ≤ a → (i : I) → joined i t ≡ p.path i t
+    prefix t h i = J.before a (p.path i) (q i) t h
+
+    pub suffix : (t : ℝ) → a ≤ t → (i : I) → joined i t ≡ q i t
+    suffix t h i = J.after a (p.path i) (q i) (continuous i) t h
+
+    abbrev pub extend : 𝟘 ≤ a → a ≤ b → Solves a b q → IVP z b
+    extend ha hb dq = record {
+      path = joined;
+      initial = λ i. prefix 𝟘 ha i ∙ p.initial i;
+      solves = λ i.
+          let past =
+            same (joined i) (velocity joined i) (λ t ht. sym (prefix t ht.1 i))
+              (λ t ht. ap (eval (f i)) λ k j. sym (prefix t ht.1 j) k) (p.solves i) in
+          let future =
+            same (joined i) (velocity joined i) (λ t ht. sym (suffix t ht.0 i))
+              (λ t ht. ap (eval (f i)) λ k j. sym (suffix t ht.0 j) k) (dq i) in
+          J.join ha hb past future;
+    }
+
+-- In a common box with Lipschitz bound L, the envelope C exp(2Lt)
+-- can be replaced by C/2 exp(2Lt) for two solutions that start together.
+-- The box is obtained from the solutions, independently of any certificate.
+mod _ {b : ℝ} (l c : ℝ) (hl : 𝟘 ≤ l) (hc : 𝟘 ≤ c) where
+  improve : {x y dx dy : ℝ → ℝ}
+      → Deriv 𝟘 b x dx
+      → Deriv 𝟘 b y dy
+      → x 𝟘 ≡ y 𝟘
+      → ((t : ℝ) → In 𝟘 b t → dx t - dy t ≤ l * (c * exp (whole 2 * l * t)))
+      → (t : ℝ) → In 𝟘 b t
+      → x t - y t ≤ c * ½ * exp (whole 2 * l * t)
+  improve {x} {y} d e eq rates t ht =
+      let k = whole 2 * l in
+      let w = after (exp_deriv 𝟘 (k * b)) (scaled k identity) λ u hu.
+        (lin (hl ✕ hu.0) (reify atom) unfold follows in tt,
+          lin (hl ✕ hu.1) (reify atom) unfold follows in tt) in
+      let fall =
+        antitone (plus (plus d (minus e)) (minus (scaled (c * ½) w))) 𝟘 t
+          (≤_refl _, ≤_trans _ _ _ ht.0 ht.1) ht ht.0
+          λ u hu. lin (rates u (hu.0, ≤_trans _ _ _ hu.1 ht.1)) (reify atom) unfold follows in tt in
+      lin (rw eq at fall & hc ✕ exp_nonneg (k * 𝟘)) (reify atom) unfold follows in tt
+
+mod _ {I : Type 0} (f : I → Expr I) {z : Vector I} {b : ℝ} (p q : IVP f z b) (m : ℕ)
+    (hp : (t : ℝ) → In 𝟘 b t → Inside (λ i. nat m) (point I p.path t))
+    (hq : (t : ℝ) → In 𝟘 b t → Inside (λ i. nat m) (point I q.path t)) (l : ℝ) (hl : 𝟘 ≤ l)
+    (major : (i : I) → rat (lip (f i) λ _. nat m) ≤ l) where
+  abbrev scale : ℕ → ℝ
+  scale n = whole 2 * whole m * ½ ^ n
+
+  abbrev weight : ℝ → ℝ
+  weight t = exp (whole 2 * l * t)
+
+  estimate : (n : ℕ) (t : ℝ) → In 𝟘 b t → (i : I) → p.path i t - q.path i t ≤± scale n * weight t
+  estimate zero t ht i =
+      let h =
+        whole_nonneg ℝ m
+        ✕ one-≤-exp (whole 2 * l * t) (lin (hl ✕ ht.0) (reify atom) unfold follows in tt) in
+      let a = hp t ht i in
+      let d = hq t ht i in
+      (lin (a.0 & d.1 & h) (reify atom) unfold follows in tt,
+        lin (a.1 & d.0 & h) (reify atom) unfold follows in tt)
+  estimate (suc n) t ht i =
+      let c : 𝟘 ≤ scale n =
+        lin (whole_nonneg ℝ m ✕ ^_nonneg ½ n (½_nonneg ℝ)) (reify atom) unfold follows in tt in
+      let eq = p.initial i ∙ sym (q.initial i) in
+      let rates = λ (u : ℝ) (hu : In 𝟘 b u).
+        let v = lipschitz _ _ (hp u hu) _ (hq u hu) _ (estimate n u hu) (f i) in
+        ≤±_more _ _ (l * (scale n * weight u)) v (
+          lin (major i ✕ mul_nonneg _ _ c (exp_nonneg (whole 2 * l * u))) (reify atom)
+            unfold follows in tt) in
+      let a = improve l _ hl c (p.solves i) (q.solves i) eq (λ u h. (rates u h).1) t ht in
+      let d =
+        improve l _ hl c (q.solves i) (p.solves i) (sym eq)
+          (λ u h. (≤±-sub_comm _ _ _ (rates u h)).1) t ht in
+      (lin d (reify atom) unfold follows in tt, lin a (reify atom) unfold follows in tt)
+
+  agree : (t : ℝ) → In 𝟘 b t → (i : I) → p.path i t ≡ q.path i t
+  agree t ht i =
+      let k = whole 2 * whole m * weight t in
+      let h =
+        below_halves (p.path i t - q.path i t) k
+          λ n. lin (estimate n t ht i).1 (reify atom) unfold follows in tt in
+      let j =
+        below_halves (q.path i t - p.path i t) k
+          λ n. lin (estimate n t ht i).0 (reify atom) unfold follows in tt in
+      ≤_antisymm _ _ (lin h (reify atom) unfold follows in tt)
+        (lin j (reify atom) unfold follows in tt)
+
+pub unique : {I : Type 0}
+    → Upper I
+    → (f : I → Expr I) {z : Vector I} {b : ℝ} (p q : IVP f z b) (t : ℝ) → In 𝟘 b t
+    → (i : I) → p.path i t ≡ q.path i t
+unique {I} upper f {z} {b} p q t ht i =
+    let (a, dom) = upper λ j. (p.solves j).bound + (q.solves j).bound in
+    ∥∥₁_elim (below_whole a) (ℝ_set _ _) λ (m, big).
+      let hp = λ (u : ℝ) (hu : In 𝟘 b u) (j : I). ≤±_more _ _ (whole m) ((p.solves j).value u hu) (
+        lin (dom j & big & ≤±_nonneg _ _ ((q.solves j).value u hu)) (reify atom)
+          unfold follows in tt) in
+      let hq = λ (u : ℝ) (hu : In 𝟘 b u) (j : I). ≤±_more _ _ (whole m) ((q.solves j).value u hu) (
+        lin (dom j & big & ≤±_nonneg _ _ ((p.solves j).value u hu)) (reify atom)
+          unfold follows in tt) in
+      let (l, major) = upper λ j. rat (lip (f j) λ _. nat m) in
+      agree f p q m hp hq (abs l) (≤±_nonneg _ _ (≤±-abs l))
+        (λ j. ≤_trans _ _ _ (major j) (≤±-abs l).1) t ht i

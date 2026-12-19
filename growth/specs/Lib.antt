@@ -3,7 +3,8 @@ from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
 from RattleIeee.Arithmetic use mul
 from RattleIeee.Float use Float, binary64, fin
 from RattleIntegers.Integer use negsuc, pos
-from RattleSep.Proofs.Ieee.Class use NotNan, is_infinite, is_zero
+from RattleSep.Proofs.Ieee.Class use is_infinite, is_zero
+pub from RattleSep.Proofs.Ieee.Class use NotNan
 from RattleSep.Proofs.Ieee.Nan use is_nan-mul
 from std.Bool use false
 from std.Path use ap, refl, ◌≡◌
@@ -33,3 +34,8 @@ start = refl
 pub no_nan : (x : Float) → NotNan x → NotNan (advance x)
 unfolding is_infinite is_zero
 no_nan x ok = grind_qf (is_nan-mul binary64 x factor)
+
+pub defined : (k : ℕ) → NotNan (trajectory k)
+unfolding trajectory
+defined zero = tt
+defined (suc k) = no_nan _ (defined k)

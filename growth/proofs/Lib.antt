@@ -1,6 +1,6 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.ode64.specs use next, no_nan, start
+from Rattle.ode64.specs use defined, next, no_nan, start
 
-pub ruleset default_tactic = (auto, start, next, no_nan)
+pub ruleset default_tactic = (auto, start, next, no_nan, defined)

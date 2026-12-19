@@ -1,0 +1,74 @@
+//! A damped, driven double-well oscillator with an autonomous forcing clock.
+use core::num::MaybeNan;
+use odefloat::Real;
+use steppers::{Classical, System, Third, integrate};
+
+ghost { use Rattle.lab.specs.Duffing as model };
+ghost { use Rattle.steppers.specs as methods };
+
+/// Displacement, velocity, cosine and sine of the drive phase.
+pub type State = (Real, Real, Real, Real);
+
+#[derive(Clone, Copy)]
+struct Duffing {
+    step: Real,
+}
+
+impl System<State> for Duffing {
+    ghost plus = { λ _. model.plus };
+    ghost increment = { λ s. model.increment s.step };
+
+    fn add(&self, p: State, q: State) -> State {
+        (p.0 + q.0, p.1 + q.1, p.2 + q.2, p.3 + q.3)
+    }
+
+    fn half(&self, p: State) -> State {
+        let h = self.step;
+        let five = MaybeNan::new(5.0);
+        let damping = MaybeNan::new(1.0) / five;
+        let amplitude = MaybeNan::new(3.0) / MaybeNan::new(10.0);
+        let omega = MaybeNan::new(6.0) / five;
+        let cube = (p.0 * p.0) * p.0;
+        let dv = ((p.0 - cube) - damping * p.1) + amplitude * p.2;
+        (h * p.1, h * dv, h * (-omega * p.3), h * (omega * p.2))
+    }
+}
+
+impl Third<State> for Duffing {
+    ghost divide = { λ _. model.third };
+
+    fn third(&self, p: State) -> State {
+        let d = MaybeNan::new(3.0);
+        (p.0 / d, p.1 / d, p.2 / d, p.3 / d)
+    }
+}
+
+/// RK4 with step h, starting at (-1, 1, 1, 0). Pass h/2 as half_step.
+pub fn advance(n: u32, half_step: Real) -> State
+    ensures {
+        let step = methods.rk4 model.plus (model.increment half_step) model.third in
+        result ≡ methods.iterate step model.start n
+    }
+{
+    let one = MaybeNan::new(1.0);
+    let start = (MaybeNan::new(-1.0), one, one, MaybeNan::new(0.0));
+    integrate(&Classical(Duffing { step: half_step }), start, n)
+}
+
+/// The error radius applies to all four coordinates through time 5/4.
+pub fn sample(n: u32) -> (State, Real)
+    requires { n ≤ 80 }
+    ensures {
+        let step = methods.rk4 model.plus (model.increment model.step) model.third in
+        result ≡ (methods.iterate step model.start n, model.radius)
+    }
+{
+    (advance(n, MaybeNan::new(0.0078125)), MaybeNan::new(2.98023223876953125e-8))
+}
+
+/// Duffing x=0. Return the certified lower and upper numerators and their denominator.
+pub fn crossing() -> (u64, u64, u64)
+    ensures { result ≡ model.window }
+{
+    (1126895385487, 1126895443281, 1000000000000)
+}

@@ -1,0 +1,40 @@
+-- A finite table of dyadic points can serve as an auxiliary trajectory.
+-- These are arbitrary precision numbers, not results of binary64 operations.
+-- The same residual test validates them against the real IVP.
+from Prim.Native.Nat use ℕ
+from RattleIeee.Float use Float, fin, inf
+from RattleIntegers.Integer use negsuc
+from convergence.Reconstruction use Problem
+from reals.Rational.Rat use ℚ
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub positive : ℕ → Float
+positive n = fin false n (negsuc 79)
+
+abbrev pub negative : ℕ → Float
+negative n = fin true n (negsuc 79)
+
+abbrev pub Table : Type 0 → Type 0
+Table I = List (I → Float)
+
+mod _ {I : Type 0} where
+  abbrev tail : Table I → Table I
+  tail [] = []
+  tail (x ∷ xs) = xs
+
+  -- A missing row fails the finiteness test.
+  abbrev first : Table I → I → Float
+  first [] i = inf false
+  first (x ∷ xs) i = x i
+
+  abbrev pub guide : {V : Type 0} → Problem I V → ℚ → Table I → Problem I (Table I)
+  guide p h rows = record {
+    axes = p.axes;
+    field = p.field;
+    initial = p.initial;
+    start = rows;
+    advance = tail;
+    read = first;
+    h = h;
+  }

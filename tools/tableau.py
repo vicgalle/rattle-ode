@@ -31,8 +31,6 @@ def antt():
     raise SystemExit("Set ANTT to a built antt executable. See the ODE README.")
 
 
-ANTT = antt()
-
 # Entries multiply h*f; the last two rows are b and b-hat.
 ROWS = [
     ("1/5", "1/5"),
@@ -105,7 +103,7 @@ def materialize(check):
     with tempfile.TemporaryDirectory() as work:
         source = Path(work) / "DormandPrince.antt"
         source.write_text(spec)
-        spec = subprocess.check_output([ANTT, "fmt", "--stdout", source], text=True)
+        spec = subprocess.check_output([antt(), "fmt", "--stdout", source], text=True)
     for name, text in [
         ("src/dormand_prince.rt", runtime),
         ("specs/DormandPrince.antt", spec),

@@ -9,19 +9,21 @@ ghost { use Rattle.steppers.specs as methods };
 pub type Spin = (Real, Real, Real);
 
 #[derive(Clone, Copy)]
-struct EulerTop;
+struct EulerTop {
+    step: Real,
+}
 
 impl System<Spin> for EulerTop {
     ghost plus = { λ _. model.plus };
-    ghost increment = { λ _. model.half };
+    ghost increment = { λ s. model.increment s.step };
 
     fn add(&self, p: Spin, q: Spin) -> Spin {
         (p.0 + q.0, p.1 + q.1, p.2 + q.2)
     }
 
     fn half(&self, p: Spin) -> Spin {
-        let h = MaybeNan::new(0.0078125);
-        let m = MaybeNan::new(-0.0078125);
+        let h = self.step;
+        let m = -h;
         (m * (p.1 * p.2), h * (p.2 * p.0), m * (p.0 * p.1))
     }
 }
@@ -35,6 +37,19 @@ impl Third<Spin> for EulerTop {
     }
 }
 
+/// The argument half_step is h/2. Error certificates specify the grid separately.
+pub fn advance(n: u32, half_step: Real) -> Spin
+    ensures {
+        let step = methods.rk4 model.plus (model.increment half_step) model.third in
+        result ≡ methods.iterate step model.start n
+    }
+{
+    let five = MaybeNan::new(5.0);
+    let x = MaybeNan::new(3.0) / five;
+    let y = MaybeNan::new(-4.0) / five;
+    integrate(&Classical(EulerTop { step: half_step }), (x, y, x), n)
+}
+
 /// RK4 with h = 1/64. Each coordinate has the returned absolute radius
 /// at every certified sample, including the rounded initial condition.
 pub fn spin(n: u32) -> (Spin, Real)
@@ -44,10 +59,7 @@ pub fn spin(n: u32) -> (Spin, Real)
         result ≡ (methods.iterate step model.start n, model.radius)
     }
 {
-    let five = MaybeNan::new(5.0);
-    let x = MaybeNan::new(3.0) / five;
-    let y = MaybeNan::new(-4.0) / five;
-    (integrate(&Classical(EulerTop), (x, y, x), n), MaybeNan::new(7.450580596923828e-9))
+    (advance(n, MaybeNan::new(0.0078125)), MaybeNan::new(7.450580596923828e-9))
 }
 
 /// Precomputed enclosure of the unique zero of y on [0,2].
@@ -56,4 +68,11 @@ pub fn reversal_window() -> (u32, u32, u32)
     ensures { result ≡ model.reversal }
 {
     (109861228, 109861230, 100000000)
+}
+
+/// Euler top reversal. Return the certified lower and upper numerators and their denominator.
+pub fn crossing() -> (u64, u64, u64)
+    ensures { result ≡ model.window }
+{
+    (1098612287116, 1098612291502, 1000000000000)
 }

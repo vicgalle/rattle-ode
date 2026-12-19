@@ -1,0 +1,104 @@
+-- Polynomial vector fields. The same expression supplies the real
+-- equation, its exact residual and a Lipschitz bound on a coordinate box.
+from RattleFloats.Proofs.Real use rat-add, rat-mul
+from RattleFloats.Solve.Real use alike, atom, ring
+from convergence.Hermite use single
+use convergence.PowerSeries as P
+from convergence.Quintic use Curve, at_u, slope
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌
+from reals.Field.FieldLaws use one-mul, zero-mul, ≤_refl
+from reals.Field.Size use In, ≤±-add, ≤±-mul, ≤±-sub_self, ◌≤±◌
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use abs, ℚ, ◌*◌ as ◌*q◌, ◌+◌ as ◌+q◌
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+infixl 65 ◌⊕◌
+infixl 70 ◌⊗◌
+pub data Expr (I : Type 0) : Type 0 where
+  var : I → Expr I
+  lit : ℚ → Expr I
+  ◌⊕◌ : Expr I → Expr I → Expr I
+  ◌⊗◌ : Expr I → Expr I → Expr I
+
+mod _ {I : Type 0} where
+  abbrev pub eval : Expr I → (I → ℝ) → ℝ
+  eval (var i) x = x i
+  eval (lit c) x = rat c
+  eval (a ⊕ b) x = eval a x + eval b x
+  eval (a ⊗ b) x = eval a x * eval b x
+
+  abbrev pub subst : Expr I → (I → P.Poly) → P.Poly
+  subst (var i) x = x i
+  subst (lit c) x = [ c ]
+  subst (a ⊕ b) x = P.add (subst a x) (subst b x)
+  subst (a ⊗ b) x = P.mul (subst a x) (subst b x)
+
+  abbrev pub mag : Expr I → (I → ℚ) → ℚ
+  mag (var i) m = m i
+  mag (lit c) m = abs c
+  mag (a ⊕ b) m = mag a m +q mag b m
+  mag (a ⊗ b) m = mag a m *q mag b m
+
+  abbrev pub lip : Expr I → (I → ℚ) → ℚ
+  lip (var i) m = Q.𝟙
+  lip (lit c) m = Q.𝟘
+  lip (a ⊕ b) m = lip a m +q lip b m
+  lip (a ⊗ b) m = mag a m *q lip b m +q mag b m *q lip a m
+
+  mod _ (p : I → Curve) (u : ℝ) where
+    pub evaluates : (e : Expr I) → P.value (subst e λ i. P.path (p i)) u ≡ eval e λ i. at_u (p i) u
+    evaluates (var i) = P.curve _ _
+    evaluates (lit c) = ring (reify atom) unfold alike in tt
+    evaluates (a ⊕ b) = rw (P.plus u _ _, evaluates a, evaluates b) refl
+    evaluates (a ⊗ b) = rw (P.product u _ _, evaluates a, evaluates b) refl
+
+  abbrev pub residual : (I → Curve) → Expr I → I → ℚ
+  residual p e i =
+      P.norm (P.add (subst e λ j. P.path (p j)) (P.scale (Q.neg Q.𝟙) (P.velocity (p i))))
+
+  pub defect : (p : I → Curve) (e : Expr I) (i : I) (u : ℝ)
+      → In 𝟘 𝟙 u
+      → eval e (λ j. at_u (p j) u) - slope (p i) u ≤± rat (residual p e i)
+  defect p e i u hu =
+      let f = subst e λ j. P.path (p j) in
+      let g = P.velocity (p i) in
+      let s = P.scale (Q.neg Q.𝟙) g in
+      let eq : P.value (P.add f s) u ≡ eval e (λ j. at_u (p j) u) - slope (p i) u =
+        rw (P.plus u f s, evaluates p u e, P.times u _ g, P.speed _ _)
+          (ring (reify atom) unfold alike in tt) in
+      rw eq at (P.bounded u (P.add f s) hu)
+
+  abbrev pub Inside : (I → ℚ) → (I → ℝ) → Type 0
+  Inside m x = (i : I) → x i ≤± rat (m i)
+
+  mod _ (m : I → ℚ) (x : I → ℝ) (hx : Inside m x) where
+    pub magnitude : (e : Expr I) → eval e x ≤± rat (mag e m)
+    magnitude (var i) = hx i
+    magnitude (lit c) = single c
+    magnitude (a ⊕ b) = rw (rat-add _ _) (≤±-add _ _ _ _ (magnitude a) (magnitude b))
+    magnitude (a ⊗ b) = rw (rat-mul _ _) (≤±-mul _ _ _ _ (magnitude a) (magnitude b))
+
+  mod _ (m : I → ℚ) (x : I → ℝ) (hx : Inside m x) (y : I → ℝ) (hy : Inside m y) (d : ℝ)
+      (close : (i : I) → x i - y i ≤± d) where
+    pub lipschitz : (e : Expr I) → eval e x - eval e y ≤± rat (lip e m) * d
+    lipschitz (var i) = rw (one-mul d) (close i)
+    lipschitz (lit c) = rw (zero-mul d) (≤±-sub_self _ _ (≤_refl _))
+    lipschitz (a ⊕ b) =
+        let eq : eval (a ⊕ b) x - eval (a ⊕ b) y ≡ (eval a x - eval a y) + (eval b x - eval b y) =
+          ring (reify atom) unfold alike in tt in
+        let total : rat (lip (a ⊕ b) m) * d ≡ rat (lip a m) * d + rat (lip b m) * d =
+          rw (rat-add _ _) (ring (reify atom) unfold alike in tt) in
+        rw (eq, total) (≤±-add _ _ _ _ (lipschitz a) (lipschitz b))
+    lipschitz (a ⊗ b) =
+        let eq : eval (a ⊗ b) x - eval (a ⊗ b) y
+            ≡ eval a x * (eval b x - eval b y) + eval b y * (eval a x - eval a y) =
+          ring (reify atom) unfold alike in tt in
+        let total : rat (lip (a ⊗ b) m) * d
+            ≡ rat (mag a m) * (rat (lip b m) * d) + rat (mag b m) * (rat (lip a m) * d) =
+          rw (rat-add _ _, rat-mul _ _, rat-mul _ _) (ring (reify atom) unfold alike in tt) in
+        rw (eq, total)
+          (≤±-add _ _ _ _ (≤±-mul _ _ _ _ (magnitude m x hx a) (lipschitz b))
+            (≤±-mul _ _ _ _ (magnitude m y hy b) (lipschitz a)))

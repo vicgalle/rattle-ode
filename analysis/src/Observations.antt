@@ -1,0 +1,66 @@
+-- Evaluate an interior point exactly. Bound a polynomial observation on
+-- a whole segment by keeping its constant term and bounding its tail.
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌
+from convergence.Blocks use Guard
+from convergence.Mesh use le
+from convergence.Picard use Vector
+from convergence.Polynomial use Expr, Inside, eval, evaluates, lip, lipschitz, subst
+use convergence.PowerSeries as P
+from convergence.Quintic use Curve, at_u, bounded, norm
+from convergence.UnitCalculus use Unit
+from native.Rat.Dec use T
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, 𝟙, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use mul-one, ≤_refl
+from reals.Field.Size use ≤±-add, ≤±-mul, ≤±_more, ≤±_nonneg
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use leb, ℚ, ◌*◌ as ◌*q◌, ◌+◌ as ◌+q◌, ◌-◌ as ◌-q◌
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+abbrev pub sample : Curve → ℚ → ℚ
+sample p u = p.0 +q (p.1 +q (p.2 +q (p.3 +q (p.4 +q p.5 *q u) *q u) *q u) *q u) *q u
+
+pub exact : (p : Curve) (u : ℚ) → rat (sample p u) ≡ at_u p (rat u)
+exact p u = simp (rat-add, rat-mul) refl
+
+abbrev floor : P.Poly → ℚ
+floor [] = Q.𝟘
+floor (x ∷ xs) = x -q P.norm xs
+
+lower : (c : P.Poly) (u : ℝ) → Unit u → rat (floor c) ≤ P.value c u
+lower [] u h = ≤_refl _
+lower (x ∷ xs) u h =
+    let small : u ≤± 𝟙 = (lin (h.0 & h.1) (reify atom) unfold follows in tt, h.1) in
+    let a = ≤±-mul _ _ _ _ (P.bounded u xs h) small in
+    rw (rat-sub _ _) (lin (rw (mul-one _) at a.0) (reify atom) unfold follows in tt)
+
+mod _ {I : Type 0} (f : Expr I) (minimum : ℚ) where
+  abbrev pub above : Guard I
+  above p r =
+      let k = lip f λ j. r +q norm (p j) in
+      leb (minimum +q k *q r) (floor (subst f λ j. P.path (p j)))
+
+  pub sound : (p : I → Curve) (r : ℚ)
+      → T (above p r)
+      → (u : ℝ) → Unit u
+      → (x : Vector I) → ((j : I) → x j - at_u (p j) u ≤± rat r)
+      → rat minimum ≤ eval f x
+  sound p r ok u hu x hx =
+      let y : Vector I = λ j. at_u (p j) u in
+      let m = λ (j : I). r +q norm (p j) in
+      let by = λ (j : I). bounded (p j) u hu in
+      let ix : Inside m x = λ j.
+        let eq : x j - y j + y j ≡ x j = ring (reify atom) unfold alike in tt in
+        rw (rat-add _ _) (rw eq at (≤±-add _ _ _ _ (hx j) (by j))) in
+      let iy : Inside m y = λ j.
+        rw (rat-add _ _)
+          (≤±_more _ _ _ (by j) (lin (≤±_nonneg _ _ (hx j)) (reify atom) unfold follows in tt)) in
+      let poly = subst f λ j. P.path (p j) in
+      let a = rw (evaluates p u f) at (lower poly u hu) in
+      let h = le (minimum +q lip f m *q r) (floor poly) ok in
+      let b = rw (rat-add minimum _, rat-mul (lip f m) r) at h in
+      let d = lipschitz m x ix y iy (rat r) hx f in
+      lin (a & b & d.0) (reify atom) unfold follows in tt
