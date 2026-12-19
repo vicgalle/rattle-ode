@@ -99,17 +99,24 @@ the stability rate and $q \gt 0$ is one tick.
 
 ## Test another solver
 
-You can also check data from a solver written in Python, C or any
-other language. The [ODE test oracle](oracle/README.md) takes a polynomial
-equation and an accuracy target. AnTT proves a table of acceptable
-binary64 values once. Then a Rattle function can check each new trajectory
-and report the first value that misses the target.
+When you test a solver against a file of doubles, the reference has
+already been rounded. That can change the answer. In a Van der Pol run,
+the last velocity looks exactly 256 floating-point spacings from a
+nearest double. Its error against the real solution is between 256.304
+and 256.305 spacings.
 
-In the [Duffing test](oracle/study/README.md), four runs appeared to meet
-the accuracy target for position and velocity when compared with a
-reference rounded to double precision. The proof showed exactly where
-each one exceeded it. For an even tighter test we could prove that
-**no binary64 output** can meet the target at every sample.
+The [ODE test oracle](oracle/README.md) checks output from any language.
+It can report the first value that misses a target, measure the largest
+error on the grid, or prove that **no binary64 file** can meet a
+proposed tolerance. The [12 packaged problems](oracle/data/catalog.json)
+include Robertson kinetics, a Kepler orbit and a 20-variable
+reaction–diffusion system.
+
+[Try the Van der Pol example](oracle/README.md#try-it) with just
+Python. A verified Rattle reader is available on x86-64 Linux. To share
+a result, use [`attest`](oracle/README.md#publish-a-checkable-result)
+to generate a proof for the actual file, including the budgets where
+a test against a rounded reference would give the wrong verdict.
 
 ## Try the proofs
 

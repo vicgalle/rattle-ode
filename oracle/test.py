@@ -21,7 +21,29 @@ from model import (
     value,
     window,
 )
-from ode_oracle import audit, build, installed, portable
+from ode_oracle import (
+    audit,
+    build,
+    installed,
+    portable,
+    install,
+    attest,
+    catalog,
+    ulp_budget,
+    in_ulps,
+)
+from ticks import (
+    MALFORMED,
+    NONFINITE,
+    OVERFLOW,
+    SCALE,
+    encode,
+    optimum,
+    portable_score,
+    ulps,
+    ULP_TICKS,
+    split,
+)
 
 LOGISTIC = HERE / "examples/logistic.json"
 
@@ -38,6 +60,14 @@ class Tests(unittest.TestCase):
         self.root = Path(tmp.name)
         self.spec = self.root / "source.json"
         self.out = self.root / "table"
+
+    def test_thresholds(self):
+        for m in (0, 1, 4096, 8192, 2099646, OVERFLOW - 1):
+            self.assertEqual(ulp_budget(in_ulps(m)), m)
+        self.assertEqual(ulp_budget("1/2"), 4096)
+        for text in ("0.1", "1/8193", "-1", str(OVERFLOW)):
+            with self.assertRaises(ValueError):
+                ulp_budget(text)
 
     def test_parser(self):
         for text in (
@@ -124,6 +154,191 @@ class Tests(unittest.TestCase):
         (self.out / "windows.bin").write_bytes(blob[:-1])
         with self.assertRaisesRegex(ValueError, "receipt"):
             installed(self.out)
+
+    def test_tick_boundaries(self):
+        for y in [
+            Q(0),
+            Q(1, SCALE),
+            Q(-1, SCALE),
+            Q(1, 3),
+            Q(-2, 3),
+            Q(1, 2**15) + Q(1, 3 * SCALE),
+            Q(2**34),
+        ]:
+            data = Proposal([encode(self.p, y, Q(0))], []).pack()
+            for x in (
+                0.0,
+                -0.0,
+                5e-324,
+                -5e-324,
+                1 / SCALE,
+                -1 / SCALE,
+                2.0**-28,
+                math.nextafter(float(y), math.inf),
+                float(y),
+                math.nextafter(float(y), -math.inf),
+                2.0**46,
+                -(2.0**46),
+                1.79e308,
+            ):
+                expected = min(OVERFLOW, math.ceil(abs(Q(x) - y) * SCALE))
+                self.assertEqual(portable_score(data, doubles(x)), (expected, 0))
+            self.assertEqual(portable_score(data, doubles(math.nan)), (NONFINITE, 0))
+            self.assertEqual(portable_score(data, b"0"), (MALFORMED, 0))
+        with self.assertRaisesRegex(Unresolved, "near zero"):
+            encode(self.p, Q(1, 3 * SCALE), Q(0))
+        with self.assertRaisesRegex(Unresolved, "range"):
+            encode(self.p, Q(2**46), Q(0))
+        with self.assertRaisesRegex(Unresolved, "tick boundary"):
+            encode(self.p, Q(1), Q(1, 2 * SCALE))
+
+    def test_minimum(self):
+        data = json.loads(LOGISTIC.read_text())
+        self.spec.write_text(json.dumps({**data, "steps": 2}))
+        build(self.spec, self.out, 16, 144, True)
+        audit(self.out)
+        _, table, receipt = installed(self.out)
+        example, best, index, cut = optimum(table)
+        self.assertEqual(receipt["minimum"], best)
+        self.assertGreater(best, 0)
+        self.assertEqual((self.out / "best.f64").read_bytes(), example)
+        self.assertEqual(portable_score(table, example), (best, index))
+        text = (self.out / "src/Lib.antt").read_text()
+        proof = manifest(self.root)
+        # A smaller claimed floor loses the witness. A larger one loses the gap.
+        for change in (-1, 1):
+            proof.write_text(
+                text.replace(
+                    f"table 2 {best} example", f"table 2 {best+change} example"
+                )
+            )
+            with self.assertRaisesRegex(ValueError, "in .best."):
+                verify(proof)
+        broken = bytearray(table)
+        broken[16] ^= 1
+        proof.write_text(
+            render(self.p, propose(self.p, 16, 144, encode), broken, 144, True)
+        )
+        with self.assertRaisesRegex(ValueError, "in .past1."):
+            verify(proof)
+
+    def test_ulp_boundaries(self):
+        for y in (
+            Q(0),
+            Q(2) ** -1075,
+            -(Q(2) ** -1074),
+            Q(2) ** -1022,
+            Q(7, 3),
+            Q(1),
+            Q(-1),
+            Q(1) - Q(2) ** -54,
+            Q(1) + Q(2) ** -53,
+            Q(2) ** 1023,
+        ):
+            word = ulps(self.p, y, Q(0))
+            data = Proposal([word], []).pack()
+            expected = Q(math.ulp(float(y))) / ULP_TICKS
+            if y == Q(1) - Q(2) ** -54:
+                expected /= 2
+            self.assertEqual(split(*word)[1], expected)
+            for x in (
+                0.0,
+                -0.0,
+                5e-324,
+                -5e-324,
+                1.0,
+                -1.0,
+                1.79e308,
+                math.nextafter(float(y), math.inf),
+                math.nextafter(float(y), -math.inf),
+            ):
+                score = min(OVERFLOW, math.ceil(abs(Q(x) - y) / expected))
+                self.assertEqual(portable_score(data, doubles(x)), (score, 0))
+            example, m, i, cut = optimum(data)
+            self.assertLessEqual(m, ULP_TICKS // 2)
+            self.assertEqual(portable_score(data, example), (m, i))
+
+    def test_units(self):
+        data = json.loads(LOGISTIC.read_text())
+        self.spec.write_text(json.dumps({**data, "steps": 2}))
+        build(self.spec, self.out, 16, 192, "ulp")
+        audit(self.out)
+        _, table, receipt = installed(self.out)
+        self.assertEqual(receipt["minimum"], optimum(table)[1])
+        module = manifest(self.root)
+        text = (self.out / "src/Lib.antt").read_text()
+        # A local-spacing certificate cannot double as an absolute one.
+        module.write_text(text.replace(" true", " false"))
+        with self.assertRaisesRegex(ValueError, "in .spacing."):
+            verify(module)
+        for k, v in (("minimum", receipt["minimum"] + 1), ("format", "ode-meter-v1")):
+            (self.out / "receipt.json").write_text(json.dumps({**receipt, k: v}))
+            with self.assertRaisesRegex(ValueError, "receipt"):
+                installed(self.out)
+
+    def test_pack(self):
+        for name, record in catalog().items():
+            for mode in record["tables"]:
+                target = self.root / (name + "-" + mode)
+                meter = None if mode == "fixed" else mode
+                install(name, target, meter)
+                p, data, info = installed(target, full=True)
+                self.assertEqual(len(data), 16 * (p.steps + 1) * len(p.observe))
+                self.assertEqual(info["source_sha256"], record["tables"][mode]["proof"])
+                if meter:
+                    ref = (target / "best.f64").read_bytes()
+                    self.assertEqual(portable_score(data, ref)[0], info["minimum"])
+        with self.assertRaisesRegex(ValueError, "no absolute"):
+            install("vdp", self.out, "absolute")
+
+    def test_attestation(self):
+        install("logistic", self.out, "ulp")
+        trace = self.root / "solver.f64"
+        claim = self.root / "result"
+        trace.write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "finite"):
+            attest(self.out, trace, claim)
+        self.assertFalse(claim.exists())
+        ref = (self.out / "best.f64").read_bytes()
+        trace.write_bytes(ref)
+        attest(self.out, trace, claim)
+        _, _, info = installed(claim, full=True)
+        self.assertEqual(info["claim"]["reference"], 0)
+        self.assertEqual(info["minimum"], info["claim"]["score"])
+        audit(claim)
+        proof = manifest(self.root)
+        text = (claim / "src/Lib.antt").read_text()
+        # The reported scores occur both in the claim and its proof.
+        m = info["claim"]["score"]
+        j = info["claim"]["witness"]
+        for correction in (f"{m-1} {j} 0", f"{m} {j} 1"):
+            proof.write_text(
+                text.replace(f"candidate {m} {j} 0", f"candidate {correction}")
+            )
+            with self.assertRaisesRegex(ValueError, "in .claim."):
+                verify(proof)
+        (claim / "candidate.f64").write_bytes(ref[:-1])
+        with self.assertRaisesRegex(ValueError, "receipt"):
+            audit(claim)
+
+    def test_constant(self):
+        self.spec.write_text(
+            json.dumps(
+                {
+                    "variables": ["y"],
+                    "field": ["0"],
+                    "initial": [0],
+                    "step": 1,
+                    "steps": 2,
+                    "atol": 0,
+                }
+            )
+        )
+        build(self.spec, self.out, 2, 144, True)
+        _, blob, receipt = installed(self.out)
+        self.assertEqual(receipt["minimum"], 0)
+        self.assertEqual(portable_score(blob, doubles(0.0, -0.0, 0.0)), (0, 0))
+        self.assertEqual(portable_score(blob, doubles(0.0, -5e-324, 0.0)), (1, 1))
 
     def test_proof(self):
         p = self.p

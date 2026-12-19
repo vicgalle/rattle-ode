@@ -1,54 +1,149 @@
 # Test the output of an ODE solver
 
-Did a new build change the accuracy of your simulation? Save its output
-as doubles. The checker gives you the first time and variable that miss
-your target, or reports that every sample passes.
+Save the values your solver reports as doubles. You can check them against
+the real solution of the initial value problem, even when you have no
+formula for that solution.
 
-You can use a solver in any language. You need to specify a polynomial
-initial value problem, the times you care about and the accuracy you
-want. The checker does not need a formula for the solution.
+You can ask for the first sample outside a tolerance or measure the
+largest error on the grid. The [12 packaged problems](data/catalog.json)
+are ready to use. You can also [compile your own](#define-a-test).
 
 ## Try it
 
-Follow the [AnTT setup](../README.md#try-the-proofs). Start in
-`rattle/examples/ode` with Python 3.10 or later. This example uses SciPy
-to produce the data. The compiler and reader use the standard library.
+Here is a real test case. One integration of the stiff Van der Pol
+oscillator appears to meet a 256 ULP target when compared with a reference
+file. It misses the target on the final velocity.
+
+From the root of this repository, with Python 3.10 or later, run
 
 ```sh
 work=$(mktemp -d)
-problem=oracle/examples/logistic.json
-python3 -B oracle/ode_oracle.py build "$problem" "$work/logistic"
-python3 -B oracle/solve_ivp.py "$problem" "$work/trace" --rtol 1e-4 --atol 1e-7
-python3 -B oracle/ode_oracle.py check "$work/logistic" "$work/trace" --portable
+tool=oracle/ode_oracle.py
+python3 -B "$tool" list
+python3 -B "$tool" install vdp "$work/test" --ulp
+python3 -B oracle/study/extract.py vdp heyoka-f64-14-std "$work/run.f64"
+python3 -B "$tool" check "$work/test" "$work/run.f64" --portable
 ```
-
-On one run the first failure was halfway through.
 
 ```text
-FAIL  step 16, t=1/2, y gave 0.35466124835052504, accepted range [0.354661240745831, 0.3546612480390558].
-All 16 earlier scalar values pass.
+SCORE  2099646 ticks of size 1/8192 ulp. Witness at step 256, t=1/256, v.
+Maximum error is in (256.3043212890625, 256.304443359375] ULP.
 ```
 
-Try tighter solver settings. We reuse the same proof and table.
+One tick is a small fraction of the spacing between doubles. A budget
+of 256 ULP is $256 \cdot 8192 = 2097152$ ticks. To turn this into a
+regression test, add `--max-ulps 256` or `--max-ticks 2097152`.
+The command exits with
+status 1 on this file. The same test with `"$work/test/best.f64"` passes.
+
+`--portable` uses an **unverified Python reader**. It needs only the
+standard library. For the verified Rattle functions, [build
+Rattle](../README.md#build-and-test) on x86-64 Linux and run
+`bazel build //examples/ode/oracle:oracle` in the Rattle workspace.
+Then omit `--portable`. Set `ODE_ORACLE` or use `--binary PATH` if you
+put the executable elsewhere.
+
+## Supply your own output
+
+After `install`, open `problem.json` in the destination directory.
+Solve that problem from the specified initial state at time zero. Save
+one row at each time $0,h,\ldots,Nh$, including both endpoints. Use
+the order in `variables`, or in `observe` when present. Write each
+value as a little-endian IEEE binary64 number. Omit headers, times and
+padding. For a NumPy array indexed by time then variable, use
+`values.astype("<f8").tofile(path)`.
+
+Here is a [SciPy adapter](solve_ivp.py). The tolerances passed to
+`solve_ivp` control its local error estimates. Our test measures the
+actual errors at the requested times.
 
 ```sh
-python3 -B oracle/solve_ivp.py "$problem" "$work/trace" --rtol 1e-12 --atol 1e-15
-python3 -B oracle/ode_oracle.py check "$work/logistic" "$work/trace" --portable
+python3 -B oracle/solve_ivp.py "$work/test/problem.json" "$work/scipy.f64" \
+    --method Radau --rtol 1e-10 --atol 1e-13
+python3 -B "$tool" check "$work/test" "$work/scipy.f64" --portable
 ```
 
-This time all 33 samples passed. Your solver version can change the
-output. Its local error controls have a different job from the global
-accuracy test here.
+You can supply output from any language. The checker has no way to tell
+which program produced a file or whether it used the right times or units.
 
-`--portable` selects an **unverified Python reader**. For the verified
-Rattle scan, [build Rattle](../README.md#build-and-test) on x86-64 Linux,
-run `bazel build //examples/ode/oracle:oracle` in the Rattle workspace
-and omit `--portable`. Set `ODE_ORACLE` or use `--binary PATH` if you
-put the executable elsewhere.
+## Pick an accuracy test
+
+Use the same option with `install` or `build`.
+
+| Option | Test | Result |
+| --- | --- | --- |
+| Default | Absolute plus relative tolerance at each sample | Pass or first failure in time, then column order |
+| `--ulp` | Maximum error in units of local binary64 spacing | One tick per 1/8192 of a spacing |
+| `--meter` | Maximum absolute error | One tick per $2^{-80}$ |
+
+The default test requires every value $x$ for coordinate $i$ at time $jh$
+to satisfy
+
+$$
+\lvert x-y_i(jh)\rvert \le a + r\lvert y_i(jh)\rvert .
+$$
+
+Here $y$ is the **exact solution**. The packaged tests use `atol=1e-9`
+and `rtol=0`. The two meters ignore those fields. For `--ulp` the spacing
+at an exact nonzero $y$ is $2^{\max(-1074,\lfloor\log_2 |y|\rfloor-52)}$.
+At zero it is $2^{-1074}$. At a power of two this convention uses the
+spacing on the side of larger magnitude.
+
+A meter returns the smallest whole number of ticks covering every
+sample. A score $s>0$ bounds the maximum scaled error in $(s-1,s]$.
+The reported sample rules out **every smaller budget**. Other samples
+can tie it. The score need not identify the largest unrounded error.
+Zero means all samples are exact.
+
+The meter also supplies `best.f64` and proves the smallest possible
+budget over *all* binary64 files on this grid. You can use this to check
+whether a proposed tolerance is attainable. Other files may achieve
+the same score. To verify that the example also uses a nearest double
+at each sample, run `audit --nearest`.
+
+| Exit from `check` | Meaning |
+| ---: | --- |
+| 0 | All values pass, or a score was returned without a budget. |
+| 1 | The budget was exceeded, or the score exceeds every supported budget. |
+| 2 | A nonfinite value was detected. |
+| 3 | The stream has the wrong size. |
+| 4 | The command could not complete. |
+
+The default scan stops at the first failure. A meter reads the whole
+file and reports a nonfinite value in preference to any finite error.
+The `--max-ulps` option accepts exact multiples of 1/8192, including
+`1/2` and `1.5`. Budgets run from zero through $2^{64}-1$ ticks. Above that range a
+meter still supplies a sample that defeats every supported budget.
+
+## Publish a checkable result
+
+With [AnTT installed](../README.md#try-the-proofs), you can check the
+packaged table locally and prove a result for the actual file you
+supplied. AnTT can run this on a machine without the Rattle compiler.
+
+```sh
+python3 -B "$tool" audit "$work/test" --nearest
+python3 -B "$tool" attest "$work/test" "$work/run.f64" "$work/proof"
+python3 -B "$tool" audit "$work/proof"
+```
+
+For the example above, a reader comparing against `best.f64` would
+accept the file for every budget from 2,097,152 through 2,099,645
+ticks. Each of those decisions is wrong. The [attestation](theory/src/Receipt.antt)
+proves both scores and the consequences for every supported budget.
+
+Share the entire proof directory. It contains the candidate, the
+table, a reference, the problem, a receipt and the generated theorem.
+A recipient can review `problem.json` and `src/Lib.antt` and run `audit`
+in a trusted checkout. This reconstructs the proof from the data in a
+fresh project. Attestation currently requires a meter, a complete finite
+candidate and a successful nearest-value check on `best.f64`. The normal
+scan has none of these additional proof costs.
 
 ## Define a test
 
-Here is the [logistic problem](examples/logistic.json).
+The [logistic example](examples/logistic.json) uses absolute and relative
+tolerances together.
 
 ```json
 {
@@ -62,93 +157,52 @@ Here is the [logistic problem](examples/logistic.json).
 }
 ```
 
-Every finite output $x$ for coordinate $i$ at sample $j$ must satisfy
+```sh
+python3 -B "$tool" build oracle/examples/logistic.json "$work/logistic"
+python3 -B oracle/solve_ivp.py "$work/logistic/problem.json" "$work/y.f64"
+python3 -B "$tool" check "$work/logistic" "$work/y.f64" --portable
+```
 
-$$
-\lvert x-y_i(jh)\rvert \le a + r\lvert y_i(jh)\rvert .
-$$
-
-Here $a$ and $r$ are `atol` and `rtol`. The relative term uses the true
-solution. The grid includes $j=0$ and $j=$ `steps`. Times are exact
-rational multiples of `step`, even when your solver rounds them.
-
-* List one equation per variable, in order. Use integer constants,
-  addition, subtraction, products, nonnegative integer powers (`**`)
-  and division by a nonzero constant. Add a state with derivative 1
-  for explicit polynomial time dependence.
-* Use integers or quoted rationals for initial values, step and
-  tolerances. Quoted decimal strings give exact decimal values.
-  The step must be positive. Tolerances are nonnegative. `rtol`
-  defaults to zero.
+* Write one polynomial per state variable. Use integer constants, addition,
+  subtraction, multiplication, division by a nonzero constant and
+  nonnegative integer powers. Use `**` for powers.
+* Give initial values, step and tolerances as integers or quoted rationals.
+  Quoted decimals are exact. The step must be positive. Tolerances
+  are nonnegative. `rtol` defaults to zero.
 * To test a subset of the state, set `"observe": ["x", "v"]` in the
-  [Duffing problem](examples/duffing.json). Only supply those columns,
-  in that order. The proof still handles the full system.
-* Write one row per time, each row a sequence of little-endian IEEE
-  binary64 numbers. Omit headers, times and padding. For NumPy arrays
-  indexed by time then variable, use `values.astype("<f8").tofile(path)`.
-  There is a [complete SciPy adapter](solve_ivp.py).
+  [Duffing problem](examples/duffing.json). Supply just those two
+  columns. The proof still handles the full system.
 
-Other examples include [predator and prey](examples/predator.json),
-[the Euler top](examples/top.json) and [Lorenz](examples/lorenz.json).
+The compiler can refuse a problem. For an unresolved boundary, try
+`--order 20 --bits 224`. A smaller step may help if the contraction
+test fails, but changes the reporting grid. Exact ties can remain
+unresolved. The absolute meter supports targets up to $2^{34}$ in
+magnitude and requires targets below $2^{-15}$ in magnitude to be
+exact ticks. Use `--ulp` for small concentrations and variables crossing
+zero. See the [refusal study](study/README.md#limits).
 
-## Interpret a result
+A proof that a test is impossible gives more information than a compiler
+refusal. At the [Duffing precision target](examples/precision.json)
+of $5\cdot10^{-17}$, AnTT proves that **no binary64 number** is close
+enough to the velocity at $t=5/256$. This is the first of 94 impossible
+samples out of 1,284.
 
-| Exit | Meaning |
-| ---: | --- |
-| 0 | All values pass. |
-| 1 | The first failing value is finite and exceeds the target. |
-| 2 | The first failing value is infinite or NaN. |
-| 3 | The stream has the wrong size. |
-| 4 | The Python command could not complete, for example because the proof was refused. |
+## What to trust
 
-Order is by time, then by column. A failure says nothing about a
-solver's own advertised guarantees unless you have independently shown
-they imply this target. A pass concerns the supplied bytes at the
-requested times. It gives no accuracy guarantee between samples.
+Python proposes a polynomial for each step. AnTT checks its residual,
+a Lipschitz bound in a tube and the error carried from the previous
+step. It constructs a solution and proves uniqueness in the stated
+solution class. The same theorem links sample values to a 16-byte
+table entry and the [Rattle reader's contract](specs/Lib.antt).
 
-Sometimes the test itself asks too much. Build
-[the precision example](examples/precision.json) with an absolute
-tolerance of $5\cdot 10^{-17}$. At $t=5/256$ **no binary64 number**
-is close enough to the true Duffing velocity. The proof identifies
-this as the first impossible sample. There are 94 empty windows out of
-1,284. No choice of integration method can make that output format pass.
+The verified [scan and meter functions](src/main.rt) operate on byte
+slices. The proof assumes they receive the certified table. The
+command line, I/O, file identity, JSON translation and intended model
+remain separate checks. An install extracts a previously checked table.
+The hashes detect accidental changes. Run `audit` before relying on
+an unfamiliar installation. Accuracy is guaranteed only at grid times.
 
-## What the proof checks
-
-1. Python proposes a polynomial for each step. AnTT checks its residual
-   in the differential equation, a local Lipschitz bound and how much
-   error can carry over from the previous step. The [continuation proof](theory/src/Segment.antt)
-   constructs a real solution. [Uniqueness](theory/src/Compile.antt)
-   holds in the [specified solution class](../analysis/src/Flow.antt).
-2. The compiler proposes two 64-bit keys per scalar. AnTT checks both
-   endpoints and the two values immediately outside. The
-   [window theorem](theory/src/Window.antt) proves both directions for
-   every binary64 input, including subnormals and both zeros.
-3. The [Rattle function](src/main.rt) reads two byte slices. Its
-   [contract](specs/Lib.antt) specifies the verdict and index. The
-   [connection to the ODE](theory/src/Verdict.antt) uses that contract
-   and the exact little-endian [serialization](theory/src/Encoding.antt)
-   of the certified table. The application executable never runs an ODE solver.
-
-The compiler can refuse to issue a table. If an endpoint is uncertain,
-try `--order 16` or `--bits 192`. A smaller step may help if the
-contraction test fails, but changes the requested grid. Exact ties can
-remain unresolved. A refusal is different from a proof that a window is empty.
-
-The generated `src/Lib.antt` records the actual mathematical problem.
-Inspect it when using a new model. The JSON translation, the meaning
-of an external solver's bytes, the Python commands and the native file
-I/O are outside the proof. The verified scan assumes it receives exactly
-the bytes of the certified table. The receipt only detects accidental
-changes. To recheck someone else's table, inspect the model and run
-`python3 -B oracle/ode_oracle.py audit DIRECTORY` in a trusted checkout
-before use. Keep the installation unchanged while scanning.
-See [verification assumptions](../VERIFICATION.md) for the kernel,
-compiler and platform boundaries.
-
-## Reproduce the study
-
-The [study](study/README.md) includes actual solver outputs,
-the first failing samples, comparisons against CAPD and instructions
-for replaying the proofs. Run `python3 -B oracle/test.py` for a smaller
-test that also asks the kernel to reject deliberately damaged bounds.
+The [proof guide](../THEOREMS.md#tests-of-external-solvers) gives the
+theorems. See [verification assumptions](../VERIFICATION.md) for the
+kernel and compiler boundaries and the [study](study/README.md) for
+experiments, reference data and replay commands.

@@ -12,12 +12,17 @@ import time
 
 from cases import EXAMPLES, NAMES, OUT, benchmarks, traces, physical, project
 
+from ode_oracle import encoding
 from certificate import digest, manifest, render, verify
 from model import Model, propose
-from ode_oracle import portable, scan
+from ode_oracle import portable, scan, measure as native_score
+from ticks import optimum, portable_score
 
 
 def cases():
+    for label in ("ulp", "meter"):
+        for name in NAMES:
+            yield name, label, Model.load(EXAMPLES / (name + ".json"))
     yield from benchmarks()
     yield physical()
     for name in ("logistic", "predator", "precision"):
@@ -30,14 +35,14 @@ def record_mp(out, driver):
         (out / (name + ".mp.gz")).write_bytes(gzip.compress(data, mtime=0))
 
 
-def compile_one(p, file):
+def compile_one(p, file, meter):
     propose_times = []
     check_times = []
     for repeat in range(3):
         start = time.perf_counter_ns()
-        proposal = propose(p, 12, 144)
+        proposal = propose(p, 12, 144, encoding(meter))
         data = proposal.pack()
-        source = render(p, proposal, data, 144)
+        source = render(p, proposal, data, 144, meter)
         file.write_text(source)
         propose_times.append(time.perf_counter_ns() - start)
         check_times.append(verify(file))
@@ -52,14 +57,15 @@ def compile_one(p, file):
     }
 
 
-def timings(binary, table, trace, reply, count):
+def timings(binary, table, trace, reply, count, meter=False):
+    mode = ["meter"] if meter else []
     run = subprocess.run(
-        [binary, table, trace, str(count)], capture_output=True, text=True
+        [binary, table, trace, *mode, str(count)], capture_output=True, text=True
     )
     label, *rows = run.stdout.splitlines()
     ns = [int(r[3:]) for r in rows if r.startswith("ns ")]
     if (
-        run.returncode != reply[0]
+        run.returncode != (0 if meter else reply[0])
         or label != f"{reply[0]} {reply[1]}"
         or len(ns) != 9
         or min(ns) <= 0
@@ -97,23 +103,39 @@ def measure(out, archive, binary, mp, keep, extend):
             if stem in facts["benchmarks"]:
                 continue
             print("Compiling", stem, flush=True)
-            data, stats = compile_one(p, proof)
-            table = root / "windows.bin"
+            meter = label if label in ("meter", "ulp") else None
+            data, stats = compile_one(p, proof, meter)
+            table = root / ("targets.bin" if meter else "windows.bin")
             table.write_bytes(data)
             if keep:
                 dst = out / stem
                 dst.mkdir(exist_ok=True)
                 manifest(dst).write_bytes(proof.read_bytes())
-                (dst / "windows.bin").write_bytes(data)
+                (dst / table.name).write_bytes(data)
             results = {}
             trace = root / "candidate.f64"
+            if meter:
+                example, best, index, cut = optimum(data)
+                trace.write_bytes(example)
+                if native_score(binary, table, trace) != (best, index):
+                    raise ValueError(f"{name} witness does not attain the lower bound")
+                stats.update(
+                    {
+                        "minimum": best,
+                        "index": index,
+                        "cut": cut,
+                        "witness": digest(example),
+                    }
+                )
+            native = native_score if meter else scan
+            reference = portable_score if meter else portable
             group = {
                 solver: project(p, row) for solver, row in raw.get(name, {}).items()
             }
             for solver, row in group.items():
                 trace.write_bytes(row)
-                result = scan(binary, table, trace)
-                if result != portable(data, row):
+                result = native(binary, table, trace)
+                if result != reference(data, row):
                     raise ValueError(f"scan disagrees for {solver}")
                 results[solver] = result
             if results:
@@ -124,14 +146,20 @@ def measure(out, archive, binary, mp, keep, extend):
                     ("full", "heyoka-f128-32-high"),
                     ("early", "scipy-RK45-4"),
                 ):
+                    if meter and which == "early":
+                        continue
                     trace.write_bytes(group[solver])
                     result = results[solver]
-                    if result[0] != (0 if which == "full" else 1):
+                    if not meter and result[0] != (0 if which == "full" else 1):
                         raise ValueError(f"{which} scan has unexpected outcome")
-                    count = 1_000_000 // result[1] + 1 if which == "full" else 100_000
+                    count = (
+                        1_000_000 // (len(data) // 16) + 1
+                        if which == "full"
+                        else 100_000
+                    )
                     stats[which] = {
                         "solver": solver,
-                        **timings(binary, table, trace, result, count),
+                        **timings(binary, table, trace, result, count, meter),
                     }
             facts["benchmarks"][stem] = stats
             path = out / "timings.json"

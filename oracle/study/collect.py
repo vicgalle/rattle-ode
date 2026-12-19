@@ -20,7 +20,6 @@ import scipy
 from scipy.integrate import solve_ivp
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from model import Model
 from certificate import HERE, digest
 
 METHODS = ("RK23", "RK45", "DOP853", "Radau", "BDF", "LSODA")
@@ -53,6 +52,8 @@ def heyoka_runs(p):
             return fp(q.numerator) / fp(q.denominator)
 
         variables = hy.make_vars(*p.variables)
+        if len(p.variables) == 1:
+            variables = [variables]
         grid = [fp(j) * cast(p.h) for j in range(p.steps + 1)]
 
         def expression(row):
@@ -86,7 +87,9 @@ def heyoka_runs(p):
                 )
 
 
-def archive(folder):
+def archive(folder, extra=False):
+    from problems import SUITE, model
+
     folder.mkdir(parents=True, exist_ok=True)
     records = {
         "python": platform.python_version(),
@@ -103,8 +106,8 @@ def archive(folder):
         )
     )
     raw = bytearray()
-    for name in PROBLEMS:
-        p = Model.load(HERE / "examples" / (name + ".json"))
+    for name in SUITE[len(PROBLEMS) :] if extra else PROBLEMS:
+        p = model(name)
 
         def save(label, data):
             if (
@@ -123,12 +126,13 @@ def archive(folder):
             raw.extend(data)
 
         start = time.perf_counter()
-        k = p.h.denominator.bit_length() - 1
-        exact = states[f"{name}-{k}"]["states"]
-        save(
-            "rattle-rk4",
-            b"".join(struct.pack("<Q", b) for row, _ in exact for b in row),
-        )
+        if not extra:
+            k = p.h.denominator.bit_length() - 1
+            exact = states[f"{name}-{k}"]["states"]
+            save(
+                "rattle-rk4",
+                b"".join(struct.pack("<Q", b) for row, _ in exact for b in row),
+            )
         for label, data in scipy_runs(p):
             save(label, data)
         for label, data in heyoka_runs(p):
@@ -142,4 +146,6 @@ def archive(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    archive(parser.parse_args().folder)
+    parser.add_argument("--extra", action="store_true", help="the other nine models")
+    args = parser.parse_args()
+    archive(args.folder, args.extra)

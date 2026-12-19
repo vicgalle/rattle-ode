@@ -15,7 +15,7 @@ from native.Rat.Dec use T, and_left, and_right, eqb→eq
 from oracle use Bytes, Report
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_field
-from reals.Field.CompleteField use In, rat, 𝟘
+from reals.Field.CompleteField use In, rat, 𝟘, ◌-◌, ◌≤±◌
 from reals.Field.FieldLaws use ≤_refl
 from reals.Field.Size use ≤±-sub_self
 from reals.Rational.Rat use ℚ, 𝟘 as z
@@ -36,6 +36,31 @@ each (suc n) f pass i h =
       | inr prev ↦ each n f (and_right _ _ pass) i prev
     ]
 
+-- A backend for a table must connect its local rational checks to
+-- semantics for all real samples and its byte contract to a global result.
+pub record Format : Type 1 where
+  pub check : ℚ → ℚ → W.Window → Bool
+  pub covers : W.Window → ℝ → Type 0
+  pub prove : (c s : ℚ) (w : W.Window) → T (check c s w) → (y : ℝ) → y - rat c ≤± rat s → covers w y
+  pub report : Bytes → Bytes → ℕ × ℕ → Type 0
+  pub result : Table → ℕ → (ℕ → ℝ) → Bytes → ℕ × ℕ → Type 0
+  pub verify : (t : Table)
+      → 0 < length t
+      → (ref : ℕ → ℝ) → ((i : ℕ) → i < length t → covers (cell t i) (ref i))
+      → (x : Bytes) → BytesOnly x
+      → (out : ℕ × ℕ) → report (pack t) x out
+      → result t (length t) ref x out
+
+abbrev pub windows : ℚ → ℚ → Format
+windows a r = record {
+  check = W.check a r;
+  covers = W.Exact a r;
+  prove = W.prove a r;
+  report = Report;
+  result = λ _. Verdict a r;
+  verify = verified a r;
+}
+
 pub record Benchmark (I : Type 0) : Type 1 where
   pub model : S.Model I
   pub cols : ℕ
@@ -51,16 +76,13 @@ mod _ {I : Type 0} (p : Benchmark I) (table : Table) where
   abbrev pub target : {n : ℕ} → S.Solution p.model n → ℕ → ℝ
   target sol k = sample sol (k / p.cols) (k % p.cols)
 
+mod _ {I : Type 0} (p : Benchmark I) (table : Table) (format : Format) where
   abbrev pub row : ℕ → (I → ℚ) → ℚ → Bool
-  row j x s =
-      all p.cols
-        λ i. W.check p.absolute p.relative (x (p.channel i)) s (cell table (j * p.cols + i))
+  row j x s = all p.cols λ i. format.check (x (p.channel i)) s (cell table (j * p.cols + i))
 
   abbrev Covers : {n : ℕ} → S.Solution p.model n → ℕ → Type 0
   Covers sol j =
-      (i : ℕ)
-      → i < p.cols
-      → W.Exact p.absolute p.relative (cell table (j * p.cols + i)) (sample sol j i)
+      (i : ℕ) → i < p.cols → format.covers (cell table (j * p.cols + i)) (sample p table sol j i)
 
   pub record Through (n : ℕ) (x : I → ℚ) (s : ℚ) : Type 1 where
     pub solution : S.Solution p.model n
@@ -72,9 +94,8 @@ mod _ {I : Type 0} (p : Benchmark I) (table : Table) where
       → T (row n x s)
       → Covers sol n
   here {n} x s sol near ok i h =
-      let test : ℕ → Bool =
-        λ l. W.check p.absolute p.relative (x (p.channel l)) s (cell table (n * p.cols + l)) in
-      W.prove _ _ _ _ _ (each p.cols test ok i h) _ (near (p.channel i))
+      let test : ℕ → Bool = λ l. format.check (x (p.channel l)) s (cell table (n * p.cols + l)) in
+      format.prove _ _ _ (each p.cols test ok i h) _ (near (p.channel i))
 
   pub begin : T (row 0 p.model.initial z) → Through 0 p.model.initial z
   begin ok =
@@ -116,10 +137,13 @@ mod _ {I : Type 0} (p : Benchmark I) (table : Table) where
         → (i : I) → other.path i t ≡ solution.path i t
     pub layout : length table ≡ suc n * p.cols
     pub rows : (other : S.Solution p.model n) (j : ℕ) → j ≤ n → Covers other j
+    pub cells : (other : S.Solution p.model n) (k : ℕ)
+        → k < length table
+        → format.covers (cell table k) (target p table other k)
     pub decide : (other : S.Solution p.model n) (trace : Bytes)
         → BytesOnly trace
-        → (out : ℕ × ℕ) → Report (pack table) trace out
-        → Verdict p.absolute p.relative (suc n * p.cols) (target other) trace out
+        → (out : ℕ × ℕ) → format.report (pack table) trace out
+        → format.result table (suc n * p.cols) (target p table other) trace out
 
   pub issue : {n : ℕ} {x : I → ℚ} {s : ℚ}
       → Through n x s
@@ -136,7 +160,7 @@ mod _ {I : Type 0} (p : Benchmark I) (table : Table) where
           rw (unique other (S.time p.model j) in_time (p.channel i)) (cert.rows j hj i hi) in
       let every : (other : S.Solution p.model n) (k : ℕ)
           → k < length table
-          → W.Exact p.absolute p.relative (cell table k) (target other k) =
+          → format.covers (cell table k) (target p table other k) =
         λ other k hk.
           let j : k / p.cols < suc n = (div-lt_iff_lt-mul p.positive).1 (rw layout at hk) in
           rw (div-add-mod' k p.cols) at
@@ -147,7 +171,8 @@ mod _ {I : Type 0} (p : Benchmark I) (table : Table) where
         unique = unique;
         layout = layout;
         rows = covers;
-        decide = λ other trace valid out r. rw layout at (
-            verified p.absolute p.relative table positive (target other) (every other) trace valid
-              out r);
+        cells = every;
+        decide = λ other trace valid out r.
+            rw layout at
+              (format.verify table positive (target p table other) (every other) trace valid out r);
       }

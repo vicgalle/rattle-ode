@@ -662,3 +662,102 @@ sum of the distances between consecutive Pᵢ. `no_uniform_bound` shows
 why the step size alone is insufficient. For any proposed bound B and
 any positive d, jerk `6 d² (B+1)` gives error `B+1` at one second in
 the unbounded natural-number model.
+
+## Tests of external solvers
+
+An [oracle](oracle/README.md) tests a file from any solver.
+The mathematical object is a polynomial IVP with rational initial
+data and a positive rational step $h$. Each output column names a
+coordinate. Rows include both $t=0$ and $t=Nh$.
+
+### Existence and uniqueness
+
+[Series](oracle/theory/src/Series.antt) constructs a polynomial $P$
+of any degree on $[0,1]$ with the proposed rational endpoints.
+[Segment](oracle/theory/src/Segment.antt) checks it in local time.
+If $a$ bounds the error at the left endpoint and $b$ is the proposed
+new radius, each coordinate must satisfy
+
+$$
+0\le b\le 1/2,\qquad
+k_i\le 1/2,\qquad
+a+k_i b+\left\|h f_i(P)-P_i'\right\|_{1,\mathrm{coeff}}\le b.
+$$
+
+Here $k_i$ bounds the Lipschitz constant of $h f_i$ in the maximum
+norm on a box containing the whole tube. The last norm sums absolute
+coefficients of the **full** residual polynomial. A Picard iteration
+constructs a path in that tube. [Compile.issue](oracle/theory/src/Compile.antt)
+joins the pieces, proves uniqueness in [Flow.IVP](analysis/src/Flow.antt)
+and connects every ordered output cell to its true value. Neither a
+closed form nor a trajectory under test is an input to this theorem.
+
+### Testing a tolerance
+
+[Window.prove](oracle/theory/src/Window.antt) proves that a finite
+binary64 value $x$ is inside the two stored keys precisely when
+$\lvert x-y\rvert\le a+r\lvert y\rvert$ for the exact value $y$.
+The checker proves acceptance at the inner boundaries and strict
+rejection at the neighbours. [Order](oracle/theory/src/Order.antt)
+handles the sign bit, signed zeros and subnormals. [Feasibility](oracle/theory/src/Feasibility.antt)
+either supplies a valid word at every position or proves the first
+position where none exists. [Verdict](oracle/theory/src/Verdict.antt)
+combines the cells with the verified scan's prefix and length checks.
+
+### Measuring error
+
+For exact samples $y_i$, finite candidate values $x_i$ and tick sizes
+$\tau_i$, write
+
+$$
+E(x)=\max_i \frac{\lvert x_i-y_i\rvert}{\tau_i},\qquad
+C(x)=\min(2^{64},\lceil E(x)\rceil).
+$$
+
+[Spacing.units](oracle/theory/src/Spacing.antt) proves either
+$\tau_i=2^{-80}$ or $\tau_i=\operatorname{ulp}(y_i)/8192$.
+The latter uses the binade of the **true** value, with constant
+subnormal spacing at the bottom. In both cases the proof checks the
+units separately from the numerical enclosure.
+
+[Target](oracle/theory/src/Target.antt) proves the floor and ceiling
+of the target in biased tick units. For a candidate, [Point](oracle/theory/src/Point.antt)
+computes the corresponding bracket from the word. Subtracting these
+brackets can overestimate a ceiled difference when both operands are
+fractional. [Ticks.failure](oracle/theory/src/Ticks.antt) rules out this
+ambiguity for every supported budget. When both are fractional, their
+separation already exceeds that budget. [Price.decide](oracle/theory/src/Price.antt)
+handles one word, including nonfinite and very large values.
+
+[Meter.verified](oracle/theory/src/Meter.antt) proves that for every
+$0\le m<2^{64}$ the returned score is at most $m$ exactly when the
+file has the right size, all words are finite and $E(x)\le m$.
+One witness violates every smaller supported budget. This is a
+statement about the quantized maximum. Other samples can lie in the
+same tick interval.
+
+### What can a reference file guarantee?
+
+[Minimum.prove](oracle/theory/src/Minimum.antt) bounds every binary64
+file from below. A gap between adjacent words at a single cell suffices.
+The example file attains that score when it is in range. This property
+allows errors smaller than the maximum in other cells.
+[Rounding.prove](oracle/theory/src/Rounding.antt) optionally proves the
+stronger statement that every reference word is a nearest double,
+with either choice allowed at an exact tie.
+
+[Proxy.exact](oracle/theory/src/Proxy.antt) concerns a test using a
+reference file $r$ with the **same tick sizes**. If $r$ is accurate
+within $m$ ticks, every passing result at budget $k$ passes the other
+test at $k+m$. This works in both directions. Conversely, try $r$
+itself as the candidate at $k=0$. Any such margin must cover its
+true error. So the minimum certified score is also the least uniform
+margin attainable by any binary64 reference, when it is in range.
+
+[Receipt.prove](oracle/theory/src/Receipt.antt) checks a concrete list
+of words. It establishes the byte scanner's postcondition, the true
+score $C$ and the score $R$ measured against a nearest reference.
+Within the supported budgets, $R\le k<C$ gives a false pass and
+$C\le k<R$ gives a false failure. This theorem concerns the encoded
+words. It does not identify their producer or promise a bound between
+grid points. See [the study](oracle/study/README.md) for replays.

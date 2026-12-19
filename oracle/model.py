@@ -187,13 +187,19 @@ def taylor(p, x, order, scale):
     return y, series
 
 
-def advance(p, x, radius, order, scale):
+def advance(p, x, radius, order, scale, pad=None):
     y, curves = taylor(p, x, order, scale)
     # A little spare room keeps the first proposal cheap. The kernel
     # uses the actual radius, which is checked to fit the proposed box.
-    pad = Q(1, 100)
-    box = [sum(map(abs, c)) + pad for c in curves]
-    rates = [p.h * lip(row, box) for row in p.field]
+    norms = [sum(map(abs, c)) for c in curves]
+    # The generous default is excessively pessimistic for trace chemicals.
+    # Retry a tight box before deciding that contraction cannot be proved.
+    pads = (Q(1, 100), Q(1, 10**10)) if pad is None else (pad,)
+    for pad in pads:
+        box = [bound + pad for bound in norms]
+        rates = [p.h * lip(row, box) for row in p.field]
+        if max(rates) <= Q(1, 2):
+            break
     if max(rates) > Q(1, 2):
         raise Unresolved("contraction bound above 1/2, use a smaller step")
     defects = [
@@ -256,7 +262,7 @@ class Proposal:
         return b"".join(struct.pack("<QQ", *w) for w in self.windows)
 
 
-def propose(p, order, bits):
+def propose(p, order, bits, encode=window):
     if order < 2 or bits < 1:
         raise ValueError("use order >= 2 and a positive precision")
     x, s = p.initial, Q(0)
@@ -269,7 +275,7 @@ def propose(p, order, bits):
                 rows.append((x, s, rest))
             for i in p.observe:
                 try:
-                    windows.append(window(p, x[i], s))
+                    windows.append(encode(p, x[i], s))
                 except Unresolved as e:
                     raise Unresolved(f"{p.variables[i]}: {e}") from e
         except Unresolved as e:

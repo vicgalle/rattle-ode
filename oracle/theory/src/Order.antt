@@ -35,17 +35,17 @@ bits b = of_bits binary64 b
 abbrev pub digit : ℕ
 digit = 4503599627370496
 
-abbrev units : ℕ → ℕ → ℕ
+abbrev pub units : ℕ → ℕ → ℕ
 units zero a = a * 2 ^ 0
 units (suc e) a = (digit + a) * 2 ^ e
 
-abbrev exponent : ℕ → ℕ
+abbrev pub exponent : ℕ → ℕ
 exponent b = b % sign / digit
 
-abbrev count : ℕ → ℕ
+abbrev pub count : ℕ → ℕ
 count b = units (exponent b) (b % digit)
 
-abbrev negative : ℕ → Bool
+abbrev pub negative : ℕ → Bool
 negative b = leb sign b
 
 magnitude : (x : Float) (s : Bool) (m : ℕ)
@@ -102,7 +102,7 @@ grows (suc i) a (suc j) b small h tall =
             mul-le-mul_right (2 ^ j) minor)
     ]
 
-order : (x y : ℕ) → x % sign ≤ y % sign → count x ≤ count y
+pub order : (x y : ℕ) → x % sign ≤ y % sign → count x ≤ count y
 order x y h = grows (exponent x) (x % digit) (exponent y) (y % digit) omega omega omega
 
 abbrev pub number : ℕ → ℚ

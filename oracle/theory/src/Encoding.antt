@@ -14,7 +14,7 @@ pub wide : (x : Bytes) → BytesOnly x → (i : ℕ) → word x i ≤ last
 wide x h i = omega only (h i, h (i + 1), h (i + 2), h (i + 2 + 1), h (i + 4), h (i + 4 + 1),
     h (i + 4 + 2), h (i + 4 + 2 + 1))
 
-abbrev octets : ℕ → ℕ → Bytes → Bytes
+abbrev pub octets : ℕ → ℕ → Bytes → Bytes
 octets zero x b = b
 octets (suc n) x b = x % 256 ∷ octets n (x / 256) b
 
@@ -32,7 +32,7 @@ bytes (w ∷ t) = omega only (bytes t)
 abbrev pub cell : Table → ℕ → Window
 cell t i = get_or t i (0, 0)
 
-skip : (n : ℕ) (xs : Bytes) (k : ℕ) → get_or xs (n + k) 0 ≡ get_or (drop n xs) k 0
+pub skip : (n : ℕ) (xs : Bytes) (k : ℕ) → get_or xs (n + k) 0 ≡ get_or (drop n xs) k 0
 skip zero xs k = let e : 0 + k ≡ k = omega in rw e refl
 skip (suc n) [] k = refl
 skip (suc n) (x ∷ xs) k = let e : suc n + k ≡ suc (n + k) = omega in rw e (skip n xs k)

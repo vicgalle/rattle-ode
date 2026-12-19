@@ -1,0 +1,96 @@
+-- How much padding do we need if the exact solution is replaced by a
+-- reference file? For the same per-cell tick sizes, the least padding
+-- for all possible candidate files is exactly the error of the reference.
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌≤◌ as ◌≤n◌
+from RattleFloats.Solve.Real use atom, follows, lin, of_≡, ◌&◌
+from RattleFloats.Value use val
+from conformance.Compile use Benchmark, target
+from conformance.Encoding use BytesOnly, Table, cell
+from conformance.Meter use Meets
+from conformance.Minimum use Optimum
+from conformance.Order use bits
+from conformance.Segment use Solution
+from conformance.Ticks use plus, tick
+from conformance.Verdict use sample
+from conformance.Window use error
+from conformance.Witness use dump
+from native.Nat use zero-add
+from oracle use Bytes, last, level
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, ◌-◌, ◌≤◌
+from reals.Field.Size use abs-≤, ≤±-abs
+from std.Logic use ◌↔◌
+
+abbrev pub read : Bytes → ℕ → ℝ
+read r i = rat (val (bits (sample r i)))
+
+pub record Margin (t : Table) (n : ℕ) (y : ℕ → ℝ) (r : Bytes) (m : ℕ) : Type 0 where
+  pub legal : BytesOnly r
+  pub self : Meets t n (read r) r 0
+  pub to_truth :
+      (x : Bytes) → BytesOnly x → (k : ℕ) → Meets t n (read r) x k → Meets t n y x (k + m)
+  pub to_proxy :
+      (x : Bytes) → BytesOnly x → (k : ℕ) → Meets t n y x k → Meets t n (read r) x (k + m)
+
+mod _ (e r : ℕ) where
+  abbrev v : ℝ
+  v = rat (val (bits r))
+
+  same : error v r ≤ tick e 0
+  same =
+      let a = of_≡ (plus e 0 0) in
+      abs-≤ _ _ (lin a (reify atom) unfold follows in tt, lin a (reify atom) unfold follows in tt)
+
+  mod _ (y : ℝ) (m : ℕ) (h : error y r ≤ tick e m) (x k : ℕ) where
+    forward : error v x ≤ tick e k → error y x ≤ tick e (k + m)
+    forward ok =
+        let a = ≤±-abs (y - v) in
+        let b = ≤±-abs (v - rat (val (bits x))) in
+        rw (plus e k m) (
+          abs-≤ _ _ (lin (a.0 & h & b.0 & ok) (reify atom) unfold follows in tt,
+            lin (a.1 & h & b.1 & ok) (reify atom) unfold follows in tt))
+
+    backward : error y x ≤ tick e k → error v x ≤ tick e (k + m)
+    backward ok =
+        let a = ≤±-abs (y - v) in
+        let b = ≤±-abs (y - rat (val (bits x))) in
+        rw (plus e k m) (
+          abs-≤ _ _ (lin (a.1 & h & b.0 & ok) (reify atom) unfold follows in tt,
+            lin (a.0 & h & b.1 & ok) (reify atom) unfold follows in tt))
+
+mod _ (t : Table) (n : ℕ) (y : ℕ → ℝ) (r : Bytes) (m : ℕ) where
+  pub sufficient : BytesOnly r → Meets t n y r m → Margin t n y r m
+  sufficient bytes good = record {
+    legal = bytes;
+    self = (good.0, λ i h. ((good.1 i h).0, same (level (cell t i)) (sample r i)));
+    to_truth = λ x _ k pass. (pass.0,
+        λ i h. ((pass.1 i h).0,
+          forward (level (cell t i)) (sample r i) (y i) m (good.1 i h).1 (sample x i) k
+            (pass.1 i h).1));
+    to_proxy = λ x _ k pass. (pass.0,
+        λ i h. ((pass.1 i h).0,
+          backward (level (cell t i)) (sample r i) (y i) m (good.1 i h).1 (sample x i) k
+            (pass.1 i h).1));
+  }
+
+  pub necessary : Margin t n y r m → Meets t n y r m
+  necessary h = rw (zero-add m) at (h.to_truth r h.legal 0 h.self)
+
+  pub exact : BytesOnly r → Margin t n y r m ↔ Meets t n y r m
+  exact bytes = (necessary, sufficient bytes)
+
+mod _ {I : Type 0} (p : Benchmark I) (t : Table) (n m : ℕ) (xs : Bytes) where
+  pub record Optimal : Type 1 where
+    pub possible :
+        m ≤n last
+        → (sol : Solution p.model n) → Margin t (suc n * p.cols) (target p t sol) (dump xs) m
+    pub minimal : (sol : Solution p.model n) (r : Bytes) (k : ℕ)
+        → Margin t (suc n * p.cols) (target p t sol) r k
+        → m ≤n k
+
+  pub optimal : Optimum p t n m xs → Optimal
+  optimal best = record {
+    possible = λ fits sol. sufficient _ _ _ _ _ best.bytes (best.attainable fits sol);
+    minimal = λ sol r k h. best.necessary sol r h.legal k (necessary _ _ _ _ _ h);
+  }

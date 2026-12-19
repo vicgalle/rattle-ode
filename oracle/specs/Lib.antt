@@ -1,10 +1,10 @@
 -- Integer-only interpretation of the two little-endian byte streams.
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from native.Bool use eqb, leb
 from native.List use get_or, length
-from std.Bool use Bool, cond, ◌&&◌
+from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.List use List
-from std.Path use ◌≡◌
+from std.Path use refl, ◌≡◌
 
 abbrev pub Bytes : Type 0
 Bytes = List ℕ
@@ -68,3 +68,104 @@ Report t x a =
     × (a.0 ≡ cond (shape t x) (cond (leb (size t) a.1) 0 (test t x a.1)) 3)
     × (a.0 ≡ 0 → a.1 ≡ size t)
     × (a.0 ≡ 3 → a.1 ≡ 0)
+
+-- An error budget is a 64-bit tick count. A tick has size 2^(level-1087).
+-- A scalar costs the least number of ticks it needs, capped at 2^64.
+abbrev pub overflow : ℕ
+overflow = 18446744073709551616
+
+abbrev pub nonfinite : ℕ
+nonfinite = 18446744073709551617
+
+abbrev pub malformed : ℕ
+malformed = 18446744073709551618
+
+abbrev pub bias : ℕ
+bias = 41538374868278621028243970633760768
+
+abbrev pub area : ℕ
+area = 166153499473114484112975882535043072
+
+abbrev pub exp : ℕ → ℕ
+exp b = b % sign / low
+
+abbrev pub mant : ℕ → ℕ
+mant b = cond (eqb (exp b) 0) (b % low) (low + b % low)
+
+abbrev pub power : ℕ → ℕ
+power b = exp b - 1 + 13
+
+abbrev pub shifted : ℕ → ℕ → ℕ
+shifted q d = (q * 2 ^ d % (2 ^ 128)) % bias
+
+abbrev pub fraction : ℕ → ℕ → ℕ × ℕ
+fraction q d = (q / 2 ^ d, (q - 1) / 2 ^ d + 1)
+
+abbrev pub mag : ℕ → ℕ → ℕ × ℕ
+mag p b =
+    let q = mant b in
+    let e = power b in
+    let z = shifted q (e - p) in
+    cond (eqb (b % sign) 0) (0, 0)
+      (cond (leb (e + 53) p) (0, 1) (cond (leb p e) (z, z) (fraction q (p - e))))
+
+abbrev pub translate : Bool → ℕ × ℕ → ℕ × ℕ
+translate neg pair = cond neg (bias - pair.1, bias - pair.0) (bias + pair.0, bias + pair.1)
+
+abbrev pub point : ℕ → ℕ → ℕ × ℕ
+point p b = translate (leb sign b) (mag p b)
+
+abbrev pub join : ℕ × ℕ → ℕ
+join w = w.0 + overflow * w.1
+
+abbrev pub level : ℕ × ℕ → ℕ
+level w = join w / area
+
+abbrev pub decode : ℕ × ℕ → ℕ × ℕ
+decode w = let c = join w % area in (c / 2, c / 2 + c % 2)
+
+abbrev pub distance : ℕ × ℕ → ℕ × ℕ → ℕ
+distance x y = let a = x.1 - y.0 in let b = y.1 - x.0 in cond (leb a b) b a
+
+abbrev pub cap : ℕ → ℕ
+cap d = cond (leb d last) d overflow
+
+abbrev pub price : ℕ × ℕ → ℕ → ℕ
+price w b =
+    cond (leb 2047 (exp b)) nonfinite
+      (cond (leb (level w + 63) (power b)) overflow (cap (distance (point (level w) b) (decode w))))
+
+abbrev pub cost : Bytes → Bytes → ℕ → ℕ
+cost t x i = price (limits t i) (word x (8 * i))
+
+pub record Best (t x : Bytes) (n v j : ℕ) : Type 0 where
+  pub index : j < n
+  pub witness : cost t x j ≡ v
+  pub maximum : (i : ℕ) → i < n → cost t x i ≤ v
+
+pub start : (t x : Bytes) → Best t x 1 (cost t x 0) 0
+start t x = record {
+  index = omega;
+  witness = refl;
+  maximum = λ i h. let e : i ≡ 0 = omega in rw e omega;
+}
+
+pub keep : (t x : Bytes) (n v j : ℕ) → Best t x n v j → cost t x n ≤ v → Best t x (n + 1) v j
+keep t x n v j h d = record {
+  index = omega only h.index;
+  witness = h.witness;
+  maximum = λ i k. grind_qf only (h.maximum i, d, k);
+}
+
+pub improve :
+    (t x : Bytes) (n v j : ℕ) → Best t x n v j → v < cost t x n → Best t x (n + 1) (cost t x n) n
+improve t x n v j h d = record {
+  index = omega;
+  witness = refl;
+  maximum = λ i k. grind_qf only (h.maximum i, d, k);
+}
+
+abbrev pub Measurement : Bytes → Bytes → ℕ × ℕ → Type 0
+Measurement t x out =
+    (shape t x ≡ true → Best t x (size t) out.0 out.1)
+    × (shape t x ≡ false → out.0 ≡ malformed × out.1 ≡ 0)

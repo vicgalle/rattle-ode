@@ -1,0 +1,82 @@
+-- One portable theorem for a submitted trajectory. Its exact sample score,
+-- the score against a nearest binary64 reference, and all budgets on which
+-- they disagree are consequences of the raw words and the IVP certificate.
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌<◌, ◌≤◌
+use conformance.Against as A
+from conformance.Compile use Benchmark, Oracle, target
+from conformance.Encoding use BytesOnly, Table, cell, pack
+from conformance.Gauge use meter
+from conformance.Meter use Meets, Reading
+from conformance.Proxy use read
+from conformance.Rounding use Rounded
+from conformance.Segment use Solution
+from conformance.Ticks use mono
+from conformance.Trace use replay
+from conformance.Verdict use sample
+from conformance.Witness use check, dump, legal, size
+from native.Bool use eqb
+from native.Rat.Dec use T
+from oracle use Bytes, Measurement, last, level, overflow, price
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.FieldLaws use ≤_trans
+from std.Logic use ◌↔◌
+
+mod _ {I : Type 0} (p : Benchmark I) (t : Table) (n : ℕ) (rs xs : Bytes) (m j a : ℕ) where
+  abbrev count : ℕ
+  count = suc n * p.cols
+
+  abbrev reference : ℕ → Type 0
+  reference = Meets t count (read (dump rs)) (dump xs)
+
+  abbrev truth : Solution p.model n → ℕ → Type 0
+  truth sol = Meets t count (target p t sol) (dump xs)
+
+  pub record Certified : Type 1 where
+    pub bytes : BytesOnly (dump xs)
+    pub report : Measurement (pack t) (dump xs) (m, j)
+    pub reading : (sol : Solution p.model n) → Reading t count (target p t sol) (dump xs) (m, j)
+    pub nearest : Rounded p t n rs
+    pub against : (k : ℕ) → (a ≤ k) ↔ reference k
+    pub false_pass : (sol : Solution p.model n) (k : ℕ)
+        → k ≤ last
+        → a ≤ k
+        → k < m
+        → reference k × (truth sol k → ⊥)
+    pub false_fail : (sol : Solution p.model n) (k : ℕ)
+        → k ≤ last
+        → m ≤ k
+        → k < a
+        → truth sol k × (reference k → ⊥)
+
+  pub prove :
+      Oracle p t meter n
+      → Rounded p t n rs
+      → (i : ℕ) → m ≤ overflow
+      → j < count
+      → i < count
+      → T (check t xs m)
+      → T (eqb (price (cell t j) (sample (dump xs) j)) m)
+      → T (A.check t rs xs a)
+      → T (A.fail t rs xs a i)
+      → Certified
+  prove cert near i fits index index' top at_price upper lower =
+      let ok = replay p t n cert xs m j top index at_price in
+      let result = λ (sol : Solution p.model n). cert.decide sol (dump xs) (legal xs) (m, j) ok in
+      let good = result cert.solution in
+      let hi : (k : ℕ) → a ≤ k → reference k = λ k above. (rw cert.layout at (size t xs m top),
+        λ l bounded. (good.finite fits l bounded,
+          ≤_trans _ _ _ (A.upper t rs xs a upper l (rw cert.layout bounded))
+            (mono (level (cell t l)) a k above))) in
+      let lo : (k : ℕ) → reference k → a ≤ k =
+        λ k pass. A.least t rs xs a i (rw cert.layout index') lower k (rw cert.layout pass) in
+      record {
+        bytes = legal xs;
+        report = ok;
+        reading = result;
+        nearest = near;
+        against = λ k. (hi k, lo k);
+        false_pass = λ sol k limit enough too_small.
+            (hi k enough, λ pass. omega only (too_small, ((result sol).answer k limit).1 pass));
+        false_fail = λ sol k limit enough too_small.
+            (((result sol).answer k limit).0 enough, λ pass. omega only (too_small, lo k pass));
+      }

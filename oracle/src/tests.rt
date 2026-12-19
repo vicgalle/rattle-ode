@@ -1,5 +1,5 @@
 //! Native tests of the exact byte interface, including special values.
-use crate::{key, scan, word};
+use crate::{key, meter, price, scan, word};
 
 #[test]
 #[partial]
@@ -41,4 +41,51 @@ fn bad_sizes() {
     assert_eq!(scan(&[0; 15], &[0; 8]), (3, 0));
     assert_eq!(scan(&[0; 16], &[0; 7]), (3, 0));
     assert_eq!(scan(&[0; 16], &[0; 9]), (3, 0));
+}
+
+#[test]
+#[partial]
+fn tick_distances() {
+    let zero = (0, 9074753249151549440);
+    assert_eq!(price(zero, 9223372036854775808), 0);
+    // The least subnormals cost one tick relative to zero.
+    assert_eq!(price(zero, 1), 1);
+    assert_eq!(price(zero, 9223372036854775809), 1);
+    let finest = (0, 4503599627370496);
+    assert_eq!(price(finest, 1), 8192);
+    assert_eq!(price(finest, 9223372036854775809), 8192);
+    let tick = 943u64 << 52;
+    assert_eq!(price(zero, tick - 1), 1);
+    assert_eq!(price(zero, tick), 1);
+    assert_eq!(price(zero, tick + 1), 2);
+    assert_eq!(price(zero, 995u64 << 52), 4503599627370496);
+    assert_eq!(price(zero, 1007u64 << 52), 18446744073709551616);
+    assert_eq!(price(zero, 1069u64 << 52), 18446744073709551616);
+    assert_eq!(price(zero, 18446744073709551615), 18446744073709551617);
+    // Target strictly between 1 and 1 + 2^-80. The nearest number
+    // above it differs by strictly less than 2^28 ticks.
+    let one = (1, 9074753249151680512);
+    let x = 1023u64 << 52;
+    assert_eq!(price(one, x), 1);
+    assert_eq!(price(one, x + 1), 268435456);
+    assert_eq!(price(one, x - 1), 134217729);
+}
+
+#[test]
+#[partial]
+fn worst_sample() {
+    let zero = 167399650719162842743823201654055895040u128;
+    let mut table = Vec::new();
+    table.extend_from_slice(&zero.to_le_bytes());
+    table.extend_from_slice(&(zero - 6).to_le_bytes());
+    table.extend_from_slice(&(zero + 4).to_le_bytes());
+    let mut words = [0u8; 24];
+    assert_eq!(meter(&table, &words), (3, 1));
+    words[23] = 127;
+    words[22] = 239;
+    assert_eq!(meter(&table, &words), (18446744073709551616, 2));
+    words[22] = 240;
+    assert_eq!(meter(&table, &words), (18446744073709551617, 2));
+    assert_eq!(meter(&[], &[]), (18446744073709551618, 0));
+    assert_eq!(meter(&table, &[0; 23]), (18446744073709551618, 0));
 }

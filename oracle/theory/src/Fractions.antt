@@ -1,0 +1,37 @@
+-- When two denominators divide a common power of two, multiplying them
+-- needlessly inflates the next convolution. Use their least common multiple
+-- and check the candidate by cross multiplication.
+from Prim.Native.Nat use pred, ◌*◌, ◌+◌, ◌/◌
+from native.Gcd use euclid
+from native.Rat use Cosingl-prop, ind, mk, sound, ℚ, ◌+◌ as ◌+q◌
+from native.Rat.Dec use T, eqb, eqb→eq
+from native.Rat.Frac use Frac, add, cross, frac
+from std.Bool use Bool, false, true
+from std.Path use Cosingl, refl, ◌≡◌
+
+abbrev pub propose : Frac → Frac → Frac
+propose a b =
+    let g = euclid b.den a.den b.den in
+    let u = b.den / g in
+    let v = a.den / g in
+    frac (a.plus * u + b.plus * v) (a.minus * u + b.minus * v) (pred (a.den * u))
+
+abbrev pub pick :
+    (x y : Frac) (ok : Bool) → (T ok → T (eqb (cross x y) (cross y x))) → Cosingl (mk y)
+pick x y true h = (mk x, sound (eqb→eq _ _ (h tt)))
+pick x y false h = (mk y, refl)
+
+abbrev pub checked : (x y : Frac) → Cosingl (mk y)
+checked x y = pick x y (eqb (cross x y) (cross y x)) λ a. a
+
+abbrev pub add_checked : (x y : ℚ) → Cosingl (x +q y)
+unfolding ℚ ◌+q◌
+add_checked x y =
+    ind (λ a. Cosingl-prop (a +q y))
+      (λ a. ind (λ b. Cosingl-prop (mk a +q b)) (λ b. checked (propose a b) (add a b)) y) x
+
+abbrev pub plus : ℚ → ℚ → ℚ
+plus a b = (add_checked a b).0
+
+pub exact : (a b : ℚ) → plus a b ≡ a +q b
+exact a b = (add_checked a b).1

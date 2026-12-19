@@ -1,0 +1,37 @@
+-- Replay a claimed reading on a concrete word list. This proof checks the
+-- same postcondition as the Rattle function, without trusting a transcript.
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌<◌, ◌≤◌
+from conformance.Compile use Benchmark, Oracle
+from conformance.Encoding use Table, bytes, cell, loaded, pack
+from conformance.Gauge use meter
+from conformance.Verdict use sample
+from conformance.Witness use check, costs, dump, size as width
+from native.Bool use eqb
+from native.List use length
+from native.Rat.Dec use T, eqb→eq
+from oracle use Best, Bytes, Measurement, limits, price, size
+from std.Path use subst, sym, ◌≡◌
+
+mod _ {I : Type 0} (p : Benchmark I) (t : Table) (n : ℕ) (cert : Oracle p t meter n) (xs : Bytes)
+    (m j : ℕ) where
+  pub replay :
+      T (check t xs m)
+      → j < suc n * p.cols
+      → T (eqb (price (cell t j) (sample (dump xs) j)) m)
+      → Measurement (pack t) (dump xs) (m, j)
+  replay ok inside paid =
+      let count : size (pack t) ≡ length t = omega only (bytes t) in
+      let index : j < length t = rw cert.layout inside in
+      let read : (i : ℕ) → i < length t → limits (pack t) i ≡ cell t i = λ i small.
+        let bounds = (cert.cells cert.solution i small).fits in
+        loaded t i small bounds.0 bounds.1 in
+      let best : Best (pack t) (dump xs) (length t) m j = record {
+        index = index;
+        witness =
+            subst (λ w. price w (sample (dump xs) j) ≡ m) (sym (read j index)) (eqb→eq _ _ paid);
+        maximum = λ i small.
+            subst (λ w. price w (sample (dump xs) i) ≤ m) (sym (read i small))
+              (costs t xs m ok i small);
+      } in
+      (λ _. rw count best,
+        λ bad. absurd (grind_qf only (bytes t, count, width t xs m ok, index, bad)))

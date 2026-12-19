@@ -1,0 +1,97 @@
+-- Brackets in units of 2^(e-1087). Integer comparisons decide every u64
+-- budget if close inputs cannot both have fractional ticks.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌ as ◌+n◌, ◌-◌ as ◌-n◌, ◌<◌ as ◌<n◌, ◌^◌, ◌≤◌ as ◌≤n◌
+from RattleFloats.Proofs.Fractions use //_mono, add-//
+from RattleFloats.Proofs.Real use rat-add, rat_mono
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌
+from conformance.Window use Window, shift
+from native.Nat use add-mul, mul-le-mul_right
+from oracle use bias, distance, last, low
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use abs, rat, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.Size use abs-≤, ≤±-abs
+from reals.Rational.Rat use ℚ, ◌//◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+abbrev pub scale : ℕ
+scale = 2 ^ 1087
+
+abbrev pub stride : ℕ → ℕ
+stride e = 2 ^ e
+
+mod _ (e : ℕ) where
+  abbrev pub qtick : ℕ → ℚ
+  qtick n = (n * stride e) // scale
+
+  abbrev pub tick : ℕ → ℝ
+  tick n = rat (qtick n)
+
+  pub plus : (a b : ℕ) → tick (a +n b) ≡ tick a + tick b
+  plus a b = ap rat (ap (λ t. t // scale) (add-mul a b (stride e)) ∙ add-// _ _ scale) ∙ rat-add _ _
+
+  pub mono : (a b : ℕ) → a ≤n b → tick a ≤ tick b
+  mono a b h = rat_mono _ _ (//_mono _ _ scale (mul-le-mul_right (stride e) h))
+
+  pub sum : (a b c : ℕ) → a +n b ≤n c → tick a + tick b ≤ tick c
+  sum a b c h = rw (plus a b) at (mono (a +n b) c h)
+
+  pub part : (a b c : ℕ) → a ≤n b +n c → tick a ≤ tick b + tick c
+  part a b c h = rw (plus b c) at (mono a (b +n c) h)
+
+  pub three : (a b c : ℕ) → a +n b +n 1 ≤n c → tick a + tick b + tick 1 ≤ tick c
+  three a b c h = rw (plus a b) at (sum (a +n b) 1 c h)
+
+  pub record Box (w : Window) (x : ℝ) : Type 0 where
+    pub lower : tick w.0 ≤ x
+    pub upper : x ≤ tick w.1
+    pub left : x < tick w.0 + tick 1
+    pub right : tick w.1 < x + tick 1
+
+  abbrev pub Local : Window → Type 0
+  Local w = (w.0 ≡ w.1) ⊎ ((13 <n e) × (bias -n low ≤n w.0) × (w.1 ≤n bias +n low))
+
+abbrev pub gap : ℕ
+gap = 36893488147419103232
+
+abbrev pub Separated : ℕ → Window → Type 0
+Separated e w = (e ≤n 13) ⊎ (w.0 ≡ w.1) ⊎ ((w.1 ≤n bias -n gap) ⊎ (bias +n gap ≤n w.0))
+
+abbrev pub offset : ℕ → ℝ → ℝ
+offset e x = tick e bias + x
+
+abbrev pub Beyond : Window → Window → ℕ → Type 0
+Beyond p q m = (p.0 +n m +n 1 ≤n q.0) ⊎ (p.1 +n m +n 1 ≤n q.1)
+
+mod _ (e : ℕ) (p q : Window) (x y : ℝ) (u : Box e p (offset e x)) (v : Box e q (offset e y))
+    (m : ℕ) where
+  pub success : distance p q ≤n m → abs (y - x) ≤ tick e m
+  success h =
+      let a = part e q.1 p.0 m grind_qf in
+      let b = part e p.1 q.0 m grind_qf in
+      abs-≤ _ _ (lin (u.upper & v.lower & b) (reify atom) unfold follows in tt,
+        lin (u.lower & v.upper & a) (reify atom) unfold follows in tt)
+
+  pub distant : Beyond p q m → x + tick e m < y
+  distant (inl left) =
+      let z = three e p.0 m q.0 left in
+      shift _ _ _ _ u.left (lin (z & v.lower) (reify atom) unfold follows in tt)
+  distant (inr right) =
+      let z = three e p.1 m q.1 right in
+      shift _ _ _ _ v.right (lin (z & u.upper) (reify atom) unfold follows in tt)
+
+mod _ (e : ℕ) (p q : Window) (x y : ℝ) (u : Box e p (offset e x)) (v : Box e q (offset e y))
+    (m : ℕ) where
+  pub failure : Local e p → Separated e q → m ≤n last → m <n distance p q → tick e m < abs (y - x)
+  failure small far size h =
+      let split : Beyond p q m ⊎ Beyond q p m = grind_qf in
+      let bounds = ≤±-abs (y - x) in
+      elim split [
+        | inl a ↦
+            shift _ _ _ _ (distant e p q x y u v m a)
+              (lin bounds.1 (reify atom) unfold follows in tt)
+        | inr b ↦
+            shift _ _ _ _ (distant e q p y x v u m b)
+              (lin bounds.0 (reify atom) unfold follows in tt)
+      ]

@@ -1,0 +1,659 @@
+{
+  "top": {
+    "problem": {
+      "variables": [
+        "x",
+        "y",
+        "z"
+      ],
+      "initial": [
+        "3/5",
+        "-4/5",
+        "3/5"
+      ],
+      "field": [
+        "-y*z",
+        "z*x",
+        "-x*y"
+      ],
+      "step": "1/256",
+      "steps": 512,
+      "atol": "1e-9",
+      "rtol": 0
+    },
+    "tables": {
+      "fixed": {
+        "bits": 144,
+        "order": 12,
+        "proof": "f06d5e95e766895428aad118b6db05e92dabe8025b7c8dd651197b7995b1fcaa",
+        "table": "908b0ce46e342d45c465756e6c8d3d69e34421892b1daec8b89ee3e6e7774950",
+        "table_bytes": 24624,
+        "offset": 0
+      },
+      "absolute": {
+        "bits": 144,
+        "order": 12,
+        "proof": "022e5bcac4a27c0c54bc15148b9841fcac732414d77c9ebec31b4d7d74ac58df",
+        "table": "65cff264f83846f8d5664b36215b116c5df17dff3be46cdf994e42982d5bcdd8",
+        "table_bytes": 24624,
+        "minimum": 67069953,
+        "example": "639d5e51bad7d912d729d72287de0b232e1a068469fa23ed097a1185b7f9139e",
+        "offset": 24624
+      },
+      "ulp": {
+        "bits": 144,
+        "order": 12,
+        "proof": "8fe0e83c4976b0b2ef6408e75c37ee53336ca8870d9b8df50e4df32aeaa798df",
+        "table": "616eca3f546f130faca7bf32406f69baf140f76d8d0a77501f52afa7be1e18a2",
+        "table_bytes": 24624,
+        "minimum": 4095,
+        "example": "639d5e51bad7d912d729d72287de0b232e1a068469fa23ed097a1185b7f9139e",
+        "offset": 49248
+      }
+    }
+  },
+  "lorenz": {
+    "problem": {
+      "variables": [
+        "x",
+        "y",
+        "z"
+      ],
+      "initial": [
+        1,
+        1,
+        1
+      ],
+      "field": [
+        "10*(y-x)",
+        "28*x-y-x*z",
+        "x*y-8*z/3"
+      ],
+      "step": "1/4096",
+      "steps": 512,
+      "atol": "1e-9",
+      "rtol": 0
+    },
+    "tables": {
+      "fixed": {
+        "bits": 96,
+        "order": 8,
+        "proof": "2042c6a19d8a03dd6dcb52b03d99715c7e6becd55cedb488cfc3b3c3905b8425",
+        "table": "0f096265071178875a82702d82b1279a2a9568ebb8ab7d07814f1ccbe4f82094",
+        "table_bytes": 24624,
+        "offset": 73872
+      },
+      "absolute": {
+        "bits": 144,
+        "order": 12,
+        "proof": "3f7ce7a65424cfbc32fe3e492feced17ba7ca7dfc1b12675fa19f314be097a2e",
+        "table": "818d1e2b2b9cf2b9a92cd7992f4ec4f2276589ccf22e3fd93d6c1cf9768bc33e",
+        "table_bytes": 24624,
+        "minimum": 529682025,
+        "example": "34b790bdc0cf2f124b89cfc41f0ca693cadbce88622ad454aa2b5ea1aa51dae1",
+        "offset": 98496
+      },
+      "ulp": {
+        "bits": 144,
+        "order": 12,
+        "proof": "c187b7f5dcfff8f4d594575d62c444e06cf5bd9fa6a88550c79151688aaa7205",
+        "table": "fd6e7ce63b4526b83d001a69713642b1f5fcf3a35ff5b1478a88f67ab04176b9",
+        "table_bytes": 24624,
+        "minimum": 4096,
+        "example": "34b790bdc0cf2f124b89cfc41f0ca693cadbce88622ad454aa2b5ea1aa51dae1",
+        "offset": 123120
+      }
+    }
+  },
+  "duffing": {
+    "problem": {
+      "variables": [
+        "x",
+        "v",
+        "c",
+        "s"
+      ],
+      "initial": [
+        -1,
+        1,
+        1,
+        0
+      ],
+      "field": [
+        "v",
+        "x-x**3-v/5+3*c/10",
+        "-6*s/5",
+        "6*c/5"
+      ],
+      "step": "1/256",
+      "steps": 320,
+      "atol": "1e-9",
+      "rtol": 0
+    },
+    "tables": {
+      "fixed": {
+        "bits": 144,
+        "order": 12,
+        "proof": "7e4725dbc1b142009ebc6b12bc9d41ee7e05c1f04bcd500e21477583d2c9f77c",
+        "table": "e559dadc77e002bfc331275c770a13fc6e18740e78de03b580d8348b0ff267b2",
+        "table_bytes": 20544,
+        "offset": 147744
+      },
+      "absolute": {
+        "bits": 144,
+        "order": 12,
+        "proof": "a44efcfccd399dc9c47e8d08b79d42cc41d19c6796d5a235d31436373b6907d3",
+        "table": "7cab8de11e223b66adbd1c9585532da8aa69433683d3e599165cb4a920d104e6",
+        "table_bytes": 20544,
+        "minimum": 106415108,
+        "example": "2328b09acf9a84076c273fd7e61975953fc01863fc088843d98aeafedde74ec5",
+        "offset": 168288
+      },
+      "ulp": {
+        "bits": 144,
+        "order": 12,
+        "proof": "69c23cf6f1812fb542bb7e5f46dcb8c211ff891d59006857220ca915f65f375e",
+        "table": "708a487ef0399150c452d2b3239d89a96f8b1f6760fa5f0cd2fd6bc52a89e110",
+        "table_bytes": 20544,
+        "minimum": 4095,
+        "example": "2328b09acf9a84076c273fd7e61975953fc01863fc088843d98aeafedde74ec5",
+        "offset": 188832
+      }
+    }
+  },
+  "logistic": {
+    "problem": {
+      "variables": [
+        "y"
+      ],
+      "initial": [
+        "1/4"
+      ],
+      "field": [
+        "y*(1-y)"
+      ],
+      "step": "1/32",
+      "steps": 32,
+      "atol": "1e-9",
+      "rtol": 0
+    },
+    "tables": {
+      "fixed": {
+        "bits": 144,
+        "order": 12,
+        "proof": "511296f777f4cb43417990f960d0e84807393afb56c5dc4820782bf53102cbd6",
+        "table": "16ed77e0235366f9ef22f651233af117ca84af58a8177c430ac52dd0cba510cd",
+        "table_bytes": 528,
+        "offset": 209376
+      },
+      "absolute": {
+        "bits": 192,
+        "order": 16,
+        "proof": "7be0cc11d2d5dfb5518c031073c13d69338241d7729a911cb9e59009a72ec2e9",
+        "table": "005ffb920d54097fb389dfa754b3f6d491feec620c8d215b2ad235f5aff0f63e",
+        "table_bytes": 528,
+        "minimum": 33486502,
+        "example": "f1fdb7c9ad87219dc6980f547a8e57ac95af716599c626f3eeee851aacc5b8c1",
+        "offset": 209904
+      },
+      "ulp": {
+        "bits": 144,
+        "order": 12,
+        "proof": "a035e30a7866d324528bc4b77fc39550718105ac777ada6084bc892214193b51",
+        "table": "45d0a4b67bc8f0180ebb4c63a027462c074119dcae0493a2e833778a08908251",
+        "table_bytes": 528,
+        "minimum": 4088,
+        "example": "f1fdb7c9ad87219dc6980f547a8e57ac95af716599c626f3eeee851aacc5b8c1",
+        "offset": 210432
+      }
+    }
+  },
+  "predator": {
+    "problem": {
+      "variables": [
+        "prey",
+        "predator"
+      ],
+      "initial": [
+        2,
+        "1/2"
+      ],
+      "field": [
+        "prey*(1-predator)",
+        "predator*(prey-1)"
+      ],
+      "step": "1/64",
+      "steps": 64,
+      "atol": "1e-9",
+      "rtol": 0
+    },
+    "tables": {
+      "fixed": {
+        "bits": 144,
+        "order": 12,
+        "proof": "4108070de4e4796e3de58068e395e80d7d16c826c54ed8e5d77e88604f97e729",
+        "table": "7897ed4c5d0e3755a31528d7ee43cc38db75d0c9cff9f3ea49c293141ae44b7d",
+        "table_bytes": 2080,
+        "offset": 210960
+      },
+      "absolute": {
+        "bits": 192,
+        "order": 16,
+        "proof": "7e8b3e8f319411f67654d33e8f2b59721494e8f37031ef84730c174c4e738395",
+        "table": "bce7330940a026427d2e606e2267ca76bd6c77b4ad33cfb5f0077c012a0cb5a2",
+        "table_bytes": 2080,
+        "minimum": 254609883,
+        "example": "bbcd9e8eb63329e5fefa8d67ac6ccff3a044a08aae1c5f700fed0e55e9f36c87",
+        "offset": 213040
+      },
+      "ulp": {
+        "bits": 192,
+        "order": 16,
+        "proof": "ee8b5f28290f5ed67e87ee439f83756682765c8dca6f1576b4cd41ac76893197",
+        "table": "754354902bb46dd6c4eb35f4c4304157a37fe665cd3e3cda2d641c6acd90b59c",
+        "table_bytes": 2080,
+        "minimum": 3978,
+        "example": "bbcd9e8eb63329e5fefa8d67ac6ccff3a044a08aae1c5f700fed0e55e9f36c87",
+        "offset": 215120
+      }
+    }
+  },
+  "vdp": {
+    "problem": {
+      "variables": [
+        "x",
+        "v"
+      ],
+      "initial": [
+        2,
+        0
+      ],
+      "field": [
+        "v",
+        "1000*(1-x**2)*v-x"
+      ],
+      "step": "1/65536",
+      "steps": 256,
+      "atol": "1e-9",
+      "rtol": 0
+    },
+    "tables": {
+      "fixed": {
+        "bits": 192,
+        "order": 16,
+        "proof": "354838a561467a091a84d539a5e21483177415fc40b7d26d7168e1911544b2d9",
+        "table": "dc89dd33dd47141f9a4b2f511864e4283735a885c7361566e3b2361dd92ab0e4",
+        "table_bytes": 8224,
+        "offset": 217200
+      },
+      "ulp": {
+        "bits": 192,
+        "order": 16,
+        "proof": "b3b3115c7f2b0e14fcdd6987833411ccdcaf4955371bfac0a665bf26080ae91e",
+        "table": "0f98d40b26675ed6556dc7877709e9dd5897e830e8a4fa634657fc455929c634",
+        "table_bytes": 8224,
+        "minimum": 4081,
+        "example": "3bdc3046de5961700301183afe57233183f2205ea4f01c6d118c9b79b166513a",
+        "offset": 225424
+      }
+    }
+  },
+  "robertson": {
+    "problem": {
+      "variables": [
+        "a",
+        "b",
+        "c"
+      ],
+      "initial": [
+        1,
+        0,
+        0
+      ],
+      "field": [
+        "-a/25+10000*b*c",
+        "a/25-10000*b*c-30000000*b**2",
+        "30000000*b**2"
+      ],
+      "step": "1/65536",
+      "steps": 256,
+      "atol": "1e-9",
+      "rtol": 0
+    },
+    "tables": {
+      "fixed": {
+        "bits": 144,
+        "order": 12,
+        "proof": "b94689588d729aacf1ae07ce5b0b1cc23392a835a59dd23bf4200846ac1205e2",
+        "table": "687df4a9ca13ba863db12f982663f40b8af7c83618e2ab44d3dd421f96f77c74",
+        "table_bytes": 12336,
+        "offset": 233648
+      },
+      "ulp": {
+        "bits": 192,
+        "order": 16,
+        "proof": "6b77b309e0b496d7d684d4a74cf627ec00fc48a7917858ab080a9d5de880a2fe",
+        "table": "22c16707eee0b127f862e1e05cf221bb3eeaf362510eb4f7ac8e9145b9dde2e5",
+        "table_bytes": 12336,
+        "minimum": 4083,
+        "example": "e64ba5b32bda0ee0ba159936404b7c8caad80822e17eaab055676f1ed1a22a0e",
+        "offset": 245984
+      }
+    }
+  },
+  "sir": {
+    "problem": {
+      "variables": [
+        "s",
+        "i",
+        "r"
+      ],
+      "initial": [
+        "999/1000",
+        "1/1000",
+        0
+      ],
+      "field": [
+        "-3*s*i/10",
+        "3*s*i/10-i/10",
+        "i/10"
+      ],
+      "step": "1/16",
+      "steps": 256,
+      "atol": "1e-9",
+      "rtol": 0
+    },
+    "tables": {
+      "fixed": {
+        "bits": 144,
+        "order": 12,
+        "proof": "acbb0760840baa085a103e334a512acc6e03ad3238c2d0726329e83d37c7a9bc",
+        "table": "20ef58d68dd43258a2e33d07a9210b6f466fb2bccb5b91f79a5df163d0fe512b",
+        "table_bytes": 12336,
+        "offset": 258320
+      },
+      "ulp": {
+        "bits": 144,
+        "order": 12,
+        "proof": "2e065c1dbba7e9b29cbf16cb5d906dab00356f0ce2cdae042bea0fbc6963f124",
+        "table": "da361069493bcb941a66c44af53dcec07ad1af9fd39043504102a7712f4404df",
+        "table_bytes": 12336,
+        "minimum": 4096,
+        "example": "7f829f354b66e5ee1fe98a33209c492a0cb1e3c8f4f1aca3940ad8f942279a28",
+        "offset": 270656
+      }
+    }
+  },
+  "kepler": {
+    "problem": {
+      "variables": [
+        "x",
+        "y",
+        "u",
+        "v",
+        "q"
+      ],
+      "initial": [
+        "2/5",
+        0,
+        0,
+        2,
+        "5/2"
+      ],
+      "field": [
+        "u",
+        "v",
+        "-q**3*x",
+        "-q**3*y",
+        "-q**3*(x*u+y*v)"
+      ],
+      "step": "1/1024",
+      "steps": 256,
+      "atol": "1e-9",
+      "rtol": 0
+    },
+    "tables": {
+      "fixed": {
+        "bits": 144,
+        "order": 12,
+        "proof": "b16fde2529c34f6f9b60af51ff9cda5f2069428e9040efe9de5785847146641b",
+        "table": "73d4ffb03244f8a295ae4321d12dc2f21c6f94fb9c758c435fd36001a291f2b9",
+        "table_bytes": 20560,
+        "offset": 282992
+      },
+      "absolute": {
+        "bits": 192,
+        "order": 16,
+        "proof": "86a313563e7bdd5dea323bd73fa169bf01dc3964dd313cdeb9e4c329f615d590",
+        "table": "df918940efe2385553e7818881117e6a5d00c6f1696f5daa019c2d5127daaaaa",
+        "table_bytes": 20560,
+        "minimum": 267600827,
+        "example": "53e6119424e897aca27c292042c145c5b49fd9e7782ed7bac626862237ca85b1",
+        "offset": 303552
+      },
+      "ulp": {
+        "bits": 144,
+        "order": 12,
+        "proof": "65464e863e662e5cd1f375ae032fa85744d43af7635246cd1edc3beb6a901244",
+        "table": "e92c6679b2b549ad76872c2b65fc3cc92a4c5df0a785876f6d79b7956e64facf",
+        "table_bytes": 20560,
+        "minimum": 4093,
+        "example": "53e6119424e897aca27c292042c145c5b49fd9e7782ed7bac626862237ca85b1",
+        "offset": 324112
+      }
+    }
+  },
+  "pendulum": {
+    "problem": {
+      "variables": [
+        "s",
+        "c",
+        "v"
+      ],
+      "initial": [
+        "3/5",
+        "4/5",
+        0
+      ],
+      "field": [
+        "c*v",
+        "-s*v",
+        "-s"
+      ],
+      "step": "1/64",
+      "steps": 256,
+      "atol": "1e-9",
+      "rtol": 0
+    },
+    "tables": {
+      "fixed": {
+        "bits": 144,
+        "order": 12,
+        "proof": "01d5b1458272cf80cce9830a03960cd7f549c898f7f7d23a3a324c04e48484b2",
+        "table": "8fc2a300ccb7c09bd07e84d50fa55a95de5814516c72a8a75d16ffbecafd7751",
+        "table_bytes": 12336,
+        "offset": 344672
+      },
+      "absolute": {
+        "bits": 192,
+        "order": 16,
+        "proof": "b20e2ef3a4e249e549bd1a4de2d48d42a3319eb10ea58122f019455c94b9cdd1",
+        "table": "14da65fd28ca2b76ed28b7742f3a10b0b09cff48f26ca51fc1a7da35e93cabaa",
+        "table_bytes": 12336,
+        "minimum": 67029980,
+        "example": "abef5aa5c89c2a9307476cc1832e366408dbe9e15fe07d1f6635dd77313a3b7e",
+        "offset": 357008
+      },
+      "ulp": {
+        "bits": 144,
+        "order": 12,
+        "proof": "58dfefd43c42ad94343abd3d95a05f37603cc2036ec0da1704114a26b14e7959",
+        "table": "511aa62a6aa458677c1827580041b318bb622c09c56617cb9ef170de004905a2",
+        "table_bytes": 12336,
+        "minimum": 4096,
+        "example": "abef5aa5c89c2a9307476cc1832e366408dbe9e15fe07d1f6635dd77313a3b7e",
+        "offset": 369344
+      }
+    }
+  },
+  "henon": {
+    "problem": {
+      "variables": [
+        "x",
+        "y",
+        "u",
+        "v"
+      ],
+      "initial": [
+        0,
+        "1/10",
+        "2/5",
+        "1/5"
+      ],
+      "field": [
+        "u",
+        "v",
+        "-x-2*x*y",
+        "-y-x**2+y**2"
+      ],
+      "step": "1/64",
+      "steps": 256,
+      "atol": "1e-9",
+      "rtol": 0
+    },
+    "tables": {
+      "fixed": {
+        "bits": 144,
+        "order": 12,
+        "proof": "0829e5f40a52b21db0f28be7fad02a8e846d0dbcc8f46eaaa6fca7028429b5f9",
+        "table": "6368cde849ecb04734f03bb642a09010eab8448e2c7ecd45e797c8abe7f0a190",
+        "table_bytes": 16448,
+        "offset": 381680
+      },
+      "absolute": {
+        "bits": 192,
+        "order": 16,
+        "proof": "be056f23e16e4a9b2730ffb5377987471b04863fec7ed4755dca7599b365de63",
+        "table": "0838c6b3c071814d064a1208d02f13e4f5fdc97cd5bde19521ffb3d173f1c3f4",
+        "table_bytes": 16448,
+        "minimum": 33549001,
+        "example": "e15d8059fe35f19bcb7a1a43badb3a6ab1b653abd175c86597242e9677da9b6f",
+        "offset": 398128
+      },
+      "ulp": {
+        "bits": 144,
+        "order": 12,
+        "proof": "12b5723b697a1bed90d60864c6576dd3ab197c659c96ab2033cfddc36d059054",
+        "table": "6cf1d9d51a001992ffb5db65ea37384398ca6da73c8190b7c85643b88683860a",
+        "table_bytes": 16448,
+        "minimum": 4096,
+        "example": "e15d8059fe35f19bcb7a1a43badb3a6ab1b653abd175c86597242e9677da9b6f",
+        "offset": 414576
+      }
+    }
+  },
+  "brusselator": {
+    "problem": {
+      "variables": [
+        "u0",
+        "u1",
+        "u2",
+        "u3",
+        "u4",
+        "u5",
+        "u6",
+        "u7",
+        "u8",
+        "u9",
+        "v0",
+        "v1",
+        "v2",
+        "v3",
+        "v4",
+        "v5",
+        "v6",
+        "v7",
+        "v8",
+        "v9"
+      ],
+      "initial": [
+        "9/8",
+        "8/9",
+        "11/10",
+        "10/11",
+        "13/12",
+        "12/13",
+        "15/14",
+        "14/15",
+        "17/16",
+        "16/17",
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "field": [
+        "1+u0**2*v0-4*u0+u9-2*u0+u1",
+        "1+u1**2*v1-4*u1+u0-2*u1+u2",
+        "1+u2**2*v2-4*u2+u1-2*u2+u3",
+        "1+u3**2*v3-4*u3+u2-2*u3+u4",
+        "1+u4**2*v4-4*u4+u3-2*u4+u5",
+        "1+u5**2*v5-4*u5+u4-2*u5+u6",
+        "1+u6**2*v6-4*u6+u5-2*u6+u7",
+        "1+u7**2*v7-4*u7+u6-2*u7+u8",
+        "1+u8**2*v8-4*u8+u7-2*u8+u9",
+        "1+u9**2*v9-4*u9+u8-2*u9+u0",
+        "3*u0-u0**2*v0+v9-2*v0+v1",
+        "3*u1-u1**2*v1+v0-2*v1+v2",
+        "3*u2-u2**2*v2+v1-2*v2+v3",
+        "3*u3-u3**2*v3+v2-2*v3+v4",
+        "3*u4-u4**2*v4+v3-2*v4+v5",
+        "3*u5-u5**2*v5+v4-2*v5+v6",
+        "3*u6-u6**2*v6+v5-2*v6+v7",
+        "3*u7-u7**2*v7+v6-2*v7+v8",
+        "3*u8-u8**2*v8+v7-2*v8+v9",
+        "3*u9-u9**2*v9+v8-2*v9+v0"
+      ],
+      "step": "1/128",
+      "steps": 128,
+      "atol": "1e-9",
+      "rtol": 0
+    },
+    "tables": {
+      "fixed": {
+        "bits": 144,
+        "order": 12,
+        "proof": "661d2992851ae128ef265f23e469174100134a897259ab7988b956a646af8be6",
+        "table": "cb32aaa3c61bdf19ac4dc9a8a3e57c42cad2a0a6687a6fb48e77b4ff960db349",
+        "table_bytes": 41280,
+        "offset": 431024
+      },
+      "absolute": {
+        "bits": 192,
+        "order": 16,
+        "proof": "a932a2c39b7bac66042c4d6182a136dcc97acdf1b8d30cb1b52719f148bb80a0",
+        "table": "0cc646389c9105fb18b8238ab9f12cdcdf2ab4c63e83c049961dd527fdbc8d5a",
+        "table_bytes": 41280,
+        "minimum": 268321332,
+        "example": "8f69a2438aaf02007031a86754aec4ee177dbe92b5dbe8f7398acc3913f0b5aa",
+        "offset": 472304
+      },
+      "ulp": {
+        "bits": 192,
+        "order": 16,
+        "proof": "d0e8041d19f65a3226c70d03373d4c8fdfd0526ebc0e860735a2d054b2f3252e",
+        "table": "b65f57dd1a443b41bd35bd133b15f15abea5993b6170f04701e1f63de79e62ff",
+        "table_bytes": 41280,
+        "minimum": 4096,
+        "example": "8f69a2438aaf02007031a86754aec4ee177dbe92b5dbe8f7398acc3913f0b5aa",
+        "offset": 513584
+      }
+    }
+  }
+}

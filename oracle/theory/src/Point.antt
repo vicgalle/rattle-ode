@@ -1,0 +1,107 @@
+-- Interpret the clipped native decoder as a bracket for the real
+-- value of the binary64 input, including both zeros and subnormals.
+from Prim.Native.Nat use ℕ, ◌*◌ as ◌*n◌, ◌+◌ as ◌+n◌, ◌-◌ as ◌-n◌, ◌<◌ as ◌<n◌, ◌^◌, ◌≤◌ as ◌≤n◌
+from RattleFloats.Proofs.Fractions use //_le_iff, //_mono, //_same, add-//
+from RattleFloats.Proofs.Real use rat-add, rat_mono
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring
+from RattleFloats.Value use signed, val
+from conformance.Magnitude use Bracket, Small, beyond, brackets, scaled
+from conformance.Order use bits, count, exact, negative, normal
+from conformance.Ticks use Box, Local, offset, plus, scale, stride, tick
+from conformance.Window use Window, shift
+from native.Nat use add-mul, one-mul
+from oracle use bias, key, last, mag, point, power, translate
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use neg, operations, rat, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use rat-lt
+from reals.Field.RatField use rat-neg, ℚ_field
+from reals.Rational.Rat use ℚ, ◌//◌
+from std.Bool use Bool, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+abbrev unit : ℕ → ℚ
+unit n = n // scale
+
+denom : (b : ℕ) → count b // (2 ^ 1074) ≡ unit (scaled b)
+denom b = //_same _ _ _ _ omega omega omega
+
+inc : (x p : ℕ) → rat {R = ℝ} (unit x) + tick p 1 ≡ rat (unit (x +n stride p))
+inc x p =
+    let step = ap (λ k. k // scale) (sym (one-mul (stride p))) in
+    sym (ap rat (add-// x (stride p) scale) ∙ rat-add _ _ ∙ ap (λ f. rat (unit x) + rat f) step)
+
+box : (p : ℕ) (w : Window) (x : ℕ) → Bracket w x (stride p) → Box p w (rat (unit x))
+box p w x h = record {
+  lower = rat_mono _ _ (//_mono _ _ _ h.lower);
+  upper = rat_mono _ _ (//_mono _ _ _ h.upper);
+  left = rw (← plus p w.0 1) (
+      (rat-lt ℝ _ _).0 λ bad. absurd (
+        omega only ((//_le_iff ((w.0 +n 1) *n stride p) scale x scale omega omega).0 bad,
+          add-mul w.0 1 (stride p), h.left)));
+  right = rw (inc x p) (
+      (rat-lt ℝ _ _).0 λ bad. absurd (
+        omega only
+          ((//_le_iff (x +n stride p) scale (w.1 *n stride p) scale omega omega).0 bad, h.right)));
+}
+
+negate : (x : ℚ) → rat (signed true x) ≡ neg {R = ℝ} (rat x)
+negate x = unfold operations ℚ_field in rat-neg ℝ x
+
+move : (p : ℕ) (s : Bool) (x : ℚ) (w : Window)
+    → Box p w (rat x)
+    → Small p w
+    → Box p (translate s w) (offset p (rat (signed s x))) × Local p (translate s w)
+move p false x w b h =
+    let l = plus p bias w.0 in
+    let r = plus p bias w.1 in
+    (record {
+      lower = rw l (lin b.lower (reify atom) unfold follows in tt);
+      upper = rw r (lin b.upper (reify atom) unfold follows in tt);
+      left = shift _ _ _ _ b.left (rw l (lin b.lower (reify atom) unfold follows in tt));
+      right = shift _ _ _ _ b.right (rw r (lin b.upper (reify atom) unfold follows in tt));
+    },
+      omega only h)
+move p true x w b h =
+    let minus : (n : ℕ) → n <n bias → tick p (bias -n n) ≡ tick p bias - tick p n = λ n k.
+      let eq : (bias -n n) +n n ≡ bias = omega in
+      let same = sym (plus p (bias -n n) n) ∙ ap (tick p) eq in
+      sym (ap (λ t. t - tick p n) (sym same) ∙ ring (reify atom) unfold alike in tt) in
+    let l = minus w.0 h.0 in
+    let r = minus w.1 h.1 in
+    rw (negate x)
+      (record {
+        lower = rw r (lin b.upper (reify atom) unfold follows in tt);
+        upper = rw l (lin b.lower (reify atom) unfold follows in tt);
+        left = shift _ _ _ _ b.right (rw r (lin b.upper (reify atom) unfold follows in tt));
+        right = shift _ _ _ _ b.left (rw l (lin b.lower (reify atom) unfold follows in tt));
+      },
+        omega only h)
+
+pub enclose : (p b : ℕ)
+    → b ≤n last
+    → normal (key b)
+    → power b <n p +n 63
+    → Box p (point p b) (offset p (rat (val (bits b)))) × Local p (point p b)
+enclose p b safe ok small =
+    let h = brackets p b small in
+    rw ((exact b safe ok).1, denom b)
+      (move p (negative b) (unit (scaled b)) (mag p b) (box p _ _ h.0) h.1)
+
+pub huge : (p b : ℕ)
+    → b ≤n last
+    → normal (key b)
+    → p +n 63 ≤n power b
+    → (offset p (rat (val (bits b))) ≤ tick p 0)
+      ⊎ (tick p (bias +n bias) ≤ offset p (rat (val (bits b))))
+huge p b safe ok big =
+    let h : tick p bias ≤ rat (unit (scaled b)) = rat_mono _ _ (//_mono _ _ _ (beyond p b big)) in
+    let zero : tick p 0 ≡ rat {R = ℝ} (0 // 1) = ap rat (//_same _ _ _ _ omega omega omega) in
+    let s : (negative b ≡ true) ⊎ (negative b ≡ false) = grind_qf in
+    rw ((exact b safe ok).1, denom b)
+      (elim s [
+        | inl neg ↦
+            rw (neg, negate (unit (scaled b)), zero) (inl (lin h (reify atom) unfold follows in tt))
+        | inr pos ↦ rw (pos, plus p bias bias) (inr (lin h (reify atom) unfold follows in tt))
+      ])

@@ -80,6 +80,111 @@ pub fn scan(table: &[u8], trace: &[u8]) -> (u8, usize)
     (0, n)
 }
 
+// The low 117 bits hold two tick boundaries. The remaining 11
+// select a power of two for this coordinate. The smallest tick is
+// one 8192nd of the subnormal spacing. The bias is 2^115.
+#[inline(always)]
+fn mag(p: u64, b: u64) -> (u128, u128)
+    requires { p < 2048 }
+    requires { specs.power b < p + 63 }
+    ensures { result ≡ specs.mag p b }
+    ensures { result.0 < specs.bias }
+    ensures { result.1 < specs.bias }
+{
+    let raw = b % 9223372036854775808;
+    if raw == 0 {
+        return (0, 0);
+    }
+    let top = raw / 4503599627370496;
+    let e = if top == 0 { 13 } else { top + 12 };
+    if e + 53 <= p {
+        return (0, 1);
+    }
+    let m = b % 4503599627370496;
+    let q = if top == 0 { m } else { m + 4503599627370496 };
+    if e < p {
+        return ((q >> (p - e)) as u128, ((q - 1) >> (p - e)) as u128 + 1);
+    }
+    let z = ((q as u128) << (e - p)) % 41538374868278621028243970633760768;
+    (z, z)
+}
+
+#[inline(always)]
+fn point(p: u64, b: u64) -> (u128, u128)
+    requires { p < 2048 }
+    requires { specs.power b < p + 63 }
+    ensures { result ≡ specs.point p b }
+{
+    let bias = 41538374868278621028243970633760768u128;
+    let (a, c) = mag(p, b);
+    if b >= 9223372036854775808 {
+        (bias - c, bias - a)
+    } else {
+        (bias + a, bias + c)
+    }
+}
+
+#[inline(always)]
+fn distance(x: (u128, u128), y: (u128, u128)) -> u128
+    ensures { result ≡ specs.distance x y }
+{
+    let a = x.1.saturating_sub(y.0);
+    let b = y.1.saturating_sub(x.0);
+    if a <= b { b } else { a }
+}
+
+#[inline(always)]
+fn price(w: (u64, u64), b: u64) -> u128
+    ensures { result ≡ specs.price w b }
+{
+    let e = (b % 9223372036854775808) / 4503599627370496;
+    if e >= 2047 {
+        return 18446744073709551617;
+    }
+    let packed = w.0 as u128 + 18446744073709551616 * w.1 as u128;
+    let p = (packed / 166153499473114484112975882535043072) as u64;
+    let power = if e == 0 { 13 } else { e + 12 };
+    if power >= p + 63 {
+        return 18446744073709551616;
+    }
+    let c = packed % 166153499473114484112975882535043072;
+    let d = distance(point(p, b), (c / 2, c / 2 + c % 2));
+    if d <= 18446744073709551615 { d } else { 18446744073709551616 }
+}
+
+#[inline(always)]
+fn cost(table: &[u8], trace: &[u8], i: usize) -> u128
+    requires { 16 * i + 16 ≤ length table.now }
+    requires { 8 * i + 8 ≤ length trace.now }
+    ensures { result ≡ specs.cost table.now trace.now i }
+{
+    let w = (word(table, 16 * i), word(table, 16 * i + 8));
+    price(w, word(trace, 8 * i))
+}
+
+/// Least passing budget in table ticks, and a witness.
+/// 2^64 means out of range, 2^64+1 nonfinite, 2^64+2 bad lengths.
+pub fn meter(table: &[u8], trace: &[u8]) -> (u128, usize)
+    ensures { specs.Measurement table.now trace.now result }
+{
+    let n = table.len() / 16;
+    if n == 0 || table.len() != 16 * n || trace.len() != 8 * n {
+        return (18446744073709551618, 0);
+    }
+    let mut best = cost(table, trace, 0);
+    let mut index = 0;
+    let mut i = 1;
+    'measure: while i < n {
+        let v = cost(table, trace, i);
+        if best < v {
+            best = v;
+            index = i;
+        }
+        i += 1;
+    }
+    (best, index)
+}
+
 #[partial]
 #[unconfined]
 fn main() -> u8 {
@@ -88,9 +193,25 @@ fn main() -> u8 {
     let mut trace = Vec::new();
     File::open(&args.next().unwrap()).unwrap().read_to_end(&mut table).unwrap();
     File::open(&args.next().unwrap()).unwrap().read_to_end(&mut trace).unwrap();
+    let mode = args.next();
+    if mode.as_deref() == Some("meter") {
+        let (ticks, j) = meter(&table, &trace);
+        println!("{} {}", ticks, j);
+        if let Some(count) = args.next() {
+            let runs: u32 = count.parse().unwrap();
+            for _ in 0..9 {
+                let start = Instant::now();
+                for _ in 0..runs {
+                    black_box(meter(black_box(&table), black_box(&trace)));
+                }
+                println!("ns {}", start.elapsed().as_nanos());
+            }
+        }
+        return 0;
+    }
     let (status, i) = scan(&table, &trace);
     println!("{} {}", status, i);
-    if let Some(count) = args.next() {
+    if let Some(count) = mode {
         let runs: u32 = count.parse().unwrap();
         for _ in 0..9 {
             let start = Instant::now();

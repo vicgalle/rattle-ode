@@ -1,0 +1,13 @@
+name,order,bits,padding,mode,steps,ok,failure,axis,status
+robertson,8,96,1/10000000000,fixed,256,0,1,b,boundary undecided
+robertson,8,96,1/10000000000,absolute,256,0,1,a,unresolved tick boundary
+robertson,8,96,1/10000000000,ulp,256,0,1,b,unresolved tick boundary
+robertson,12,144,1/10000000000,fixed,256,256,,,complete
+robertson,12,144,1/10000000000,absolute,256,0,1,b,nonintegral tick too near zero
+robertson,12,144,1/10000000000,ulp,256,0,1,c,unresolved tick boundary
+robertson,16,192,1/10000000000,fixed,256,256,,,complete
+robertson,16,192,1/10000000000,absolute,256,0,1,b,nonintegral tick too near zero
+robertson,16,192,1/10000000000,ulp,256,256,,,complete
+robertson,20,224,1/10000000000,fixed,256,256,,,complete
+robertson,20,224,1/10000000000,absolute,256,0,1,b,nonintegral tick too near zero
+robertson,20,224,1/10000000000,ulp,256,256,,,complete

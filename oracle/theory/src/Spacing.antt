@@ -1,0 +1,107 @@
+-- The exponent is certified against the true solution, going all the
+-- way down to a single bin for zero, subnormals and the first binade.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌ as ◌+n◌, ◌<◌ as ◌<n◌, ◌^◌, ◌≤◌ as ◌≤n◌
+from RattleFloats.Proofs.Fractions use //_same
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌
+from conformance.Compile use Benchmark, Oracle, target
+from conformance.Encoding use Table, cell
+from conformance.Gauge use meter
+from conformance.Segment use Solution
+from conformance.Target use Target
+from conformance.Ticks use gap, part, plus, sum, tick
+from conformance.Window use Window, shift
+from native.Bool use eqb, leb
+from native.List use length
+from native.Rat.Dec use T, and_left, and_right, eqb→eq
+from oracle use bias, decode, level
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use abs, neg, rat, ◌<◌, ◌≤◌
+from reals.Field.Size use ≤±-abs
+from reals.Field.Strict use max-<
+from reals.Rational.Rat use ◌//◌
+from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, ◌≡◌
+
+abbrev twice : ℕ
+twice = gap +n gap
+
+-- A spacing of 2^(e-1074) is the binary64 ulp in the bin
+-- [2^52 spacings,2^53 spacings). The lower edge at e=0 is zero.
+pub record Binade (e : ℕ) (y : ℝ) : Type 1 where
+  pub valid : e ≤n 2045
+  pub bottom : 0 <n e → tick e gap ≤ abs y
+  pub top : abs y < tick e twice
+  pub ulp : tick e 8192 ≡ rat ((2 ^ e) // (2 ^ 1074))
+
+abbrev pub Scale : Bool → ℕ → ℝ → Type 1
+Scale false e y = (k : ℕ) → tick e k ≡ rat (k // (2 ^ 80))
+Scale true e y = Binade e y
+
+abbrev local : Window → Bool
+local w =
+    let l = (decode w).0 in
+    let r = (decode w).1 in
+    (leb (level w) 2045 && (eqb (level w) 0 || (leb (r +n gap) bias || leb (bias +n gap) l)))
+    && (leb (suc bias) (r +n twice) && leb (suc l) (bias +n twice))
+
+abbrev check : Bool → Window → Bool
+check false w = eqb (level w) 1007
+check true w = local w
+
+yes : (b : Bool) → T b → b ≡ true
+yes true h = refl
+yes false h = absurd h
+
+pub calibrate : (u : Bool) (w : Window) (y : ℝ) → Target w y → T (check u w) → Scale u (level w) y
+calibrate false w y t h =
+    let eq = eqb→eq (level w) 1007 h in rw eq λ k. ap rat (//_same _ _ _ _ omega omega omega)
+calibrate true w y t h =
+    let ok = yes (local w) h in
+    let e = level w in
+    let a = (decode w).0 in
+    let b = (decode w).1 in
+    let upper = rw (plus e a 1) at (part e (a +n 1) bias twice (grind_qf only ok)) in
+    let bottom = rw (plus e bias 1) at (part e (bias +n 1) b twice (grind_qf only ok)) in
+    let bound = ≤±-abs y in
+    record {
+      valid = grind_qf only ok;
+      bottom = λ nonzero.
+          let cases : (b +n gap ≤n bias) ⊎ (bias +n gap ≤n a) = grind_qf only (nonzero, ok) in
+          elim cases [
+            | inl below ↦
+                lin (sum e b gap bias below & t.box.upper & bound.0) (reify atom)
+                  unfold follows in tt
+            | inr above ↦
+                lin (sum e bias gap a above & t.box.lower & bound.1) (reify atom)
+                  unfold follows in tt
+          ];
+      top =
+          max-< y (neg y) _ (shift _ _ _ _ t.box.left (lin upper (reify atom) unfold follows in tt))
+            (shift _ _ _ _ t.box.right (lin bottom (reify atom) unfold follows in tt));
+      ulp = ap rat (//_same _ _ _ _ omega omega omega);
+    }
+
+abbrev pub calibrated : Bool → Table → Bool
+calibrated u [] = true
+calibrated u (w ∷ t) = check u w && calibrated u t
+
+each :
+    (u : Bool) (t : Table) → T (calibrated u t) → (i : ℕ) → i <n length t → T (check u (cell t i))
+each u [] h i small = absurd omega
+each u (w ∷ t) h zero small = and_left _ _ h
+each u (w ∷ t) h (suc i) small = each u t (and_right (check u w) _ h) i omega
+
+mod _ {I : Type 0} (p : Benchmark I) (t : Table) (n : ℕ) (u : Bool) where
+  abbrev pub Units : Type 1
+  Units =
+      (sol : Solution p.model n) (i : ℕ)
+      → i <n suc n * p.cols
+      → Scale u (level (cell t i)) (target p t sol i)
+
+  pub units : Oracle p t meter n → T (calibrated u t) → Units
+  units cert checked sol i h =
+      let inside : i <n length t = rw cert.layout h in
+      calibrate u _ _ (cert.cells sol i inside) (each u t checked i inside)

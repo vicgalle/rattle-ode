@@ -2,7 +2,7 @@
 -- integrator cannot help. This statement quantifies over all words.
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
 from RattleFloats.Value use IsFinite
-from conformance.Compile use Benchmark, Oracle, sample
+from conformance.Compile use Benchmark, Oracle, sample, windows
 from conformance.Encoding use Table, cell
 from conformance.Order use back, bits, finite, raw
 from conformance.Segment use Solution
@@ -52,7 +52,8 @@ prior t (suc n) h i hi =
       | inr prev ↦ prior t n (and_right _ _ h) i prev
     ]
 
-mod _ {I : Type 0} (p : Benchmark I) (t : Table) (n : ℕ) (oracle : Oracle p t n) where
+mod _ {I : Type 0} (p : Benchmark I) (t : Table) (n : ℕ)
+    (oracle : Oracle p t (windows p.absolute p.relative) n) where
   pub feasible :
       T (possible_prefix t (suc n * p.cols))
       → (sol : Solution p.model n) (j : ℕ) → j ≤ℕ n

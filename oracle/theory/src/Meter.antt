@@ -1,0 +1,121 @@
+-- The returned integer answers every scaled tolerance query on this
+-- grid. A single witness rules out all smaller budgets simultaneously.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌<◌ as ◌<n◌, ◌≤◌ as ◌≤n◌
+from RattleFloats.Value use IsFinite
+from conformance.Encoding use BytesOnly, Table, bytes, cell, loaded, pack, wide
+from conformance.Order use bits
+from conformance.Price use Decision, decide
+from conformance.Target use Target
+from conformance.Ticks use tick
+from conformance.Verdict use sample
+from conformance.Window use error
+from native.List use length
+from oracle use Best, Bytes, Measurement, last, level, limits, malformed, nonfinite, overflow, size
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use not-≤_of_<
+from std.Logic use inl, inr, ◌↔◌, ◌≢◌, ◌⊎◌
+from std.Path use subst, ◌≡◌
+
+abbrev pub Meets : Table → ℕ → (ℕ → ℝ) → Bytes → ℕ → Type 0
+Meets t n ref x m =
+    (length x ≡ 8 * n)
+    × ((i : ℕ)
+        → i <n n
+        → IsFinite (bits (sample x i)) × (error (ref i) (sample x i) ≤ tick (level (cell t i)) m))
+
+pub record Reading (t : Table) (n : ℕ) (ref : ℕ → ℝ) (x : Bytes) (out : ℕ × ℕ) : Type 0 where
+  pub code : out.0 ≤n malformed
+  pub bad_length : (out.0 ≡ malformed) ↔ (length x ≢ 8 * n)
+  pub invalid : out.0 ≡ nonfinite → (out.1 <n n) × (IsFinite (bits (sample x out.1)) → ⊥)
+  pub finite : out.0 ≤n overflow → (i : ℕ) → i <n n → IsFinite (bits (sample x i))
+  pub answer : (m : ℕ) → m ≤n last → (out.0 ≤n m) ↔ Meets t n ref x m
+  pub witness :
+      out.0 ≤n overflow
+      → (out.1 <n n)
+        × ((m : ℕ)
+            → m ≤n last
+            → m <n out.0
+            → tick (level (cell t out.1)) m < error (ref out.1) (sample x out.1))
+
+mod _ (t : Table) (positive : 0 <n length t) (ref : ℕ → ℝ)
+    (correct : (i : ℕ) → i <n length t → Target (cell t i) (ref i)) (x : Bytes) (b : BytesOnly x)
+    (out : ℕ × ℕ) (report : Measurement (pack t) x out) where
+  abbrev n : ℕ
+  n = length t
+
+  test : (i : ℕ) → i <n n → Decision (limits (pack t) i) (ref i) (sample x i)
+  test i h =
+      let f = correct i h in rw (loaded t i h f.fits.0 f.fits.1) (decide _ _ f _ (wide x b (8 * i)))
+
+  reads : (i : ℕ) → i <n n → limits (pack t) i ≡ cell t i
+  reads i h = loaded t i h (correct i h).fits.0 (correct i h).fits.1
+
+  count : size (pack t) ≡ n
+  count = omega only (bytes t)
+
+  good : length x ≡ 8 * n → Best (pack t) x n out.0 out.1
+  good len = rw count at (report.0 (grind_qf only (count, positive, bytes t, len)))
+
+  bad : length x ≢ 8 * n → out.0 ≡ malformed
+  bad len = (report.1 (grind_qf only (count, len))).0
+
+  correct_size : out.0 ≤n nonfinite → length x ≡ 8 * n
+  correct_size h = grind_qf only (h, bad)
+
+  valid : out.0 ≤n overflow → (i : ℕ) → i <n n → IsFinite (bits (sample x i))
+  valid h i k =
+      let best = good (correct_size omega) in (test i k).finite (omega only (best.maximum i k, h))
+
+  fits : length x ≡ 8 * n → out.0 ≤n nonfinite
+  fits len = let best = good len in omega only (best.witness, (test _ best.index).bound)
+
+  witness :
+      out.0 ≤n overflow
+      → (out.1 <n n)
+        × ((m : ℕ)
+            → m ≤n last
+            → m <n out.0
+            → tick (level (cell t out.1)) m < error (ref out.1) (sample x out.1))
+  witness h =
+      let best = good (correct_size omega) in
+      (best.index,
+        λ m size exceeded.
+          subst (λ w. tick (level w) m < error (ref out.1) (sample x out.1)) (reads _ best.index)
+            ((test _ best.index).reject m size (omega only (best.witness, exceeded))
+              (omega only (best.witness, h))))
+
+  invalid : out.0 ≡ nonfinite → (out.1 <n n) × (IsFinite (bits (sample x out.1)) → ⊥)
+  invalid h =
+      let best = good (correct_size omega) in
+      (best.index, (test _ best.index).invalid (omega only (best.witness, h)))
+
+  pub verified : Reading t n ref x out
+  verified = record {
+    code = grind_qf only (bad, fits);
+    bad_length = (grind_qf only fits, bad);
+    invalid = invalid;
+    finite = valid;
+    witness = witness;
+    answer = λ m size.
+        (λ h.
+            let len = correct_size omega in
+            let best = good len in
+            (len,
+              λ i k. (valid omega i k,
+                subst (λ w. error (ref i) (sample x i) ≤ tick (level w) m) (reads i k)
+                  ((test i k).accept m size (omega only (best.maximum i k, h))))),
+          λ pass.
+            let split : (out.0 ≡ nonfinite) ⊎ (out.0 ≤n overflow) = omega only (fits pass.0) in
+            elim split [
+              | inl bad ↦ absurd ((invalid bad).1 (pass.1 _ (invalid bad).0).0)
+              | inr ok ↦
+                  let res = witness ok in
+                  let result : (out.0 ≤n m) ⊎ (m <n out.0) = omega in
+                  elim result [
+                    | inl enough ↦ enough
+                    | inr wrong ↦ absurd (not-≤_of_< _ _ (res.1 m size wrong) (pass.1 _ res.0).1)
+                  ]
+            ]);
+  }

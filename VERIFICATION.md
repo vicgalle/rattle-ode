@@ -70,11 +70,20 @@ For the driven Duffing oscillator, follow these definitions.
 The [oracle](oracle/README.md) has two independent inputs. The first
 must be the exact byte serialization of a certified table. The other
 can be any list of bytes. [The theorem](oracle/theory/src/Compile.antt)
-applies to any result satisfying the [scan contract](oracle/specs/Lib.antt),
-including malformed input lengths, nonfinite data and the first finite
-value outside the tolerance. The Rattle build checks that contract.
+applies to any result satisfying the [byte contracts](oracle/specs/Lib.antt).
+The Rattle build checks the total scan and meter functions against
+those contracts. Both handle malformed input lengths and nonfinite
+values. The scan identifies the first failure. The meter returns a
+score for all supported budgets and a witness.
 The theorem uses the same specification file under a standalone AnTT
 project name. It does not import a proof about the compiled process.
+
+The [optional attestation](oracle/theory/src/Receipt.antt) additionally
+proves an individual result on a particular list of candidate words.
+This proof constructs the meter postcondition directly and checks the
+comparison against a nearest binary64 reference. It needs no assumption
+about what the native program printed. The typed words still have to
+correspond to the file you meant to test.
 
 The formal problem is the generated AnTT model. Check the translation
 from the chosen field, coefficients, time grid and output order.
@@ -90,6 +99,7 @@ Follow the [setup](README.md#try-the-proofs). From this library directory run
 
 ```sh
 python3 -B tools/check.py --all
+python3 -B oracle/test.py
 ```
 
 This regenerates the proposed certificate sources for comparison, checks
@@ -98,6 +108,8 @@ the Rattle files and runs negative tests. The negative tests temporarily
 remove the closed-form top solution and also damage individual coefficients,
 states, radii, event windows and proofs. A damaged case must fail at the
 expected declaration. A parser error or timeout does not count.
+The oracle tests also damage the scores, spacing, table entries and
+error bounds of individual generated proofs.
 
 A second route uses [`antt-core`][core] on Linux. Build both binaries
 in the containing Rattle checkout. From this library directory run
@@ -106,10 +118,13 @@ in the containing Rattle checkout. From this library directory run
 (cd ../../../antt && cargo build --locked --release -p antt -p antt-core)
 python3 -B experiments/recheck.py -j 4
 python3 -B experiments/recheck.py -j 4 --study --compare experiments/results/statements.json
+python3 -B oracle/study/recheck.py --jobs 8 --compare oracle/study/results/statements.json
 ```
 
 The first replay covers the analysis library. The second includes the
-experimental modules and takes considerably longer. Each starts with
+recorded RK4 grids. The third covers the oracle study, including the
+[per-file results](oracle/study/README.md#all-possible-budgets).
+Each starts with
 an empty temporary cache, elaborates from source and feeds the resulting
 terms to **both** AnTT kernels. The script permits only `nat`, requires
 the selected statements by name and checks that no axioms are reported.
@@ -121,8 +136,8 @@ the two kernels and the limitations of checking elaborated terms.
 ## Rechecking the implementation
 
 Build and test the [whole Rattle programs](README.md#build-and-test)
-on x86-64 Linux. The [lab target](lab/BUILD.bazel) requests whole-program
-optimization and disables fallback. Inspect the verdicts for the binaries
+on x86-64 Linux. The [lab](lab/BUILD.bazel) and [oracle](oracle/BUILD.bazel)
+targets request whole-program optimization and disable fallback. Inspect the verdicts for the binaries
 you use. A syntax check alone cannot verify a Rattle implementation.
 
 Rattle verifies contracts on its intermediate representation (MIR).

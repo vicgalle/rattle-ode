@@ -1,0 +1,87 @@
+-- The smallest attainable maximum scaled error, rounded up to ticks.
+-- This is a minimax statement over all binary64 streams of the right size.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌<◌, ◌≤◌
+from conformance.Compile use Benchmark, Oracle, target
+from conformance.Encoding use BytesOnly, Table, cell, pack, wide
+from conformance.Gauge use meter
+from conformance.Lower use gap, lower
+from conformance.Meter use Meets
+from conformance.Segment use Solution
+from conformance.Witness use check, dump, legal, meets
+from native.Rat.Dec use T
+from oracle use Bytes, Measurement, last, overflow
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.FieldLaws use not-≤_of_<
+from std.Bool use Bool, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev barrier : Table → ℕ → ℕ → ℕ → Bool
+barrier t i cut zero = true
+barrier t i cut (suc m) = gap (cell t i) cut (suc m)
+
+mod _ {I : Type 0} (p : Benchmark I) (t : Table) (n m : ℕ) (xs : Bytes) where
+  pub record Optimum : Type 1 where
+    pub range : m ≤ overflow
+    pub bytes : BytesOnly (dump xs)
+    pub attainable :
+        m ≤ last
+        → (sol : Solution p.model n) → Meets t (suc n * p.cols) (target p t sol) (dump xs) m
+    pub necessary : (sol : Solution p.model n) (x : Bytes)
+        → BytesOnly x
+        → (k : ℕ) → Meets t (suc n * p.cols) (target p t sol) x k
+        → m ≤ k
+    pub least : (x : Bytes) → BytesOnly x → (out : ℕ × ℕ) → Measurement (pack t) x out → m ≤ out.0
+    pub scores : m ≤ last → (out : ℕ × ℕ) → Measurement (pack t) (dump xs) out → out.0 ≡ m
+
+exclude : {I : Type 0} (p : Benchmark I) (t : Table) (n : ℕ) (cert : Oracle p t meter n) (i cut : ℕ)
+    → i < suc n * p.cols
+    → (m : ℕ) → T (barrier t i cut m)
+    → (sol : Solution p.model n) (x : Bytes) → BytesOnly x
+    → (k : ℕ) → Meets t (suc n * p.cols) (target p t sol) x k
+    → m ≤ k
+exclude p t n cert i cut within zero gap sol x bytes k accept = omega
+exclude p t n cert i cut within (suc m) empty sol x bytes k accept =
+    let cases : (suc m ≤ k) ⊎ (k < suc m) = omega in
+    elim cases [
+      | inl ok ↦ ok
+      | inr small ↦
+          let bound = cert.cells sol i (rw cert.layout within) in
+          let item = accept.1 i within in
+          let bad = lower _ cut (suc m) empty _ bound k small _ (wide x bytes (8 * i)) item.0 in
+          absurd (not-≤_of_< _ _ bad item.1)
+    ]
+
+pub prove :
+    {I : Type 0} (p : Benchmark I) (t : Table) (n m : ℕ) (xs : Bytes) (cert : Oracle p t meter n)
+    (i cut : ℕ)
+    → i < suc n * p.cols
+    → m ≤ overflow
+    → T (barrier t i cut m)
+    → T (check t xs m)
+    → Optimum p t n m xs
+prove p t n m xs cert i cut within limit lack enough =
+    let necessary = exclude p t n cert i cut within m lack in
+    let best = legal xs in
+    let attainable = λ (fits : m ≤ last) (sol : Solution p.model n).
+      rw cert.layout at (meets t xs m enough fits (target p t sol) (cert.cells sol)) in
+    let least : (x : Bytes) → BytesOnly x → (out : ℕ × ℕ) → Measurement (pack t) x out → m ≤ out.0 =
+      λ x bytes out result.
+        let cases : (out.0 ≤ last) ⊎ (m ≤ out.0) = omega only limit in
+        elim cases [
+          | inl small ↦
+              let reading = cert.decide cert.solution x bytes out result in
+              necessary cert.solution x bytes out.0 ((reading.answer out.0 small).0 omega)
+          | inr ok ↦ ok
+        ] in
+    record {
+      range = limit;
+      bytes = best;
+      attainable = attainable;
+      necessary = necessary;
+      least = least;
+      scores = λ fits out result.
+          let reading = cert.decide cert.solution (dump xs) best out result in
+          let yes = (reading.answer m fits).1 (attainable fits cert.solution) in
+          omega only (least _ best out result, yes);
+    }

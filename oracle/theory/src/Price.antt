@@ -1,0 +1,64 @@
+-- Cost of one word. An out-of-range word is a constructive counterexample
+-- for every budget representable by the interface.
+from Prim.Native.Nat use ℕ, ◌+◌ as ◌+n◌, ◌<◌ as ◌<n◌, ◌≤◌ as ◌≤n◌
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌
+from RattleFloats.Value use IsFinite, val
+from conformance.Order use bits, exact, finite, normal
+from conformance.Point use enclose, huge
+from conformance.Target use Target
+from conformance.Ticks use failure, success, three, tick
+from conformance.Window use Window, error, shift
+from oracle use bias, decode, key, last, level, nonfinite, overflow, power, price
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.Size use ≤±-abs
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+pub record Decision (w : Window) (y : ℝ) (b : ℕ) : Type 0 where
+  pub bound : price w b ≤n nonfinite
+  pub invalid : price w b ≡ nonfinite → IsFinite (bits b) → ⊥
+  pub finite : price w b ≤n overflow → IsFinite (bits b)
+  pub accept : (m : ℕ) → m ≤n last → price w b ≤n m → error y b ≤ tick (level w) m
+  pub reject :
+      (m : ℕ) → m ≤n last → m <n price w b → price w b ≤n overflow → tick (level w) m < error y b
+
+mod _ (w : Window) (y : ℝ) (t : Target w y) (b : ℕ) (h : b ≤n last) where
+  broad :
+      normal (key b) → level w +n 63 ≤n power b → (m : ℕ) → m ≤n last → tick (level w) m < error y b
+  broad ok large m size =
+      let bounds = ≤±-abs (y - rat (val (bits b))) in
+      let side = huge (level w) b h ok large in
+      elim side [
+        | inl below ↦
+            let far = three (level w) 0 m (decode w).1 (omega only (size, t.inside.0)) in
+            shift _ _ _ _ t.box.right
+              (lin (far & below & bounds.1) (reify atom) unfold follows in tt)
+        | inr above ↦
+            let far =
+              three (level w) (decode w).0 m (bias +n bias) (omega only (size, t.inside.1)) in
+            shift _ _ _ _ t.box.left
+              (lin (far & above & bounds.0) (reify atom) unfold follows in tt)
+      ]
+
+  pub decide : Decision w y b
+  decide =
+      let ok : price w b ≤n overflow → normal (key b) = grind_qf in
+      let small : (m : ℕ) → m ≤n last → price w b ≤n m → power b <n level w +n 63 = grind_qf in
+      record {
+        bound = grind_qf;
+        invalid = λ high yes. grind_qf only (high, h, finite b h yes);
+        finite = λ valid. (exact b h (ok valid)).0;
+        accept = λ m size affordable.
+            let box = enclose (level w) b h (ok omega) (small m size affordable) in
+            success (level w) _ _ _ _ box.0 t.box m grind_qf;
+        reject = λ m size exceeds valid.
+            let big : (power b <n level w +n 63) ⊎ (level w +n 63 ≤n power b) = omega in
+            elim big [
+              | inl fit ↦
+                  let box = enclose (level w) b h (ok valid) fit in
+                  failure (level w) _ _ _ _ box.0 t.box m box.1 t.far size grind_qf
+              | inr large ↦ broad (ok valid) large m size
+            ];
+      }

@@ -29,10 +29,10 @@ abbrev pub tolerance : ℚ → ℚ → ℝ → ℝ
 tolerance a r y = rat a + rat r * abs y
 
 -- A strict separation is needed only for a rejected neighbour.
-strict : (a b : ℚ) → T (not (Q.leb b a)) → rat {R = ℝ} a < rat b
+pub strict : (a b : ℚ) → T (not (Q.leb b a)) → rat {R = ℝ} a < rat b
 strict a b h = (rat-lt ℝ a b).0 λ bad. T-not _ h (≤→leb _ _ bad)
 
-shift : (a b x y : ℝ) → a < b → x + (b - a) ≤ y → x < y
+pub shift : (a b x y : ℝ) → a < b → x + (b - a) ≤ y → x < y
 shift a b x y h p =
     let eq : a + (x - a) ≡ x = ring (reify atom) unfold alike in tt in
     let before = rw eq at ((add-lt-add a b (x - a)).0 h) in

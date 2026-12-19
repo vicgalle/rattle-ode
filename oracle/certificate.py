@@ -11,6 +11,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from tableau import antt
+from ticks import optimum
 
 HERE = Path(__file__).resolve().parent
 
@@ -70,7 +71,7 @@ def vector(values):
     return "(vec " + " ".join(values) + ")"
 
 
-def render(p, proposal, blob, bits):
+def render(p, proposal, blob, bits, meter=False):
     """The numerical payload is read back from disk, including both cuts."""
     if len(blob) % 16:
         raise ValueError("truncated window table")
@@ -82,12 +83,18 @@ def render(p, proposal, blob, bits):
     args = " ".join(f"x{i}" for i in range(n))
     imports = [
         "from RattleFloats.Value use val",
-        "from conformance.Compile use Benchmark, Oracle, Through, begin, issue, step",
+        "from conformance.Compile use Benchmark, Format, Oracle, Through, begin, issue, step",
         "from conformance.Encoding use Table",
         "from convergence.PowerSeries use Poly",
         "from native.List use get_or",
         "from std.List use [], ◌∷◌",
     ]
+    if meter:
+        imports.append("from conformance.Gauge use meter")
+        mode = "meter"
+    else:
+        imports[1] += ", windows"
+        mode = "windows problem.absolute problem.relative"
     if n == 1:
         imports.append("from conformance.Columns use single")
     else:
@@ -123,6 +130,7 @@ problem = record {{
   absolute = {q(p.atol)};
   relative = {q(p.rtol)};
 }}""")
+    pre.append(f"abbrev pub mode : Format\nmode = {mode}")
     # Keep each list literal short, so checking depth is independent of its length.
     tail = "[]"
     for j in reversed(range(0, len(windows), 32)):
@@ -132,7 +140,7 @@ problem = record {{
         tail = name
     pre.append(f"abbrev pub table : Table\ntable = {tail}")
     pre.append(
-        "past0 : Through problem table 0 problem.model.initial (0 // 1)\nunfolding val computes\npast0 = begin problem table tt"
+        "past0 : Through problem table mode 0 problem.model.initial (0 // 1)\nunfolding val computes\npast0 = begin problem table mode tt"
     )
     scale = 2**bits
 
@@ -154,14 +162,40 @@ x{j} = {vector(map(fixed,end))}
 abbrev c{j} : Axis → Poly
 c{j} = {cs}
 
-past{j} : Through problem table {j} x{j} {fixed(radius)}
+past{j} : Through problem table mode {j} x{j} {fixed(radius)}
 unfolding val computes
-past{j} = step problem table past{j-1} x{j} {fixed(radius)} c{j} tt tt""")
-    pre.append(f"""pub certified : Oracle problem table {p.steps}
+past{j} = step problem table mode past{j-1} x{j} {fixed(radius)} c{j} tt tt""")
+    pre.append(f"""pub certified : Oracle problem table mode {p.steps}
 unfolding computes
-certified = issue problem table past{p.steps} tt""")
+certified = issue problem table mode past{p.steps} tt""")
     first = next((k for k, (lo, hi) in enumerate(windows) if lo > hi), None)
-    if first is None:
+    if meter:
+        imports.extend(
+            ["from conformance.Minimum use Optimum, prove", "from oracle use Bytes"]
+        )
+        flag = "true" if meter == "ulp" else "false"
+        imports.append("from conformance.Spacing use Units, units")
+        if n == 1:
+            imports.append("from std.Bool use " + flag)
+        pre.append(f"""pub spacing : Units problem table {p.steps} {flag}
+spacing = units problem table {p.steps} {flag} certified tt""")
+        example, m, index, cut = optimum(blob)
+        words = [str(x) for (x,) in struct.iter_unpack("<Q", example)]
+        tail = "[]"
+        for j in reversed(range(0, len(words), 32)):
+            name = f"ideal{j}"
+            pre.append(
+                f"abbrev {name} : Bytes\n{name} = "
+                + " ∷\n  ".join(words[j : j + 32] + [tail])
+            )
+            tail = name
+        pre.append(f"""abbrev pub example : Bytes
+example = {tail}
+
+pub best : Optimum problem table {p.steps} {m} example
+unfolding val computes
+best = prove problem table {p.steps} {m} example certified {index} {cut} omega omega tt tt""")
+    elif first is None:
         imports.append("from conformance.Feasibility use Attainable, feasible")
         pre.append(f"""pub feasible_grid : Attainable problem table {p.steps} certified
 unfolding computes
@@ -187,6 +221,86 @@ first_impossible = first_empty problem table {p.steps} certified {j} {i} omega o
         + "\n\n"
         + body
         + "\n"
+    )
+
+
+def with_reference_checks(source, steps, minimum):
+    """Additional theorems for a proposed reference, checked only on request."""
+    return (
+        "use conformance.Rounding as Round\nuse conformance.Proxy as Proxy\n"
+        + source
+        + f"""
+pub nearest : Round.Rounded problem table {steps} example
+nearest = Round.prove problem table {steps} example certified tt
+
+pub optimal_margin : Proxy.Optimal problem table {steps} {minimum} example
+optimal_margin = Proxy.optimal problem table {steps} {minimum} example best
+"""
+    )
+
+
+def scores(blob, example, trace):
+    """Both the claimed native reading and exact comparison to the reference."""
+    from fractions import Fraction
+    import math
+    from ticks import OVERFLOW, portable_score, split
+
+    result, j = portable_score(blob, trace)
+    if result > OVERFLOW:
+        raise ValueError("attestation needs a complete, finite candidate")
+    proxy = []
+    for (a, b), (x,), (y,) in zip(
+        struct.iter_unpack("<QQ", blob),
+        struct.iter_unpack("<d", trace),
+        struct.iter_unpack("<d", example),
+        strict=True,
+    ):
+        _, step = split(a, b)
+        proxy.append(math.ceil(abs(Fraction(x) - Fraction(y)) / step))
+    high = max(proxy)
+    return {
+        "score": result,
+        "witness": j,
+        "reference": high,
+        "reference_index": proxy.index(high),
+    }
+
+
+def claim_text(trace, claim, steps):
+    score, j, a, i = (
+        claim[k] for k in ("score", "witness", "reference", "reference_index")
+    )
+    words = [str(x) for (x,) in struct.iter_unpack("<Q", trace)]
+    payload = []
+    tail = "[]"
+    for start in reversed(range(0, len(words), 32)):
+        name = "trial" + str(start)
+        payload.append(
+            f"abbrev {name} : Bytes\n{name} = "
+            + " ∷\n  ".join(words[start : start + 32] + [tail])
+        )
+        tail = name
+    return (
+        "\n\n".join(payload)
+        + f"""
+
+abbrev pub candidate : Bytes
+candidate = {tail}
+
+pub claim : Receipt.Certified problem table {steps} example candidate {score} {j} {a}
+unfolding val computes
+claim = Receipt.prove problem table {steps} example candidate {score} {j} {a}
+  certified nearest {i} omega omega omega tt tt tt tt
+"""
+    )
+
+
+def with_claim(source, trace, claim, steps):
+    return (
+        "use conformance.Receipt as Receipt\n"
+        + source
+        + "\n"
+        + claim_text(trace, claim, steps)
     )
 
 

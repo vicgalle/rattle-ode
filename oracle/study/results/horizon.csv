@@ -1,0 +1,145 @@
+name,order,bits,padding,mode,steps,ok,failure,axis,status
+top,8,96,retry,fixed,2048,271,272,y,boundary undecided
+top,8,96,retry,absolute,2048,0,1,x,unresolved tick boundary
+top,8,96,retry,ulp,2048,29,30,y,unresolved tick boundary
+top,12,144,retry,fixed,2048,2048,,,complete
+top,12,144,retry,absolute,2048,1754,1755,y,unresolved tick boundary
+top,12,144,retry,ulp,2048,2048,,,complete
+top,16,192,retry,fixed,2048,2048,,,complete
+top,16,192,retry,absolute,2048,2048,,,complete
+top,16,192,retry,ulp,2048,2048,,,complete
+top,20,224,retry,fixed,2048,2048,,,complete
+top,20,224,retry,absolute,2048,2048,,,complete
+top,20,224,retry,ulp,2048,2048,,,complete
+lorenz,8,96,retry,fixed,2048,1326,1327,y,boundary undecided
+lorenz,8,96,retry,absolute,2048,0,1,y,unresolved tick boundary
+lorenz,8,96,retry,ulp,2048,272,273,z,unresolved tick boundary
+lorenz,12,144,retry,fixed,2048,2048,,,complete
+lorenz,12,144,retry,absolute,2048,1578,1579,y,unresolved tick boundary
+lorenz,12,144,retry,ulp,2048,2048,,,complete
+lorenz,16,192,retry,fixed,2048,2048,,,complete
+lorenz,16,192,retry,absolute,2048,2048,,,complete
+lorenz,16,192,retry,ulp,2048,2048,,,complete
+lorenz,20,224,retry,fixed,2048,2048,,,complete
+lorenz,20,224,retry,absolute,2048,2048,,,complete
+lorenz,20,224,retry,ulp,2048,2048,,,complete
+duffing,8,96,retry,fixed,1280,137,138,s,boundary undecided
+duffing,8,96,retry,absolute,1280,0,1,x,unresolved tick boundary
+duffing,8,96,retry,ulp,1280,0,1,s,unresolved tick boundary
+duffing,12,144,retry,fixed,1280,1280,,,complete
+duffing,12,144,retry,absolute,1280,803,804,x,unresolved tick boundary
+duffing,12,144,retry,ulp,1280,1005,1006,c,unresolved tick boundary
+duffing,16,192,retry,fixed,1280,1280,,,complete
+duffing,16,192,retry,absolute,1280,1280,,,complete
+duffing,16,192,retry,ulp,1280,1280,,,complete
+duffing,20,224,retry,fixed,1280,1280,,,complete
+duffing,20,224,retry,absolute,1280,1280,,,complete
+duffing,20,224,retry,ulp,1280,1280,,,complete
+logistic,8,96,retry,fixed,128,3,4,y,boundary undecided
+logistic,8,96,retry,absolute,128,0,1,y,unresolved tick boundary
+logistic,8,96,retry,ulp,128,0,1,y,unresolved tick boundary
+logistic,12,144,retry,fixed,128,128,,,complete
+logistic,12,144,retry,absolute,128,4,5,y,unresolved tick boundary
+logistic,12,144,retry,ulp,128,112,113,y,unresolved tick boundary
+logistic,16,192,retry,fixed,128,128,,,complete
+logistic,16,192,retry,absolute,128,128,,,complete
+logistic,16,192,retry,ulp,128,128,,,complete
+logistic,20,224,retry,fixed,128,128,,,complete
+logistic,20,224,retry,absolute,128,128,,,complete
+logistic,20,224,retry,ulp,128,128,,,complete
+predator,8,96,retry,fixed,256,4,5,predator,boundary undecided
+predator,8,96,retry,absolute,256,0,1,prey,unresolved tick boundary
+predator,8,96,retry,ulp,256,0,1,prey,unresolved tick boundary
+predator,12,144,retry,fixed,256,156,157,prey,boundary undecided
+predator,12,144,retry,absolute,256,0,1,prey,unresolved tick boundary
+predator,12,144,retry,ulp,256,35,36,predator,unresolved tick boundary
+predator,16,192,retry,fixed,256,256,,,complete
+predator,16,192,retry,absolute,256,144,145,prey,unresolved tick boundary
+predator,16,192,retry,ulp,256,256,,,complete
+predator,20,224,retry,fixed,256,256,,,complete
+predator,20,224,retry,absolute,256,256,,,complete
+predator,20,224,retry,ulp,256,256,,,complete
+vdp,8,96,retry,fixed,1024,0,1,v,boundary undecided
+vdp,8,96,retry,absolute,1024,0,1,x,unresolved tick boundary
+vdp,8,96,retry,ulp,1024,0,1,x,unresolved tick boundary
+vdp,12,144,retry,fixed,1024,222,223,v,boundary undecided
+vdp,12,144,retry,absolute,1024,0,1,v,nonintegral tick too near zero
+vdp,12,144,retry,ulp,1024,96,97,v,unresolved tick boundary
+vdp,16,192,retry,fixed,1024,510,511,v,boundary undecided
+vdp,16,192,retry,absolute,1024,0,1,v,nonintegral tick too near zero
+vdp,16,192,retry,ulp,1024,403,404,v,unresolved tick boundary
+vdp,20,224,retry,fixed,1024,807,808,v,boundary undecided
+vdp,20,224,retry,absolute,1024,0,1,v,nonintegral tick too near zero
+vdp,20,224,retry,ulp,1024,699,700,v,unresolved tick boundary
+robertson,8,96,retry,fixed,1024,0,1,b,boundary undecided
+robertson,8,96,retry,absolute,1024,0,1,a,unresolved tick boundary
+robertson,8,96,retry,ulp,1024,0,1,b,unresolved tick boundary
+robertson,12,144,retry,fixed,1024,424,425,b,boundary undecided
+robertson,12,144,retry,absolute,1024,0,1,b,nonintegral tick too near zero
+robertson,12,144,retry,ulp,1024,0,1,c,unresolved tick boundary
+robertson,16,192,retry,fixed,1024,893,894,b,boundary undecided
+robertson,16,192,retry,absolute,1024,0,1,b,nonintegral tick too near zero
+robertson,16,192,retry,ulp,1024,669,670,b,unresolved tick boundary
+robertson,20,224,retry,fixed,1024,1024,,,complete
+robertson,20,224,retry,absolute,1024,0,1,b,nonintegral tick too near zero
+robertson,20,224,retry,ulp,1024,1024,,,complete
+sir,8,96,retry,fixed,1024,100,101,r,boundary undecided
+sir,8,96,retry,absolute,1024,0,1,s,unresolved tick boundary
+sir,8,96,retry,ulp,1024,0,1,r,unresolved tick boundary
+sir,12,144,retry,fixed,1024,1024,,,complete
+sir,12,144,retry,absolute,1024,0,1,r,nonintegral tick too near zero
+sir,12,144,retry,ulp,1024,1024,,,complete
+sir,16,192,retry,fixed,1024,1024,,,complete
+sir,16,192,retry,absolute,1024,0,1,r,nonintegral tick too near zero
+sir,16,192,retry,ulp,1024,1024,,,complete
+sir,20,224,retry,fixed,1024,1024,,,complete
+sir,20,224,retry,absolute,1024,0,1,r,nonintegral tick too near zero
+sir,20,224,retry,ulp,1024,1024,,,complete
+kepler,8,96,retry,fixed,1024,37,38,u,boundary undecided
+kepler,8,96,retry,absolute,1024,0,1,x,unresolved tick boundary
+kepler,8,96,retry,ulp,1024,0,1,y,unresolved tick boundary
+kepler,12,144,retry,fixed,1024,1024,,,complete
+kepler,12,144,retry,absolute,1024,165,166,y,unresolved tick boundary
+kepler,12,144,retry,ulp,1024,381,382,x,unresolved tick boundary
+kepler,16,192,retry,fixed,1024,1024,,,complete
+kepler,16,192,retry,absolute,1024,1024,,,complete
+kepler,16,192,retry,ulp,1024,1024,,,complete
+kepler,20,224,retry,fixed,1024,1024,,,complete
+kepler,20,224,retry,absolute,1024,1024,,,complete
+kepler,20,224,retry,ulp,1024,1024,,,complete
+pendulum,8,96,retry,fixed,1024,9,10,v,boundary undecided
+pendulum,8,96,retry,absolute,1024,0,1,s,unresolved tick boundary
+pendulum,8,96,retry,ulp,1024,0,1,s,unresolved tick boundary
+pendulum,12,144,retry,fixed,1024,721,722,s,boundary undecided
+pendulum,12,144,retry,absolute,1024,26,27,v,unresolved tick boundary
+pendulum,12,144,retry,ulp,1024,314,315,s,unresolved tick boundary
+pendulum,16,192,retry,fixed,1024,1024,,,complete
+pendulum,16,192,retry,absolute,1024,780,781,c,unresolved tick boundary
+pendulum,16,192,retry,ulp,1024,1024,,,complete
+pendulum,20,224,retry,fixed,1024,1024,,,complete
+pendulum,20,224,retry,absolute,1024,1024,,,complete
+pendulum,20,224,retry,ulp,1024,1024,,,complete
+henon,8,96,retry,fixed,1024,0,1,x,boundary undecided
+henon,8,96,retry,absolute,1024,0,1,x,unresolved tick boundary
+henon,8,96,retry,ulp,1024,0,1,x,unresolved tick boundary
+henon,12,144,retry,fixed,1024,420,421,x,boundary undecided
+henon,12,144,retry,absolute,1024,58,59,x,unresolved tick boundary
+henon,12,144,retry,ulp,1024,263,264,v,unresolved tick boundary
+henon,16,192,retry,fixed,1024,1024,,,complete
+henon,16,192,retry,absolute,1024,658,659,x,unresolved tick boundary
+henon,16,192,retry,ulp,1024,883,884,x,unresolved tick boundary
+henon,20,224,retry,fixed,1024,1024,,,complete
+henon,20,224,retry,absolute,1024,1024,,,complete
+henon,20,224,retry,ulp,1024,1024,,,complete
+brusselator,8,96,retry,fixed,512,2,3,v3,boundary undecided
+brusselator,8,96,retry,absolute,512,0,1,u0,unresolved tick boundary
+brusselator,8,96,retry,ulp,512,0,1,u0,unresolved tick boundary
+brusselator,12,144,retry,fixed,512,128,129,u8,boundary undecided
+brusselator,12,144,retry,absolute,512,1,2,v5,unresolved tick boundary
+brusselator,12,144,retry,ulp,512,51,52,v6,unresolved tick boundary
+brusselator,16,192,retry,fixed,512,284,285,u8,boundary undecided
+brusselator,16,192,retry,absolute,512,128,129,u8,unresolved tick boundary
+brusselator,16,192,retry,ulp,512,226,227,u5,unresolved tick boundary
+brusselator,20,224,retry,fixed,512,436,437,u1,boundary undecided
+brusselator,20,224,retry,absolute,512,275,276,v9,unresolved tick boundary
+brusselator,20,224,retry,ulp,512,370,371,u8,unresolved tick boundary

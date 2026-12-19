@@ -1,0 +1,131 @@
+-- A stronger, separate check on the supplied reference. Optimality for
+-- a maximum norm alone does not imply nearest rounding at every sample.
+from Prim.Native.Nat use suc, ℕ, ◌+◌ as ◌+n◌, ◌-◌ as ◌-n◌, ◌<◌ as ◌<n◌, ◌≤◌ as ◌≤n◌
+from RattleFloats.Proofs.Real use rat_mono
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌
+from RattleFloats.Value use IsFinite, val
+from conformance.Order use back, bits, exact, finite, inverse, monotone, normal, raw
+from conformance.Point use enclose
+from conformance.Target use Target
+from conformance.Ticks use part, plus, tick
+from conformance.Window use Window, error
+from native.Bool use leb
+from native.Rat.Dec use T, and_left, and_right
+from oracle use decode, high, key, last, level, low, point, power
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_refl
+from reals.Field.Size use abs-≤, ≤±-abs
+from std.Bool use Bool, false, true, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+abbrev pub Nearest : ℝ → ℕ → Type 0
+Nearest y x = IsFinite (bits x) × ((b : ℕ) → b ≤n last → IsFinite (bits b) → error y x ≤ error y b)
+
+abbrev ok : ℕ → ℕ → Bool
+ok e p = leb low p && (leb p high && leb (power (raw p)) (e +n 62))
+
+yes : (b : Bool) → T b → b ≡ true
+yes true h = refl
+yes false h = absurd h
+
+pair : (e a b c d : ℕ) → a +n b ≤n c +n d → tick e a + tick e b ≤ tick e c + tick e d
+pair e a b c d h = rw (plus e a b) at (part e (a +n b) c d h)
+
+abbrev v : ℕ → ℝ
+v p = rat (val (bits (raw p)))
+
+increasing : (p q : ℕ) → normal p → normal q → p ≤n q → v p ≤ v q
+increasing p q a b h = rat_mono _ _ (monotone p q a b h)
+
+mod _ (w : Window) (p : ℕ) where
+  abbrev e : ℕ
+  e = level w
+
+  abbrev l : ℕ
+  l = p -n 1
+
+  abbrev r : ℕ
+  r = suc p
+
+  abbrev a : ℕ
+  a = (decode w).0
+
+  abbrev b : ℕ
+  b = (decode w).1
+
+  abbrev x : ℕ → Window
+  x k = point e (raw k)
+
+  abbrev valid : Bool
+  valid = ok e p && (ok e l && ok e r)
+
+  abbrev rounded : Bool
+  rounded = leb ((x l).1 +n (x p).1) (a +n a) && leb (b +n b) ((x p).0 +n (x r).0)
+
+  abbrev pub check : Bool
+  check = valid && rounded
+
+  mod _ (pass : T check) (y : ℝ) (t : Target w y) where
+    good : valid ≡ true
+    good = yes valid (and_left _ _ pass)
+
+    mid : rounded ≡ true
+    mid = yes rounded (and_right valid _ pass)
+
+    main : normal p × (power (raw p) <n e +n 63)
+    main = grind_qf only good
+
+    left : normal l × (power (raw l) <n e +n 63)
+    left = grind_qf only good
+
+    right : normal r × (power (raw r) <n e +n 63)
+    right = grind_qf only good
+
+    lo : v l + v p ≤ y + y
+    lo =
+        let u =
+          (enclose e (raw l) (grind_qf only left) (rw (back l (omega only left)) left.0)
+            left.1).0 in
+        let z =
+          (enclose e (raw p) (grind_qf only main) (rw (back p (omega only main)) main.0)
+            main.1).0 in
+        let test = pair e (x l).1 (x p).1 a a (grind_qf only mid) in
+        lin (u.upper & z.upper & test & t.box.lower) (reify atom) unfold follows in tt
+
+    hi : y + y ≤ v p + v r
+    hi =
+        let u =
+          (enclose e (raw r) (grind_qf only right) (rw (back r (omega only right)) right.0)
+            right.1).0 in
+        let z =
+          (enclose e (raw p) (grind_qf only main) (rw (back p (omega only main)) main.0)
+            main.1).0 in
+        let test = pair e b b (x p).0 (x r).0 (grind_qf only mid) in
+        lin (u.lower & z.lower & test & t.box.upper) (reify atom) unfold follows in tt
+
+    compare : (q : ℕ) → normal q → error y (raw p) ≤ error y (raw q)
+    compare q h =
+        let bound = ≤±-abs (y - v q) in
+        let cases : (q ≡ p) ⊎ ((q ≤n l) ⊎ (r ≤n q)) = omega in
+        elim cases [
+          | inl same ↦ rw same (≤_refl _)
+          | inr side ↦ elim side [
+            | inl before ↦
+                let a = increasing q l h left.0 before in
+                let c = increasing q p h main.0 omega in
+                abs-≤ _ _ (lin (bound.1 & lo & a) (reify atom) unfold follows in tt,
+                  lin (bound.1 & c) (reify atom) unfold follows in tt)
+            | inr after ↦
+                let a = increasing r q right.0 h after in
+                let c = increasing p q main.0 h omega in
+                abs-≤ _ _ (lin (bound.0 & c) (reify atom) unfold follows in tt,
+                  lin (bound.0 & hi & a) (reify atom) unfold follows in tt)
+          ]
+        ]
+
+    pub nearest : Nearest y (raw p)
+    nearest = ((exact (raw p) (grind_qf only main) (rw (back p (omega only main)) main.0)).0,
+        λ b safe f. rw (inverse b safe) at (compare (key b) (finite b safe f)))

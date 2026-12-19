@@ -1,0 +1,15 @@
+-- Plug the absolute error meter into the same ODE continuation theorem.
+from conformance.Compile use Format
+from conformance.Meter use Reading, verified
+from conformance.Target use Target, check, prove
+from oracle use Measurement
+
+abbrev pub meter : Format
+meter = record {
+  check = check;
+  covers = Target;
+  prove = prove;
+  report = Measurement;
+  result = Reading;
+  verify = verified;
+}

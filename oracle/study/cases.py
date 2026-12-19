@@ -31,10 +31,10 @@ def benchmarks():
             yield name, label, replace(p, atol=target)
 
 
-def traces(out=OUT):
+def traces(out=OUT, names=NAMES, count=67):
     raw = gzip.decompress((out / "traces.f64.gz").read_bytes())
     index = json.loads((out / "traces.json").read_text())
-    result = {name: {} for name in NAMES}
+    result = {name: {} for name in names}
     offset = 0
     for row in index["outputs"]:
         data = raw[offset : offset + row["bytes"]]
@@ -43,7 +43,7 @@ def traces(out=OUT):
         if digest(data) != row["sha256"] or solver in result[name]:
             raise ValueError(f"unexpected sample data for {name} {solver}")
         result[name][solver] = data
-    if len(raw) != offset or any(len(group) != 67 for group in result.values()):
+    if len(raw) != offset or any(len(group) != count for group in result.values()):
         raise ValueError("incomplete or extended archive")
     return result
 

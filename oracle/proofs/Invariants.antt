@@ -1,11 +1,17 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
-from Rattle.oracle.crate.given {𝓁} use scan-given
-from Rattle.oracle.specs use Prefix
+from Rattle.oracle.crate.given {𝓁} use meter-given, scan-given
+from Rattle.oracle.specs use Best, Prefix
 
 abbrev pub scan : scan-given
 scan = record {
   read = λ now. now.i ≤ now.n × Prefix now.table.now now.trace.now now.i;
   read-measure = λ now. now.n - now.i;
+}
+
+abbrev pub meter : meter-given
+meter = record {
+  measure = λ now. now.i ≤ now.n × Best now.table.now now.trace.now now.i now.best now.index;
+  measure-measure = λ now. now.n - now.i;
 }

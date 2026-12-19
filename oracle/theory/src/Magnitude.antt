@@ -1,0 +1,136 @@
+-- Expand each binary64 word in units of 2^-1087. At level p a tick holds 2^p
+-- of these units. The two integers are the floor and ceiling in ticks.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from conformance.Order use count, order, units
+from conformance.Ticks use stride
+from conformance.Window use Window
+from native.Bool use eqb
+from native.Nat use
+    add-mul, div-mul-le_self, lt-div-mul-add, mul-le-mul_left, mul-le-mul_right,
+    mul-lt-mul_of_pos_right, mul_assoc, pow-add, pow-le-pow_right
+from oracle use bias, exp, fraction, low, mag, mant, power, shifted, sign
+from std.Bool use cond, false
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub record Bracket (w : Window) (x d : ℕ) : Type 0 where
+  pub lower : w.0 * d ≤ x
+  pub upper : x ≤ w.1 * d
+  pub left : x < w.0 * d + d
+  pub right : w.1 * d < x + d
+
+exact : (x d : ℕ) → 0 < d → Bracket (x, x) (x * d) d
+exact x d h = record { lower = omega; upper = omega; left = omega; right = omega }
+
+times : (w : Window) (x d k : ℕ) → Bracket w x d → 0 < k → Bracket w (x * k) (d * k)
+times w x d k a pos = record {
+  lower = rw (mul_assoc w.0 d k) at (mul-le-mul_right k a.lower);
+  upper = rw (mul_assoc w.1 d k) at (mul-le-mul_right k a.upper);
+  left = rw (add-mul (w.0 * d) d k, mul_assoc w.0 d k) at (mul-lt-mul_of_pos_right a.left pos);
+  right = rw (add-mul x d k, mul_assoc w.1 d k) at (mul-lt-mul_of_pos_right a.right pos);
+}
+
+pieces : (q d : ℕ) → 0 < q → 0 < d → Bracket (q / d, (q - 1) / d + 1) q d
+pieces q d positive size =
+    let eq : ((q - 1) / d + 1) * d ≡ (q - 1) / d * d + d = omega only (add-mul ((q - 1) / d) 1 d) in
+    record {
+      lower = div-mul-le_self q d;
+      upper = omega only (eq, lt-div-mul-add {a = q - 1} size);
+      left = lt-div-mul-add size;
+      right = omega only (positive, eq, div-mul-le_self (q - 1) d);
+    }
+
+positive : (e : ℕ) → 0 < 2 ^ e
+positive e = pow-le-pow_right {n = 2} omega {i = 0} omega
+
+raw : (e m : ℕ) → units e m * 8192 ≡ cond (eqb e 0) m (low + m) * 2 ^ (e - 1 + 13)
+raw zero m = omega
+raw (suc e) m =
+    let eq : suc e - 1 ≡ e = omega in
+    let pos : eqb (suc e) 0 ≡ false = grind_qf in
+    rw (pos, eq, pow-add 2 e 13) (mul_assoc (low + m) (2 ^ e) 8192)
+
+abbrev pub scaled : ℕ → ℕ
+scaled b = count b * 8192
+
+pub shape : (b : ℕ) → scaled b ≡ mant b * 2 ^ power b
+shape b = raw (exp b) (b % low)
+
+small : (q e p : ℕ) → 0 < q → e < p → Bracket (fraction q (p - e)) (q * 2 ^ e) (stride p)
+small q e p h hi =
+    let diff = p - e in
+    let size : stride p ≡ 2 ^ diff * 2 ^ e =
+      rw (← pow-add 2 diff e) (ap (λ t. 2 ^ t) {x = p} omega) in
+    rw size (times _ _ _ _ (pieces q (2 ^ diff) h (positive diff)) (positive e))
+
+large : (q e p : ℕ)
+    → q < 2 * low
+    → p ≤ e
+    → e < p + 63
+    → Bracket (shifted q (e - p), shifted q (e - p)) (q * 2 ^ e) (stride p)
+      × shifted q (e - p) < bias
+large q e p h lo hi =
+    let k = e - p in
+    let z = q * 2 ^ k in
+    let bound : z < bias = omega only (mul-lt-mul_of_pos_right h (positive k),
+      pow-le-pow_right {n = 2} omega {i = k} {j = 62} (omega only hi)) in
+    let safe : shifted q k ≡ z = omega only bound in
+    let pow : 2 ^ e ≡ 2 ^ k * stride p = ap (λ t. 2 ^ t) {y = k + p} omega ∙ pow-add 2 k p in
+    let eq : q * 2 ^ e ≡ z * stride p =
+      ap (λ v. q * v) pow ∙ sym (mul_assoc q (2 ^ k) (stride p)) in
+    (rw (safe, eq) (exact z (stride p) (positive p)), omega only (bound, safe))
+
+abbrev pub Small : ℕ → Window → Type 0
+Small p w = (w.0 < bias) × (w.1 < bias) × ((w.0 ≡ w.1) ⊎ ((13 < p) × (w.0 ≤ low) × (w.1 ≤ low)))
+
+tiny : (q e p : ℕ) → 0 < q → q < 2 * low → e + 53 ≤ p → Bracket (0, 1) (q * 2 ^ e) (stride p)
+tiny q e p nz bound h =
+    let below : q * 2 ^ e < stride p = omega only (mul-lt-mul_of_pos_right bound (positive e),
+      pow-add 2 e 53, pow-le-pow_right {n = 2} omega h) in
+    let pos : 0 < q * 2 ^ e = omega only (mul-lt-mul_of_pos_right nz (positive e)) in
+    record { lower = omega; upper = omega; left = omega; right = omega }
+
+pub brackets :
+    (p b : ℕ) → power b < p + 63 → Bracket (mag p b) (scaled b) (stride p) × Small p (mag p b)
+brackets p b bound =
+    let q = mant b in
+    let e = power b in
+    let safe : q < 2 * low = grind_qf in
+    let zero_or : (b % sign ≡ 0) ⊎ (0 < b % sign) = omega in
+    elim zero_or [
+      | inl z ↦
+          let code : mag p b ≡ (0, 0) = grind_qf in
+          let x : scaled b ≡ 0 * stride p = omega only (order b 0 omega) in
+          rw (code, x) (exact 0 (stride p) (positive p), omega)
+      | inr nz ↦
+          let positive : 0 < q = grind_qf in
+          let split : (e + 53 ≤ p) ⊎ (p < e + 53) = omega in
+          elim split [
+            | inl close ↦
+                let code : mag p b ≡ (0, 1) = grind_qf in
+                rw (code, shape b) (tiny q e p positive safe close, omega)
+            | inr far ↦
+                let whole : (e < p) ⊎ (p ≤ e) = omega in
+                elim whole [
+                  | inl r ↦
+                      let code : mag p b ≡ fraction q (p - e) = grind_qf in
+                      let d = 2 ^ (p - e) in
+                      let two : 2 ≤ d = pow-le-pow_right {n = 2} omega {i = 1} omega in
+                      let easy : Small p (fraction q (p - e)) = omega only (safe, r,
+                        mul-le-mul_left (q / d) two, mul-le-mul_left ((q - 1) / d) two,
+                        div-mul-le_self q d, div-mul-le_self (q - 1) d) in
+                      rw (code, shape b) (small q e p positive r, easy)
+                  | inr s ↦
+                      let code : mag p b ≡ (shifted q (e - p), shifted q (e - p)) = grind_qf in
+                      let full = large q e p safe s bound in
+                      rw (code, shape b) (full.0, omega only full.1)
+                ]
+          ]
+    ]
+
+pub beyond : (p b : ℕ) → p + 63 ≤ power b → bias * stride p ≤ scaled b
+beyond p b h =
+    let leading : low ≤ mant b = grind_qf in
+    let pow = pow-le-pow_right {n = 2} omega h in
+    rw (shape b)
+      (omega only (pow-add 2 p 63, mul-le-mul_left low pow, mul-le-mul_right (2 ^ power b) leading))

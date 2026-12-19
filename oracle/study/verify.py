@@ -8,6 +8,7 @@ import argparse
 import csv
 from fractions import Fraction as Q
 import io
+from itertools import combinations
 import json
 import math
 from pathlib import Path
@@ -15,11 +16,22 @@ import struct
 from statistics import median
 
 from cases import OUT, NAMES, SCALE, benchmarks, traces, project, select
+from ode_oracle import encoding
 from certificate import digest, render
 from model import propose, value
+from ticks import (
+    BIAS,
+    OVERFLOW,
+    SCALE as TICKS,
+    optimum,
+    portable_score,
+    split,
+    ULP_TICKS,
+)
 from ode_oracle import portable
 from reference import double_data, errors, first, intervals, mp_data, nearest
 from run import cases
+from problems import RATIOS
 
 
 def require(test, message):
@@ -27,9 +39,9 @@ def require(test, message):
         raise ValueError(message)
 
 
-def table_for(p, proposal, name, measured):
+def table_for(p, proposal, name, measured, meter=False):
     table = proposal.pack()
-    proof = render(p, proposal, table, 144).encode()
+    proof = render(p, proposal, table, 144, meter).encode()
     require(
         digest(proof) == measured["proof"] and len(proof) == measured["proof_bytes"],
         name + " theorem changed",
@@ -181,6 +193,175 @@ def analyse(name, label, p, raw, values, mp, double, rounded, windows, results):
     return rows, summary
 
 
+def score_bounds(x, intervals, units):
+    """Enclose every ceiled scalar error using exact rational endpoints."""
+    lows = []
+    highs = []
+    for v, (lo, hi), unit in zip(x, intervals, units, strict=True):
+        lows.append(math.ceil(max(0, lo - v, v - hi) / unit))
+        highs.append(math.ceil(max(v - lo, hi - v) / unit))
+    return lows, highs
+
+
+def spacing(y):
+    # The binade is determined from the MPFR endpoints separately
+    # from the proposed levels in the generated oracle.
+    if y == 0:
+        return Q(2) ** -1074
+    _, e = math.frexp(float(y))
+    if not Q(2) ** (e - 1) <= abs(y) < Q(2) ** e:
+        raise ValueError("the rounded value crosses a binade boundary")
+    return Q(2) ** max(-1074, e - 53)
+
+
+def validate_table(mp, table, ulp):
+    units = []
+    for (lo, hi), (a, b) in zip(mp, struct.iter_unpack("<QQ", table), strict=True):
+        total, step = split(a, b)
+        for endpoint in lo, hi:
+            expected = spacing(endpoint) / ULP_TICKS if ulp else Q(1, TICKS)
+            require(expected == step, "stored unit disagrees with MPFR")
+            scaled = BIAS + endpoint / step
+            require(
+                math.ceil(scaled) + math.floor(scaled) == total,
+                "target disagrees with MPFR",
+            )
+        units.append(step)
+    return units
+
+
+def sensitivity(name, mode, values, best):
+    """Indices use the same reported columns across the whole sweep."""
+    results = []
+    for exponent in RATIOS:
+        budget = Q(2) ** exponent * (
+            ULP_TICKS if mode == "ulp" else TICKS * Q(2) ** (1 - SCALE[name])
+        )
+        require(
+            budget.denominator == 1 and budget < OVERFLOW,
+            "interval outside meter resolution",
+        )
+        point = int(budget)
+        tally = {
+            kind: 0 for kind in ("agree", "false_pass", "false_fail", "different_first")
+        }
+        passed = 0
+        for exact, rounded in values:
+            a = next((k for k, v in enumerate(exact) if v > point), None)
+            b = next((k for k, v in enumerate(rounded) if v > point), None)
+            tally[comparison(a, b)] += 1
+            passed += a is None
+        require(budget >= best or passed == 0, "a trace beat the exact floor")
+        results.append(
+            {
+                "problem": name,
+                "mode": mode,
+                "log2_multiplier": exponent,
+                "ticks": point,
+                "attainable": int(budget >= best),
+                "pass": passed,
+                **tally,
+            }
+        )
+    return results
+
+
+def score_analysis(name, mode, p, raw, values, mp, double, rounded, table, measured):
+    witness, best, idx, cut = optimum(table)
+    require(
+        (digest(witness), best, idx, cut)
+        == tuple(measured[k] for k in ("witness", "minimum", "index", "cut")),
+        "minimax certificate changed",
+    )
+    units = validate_table(mp, table, mode == "ulp")
+    floor, ceiling = score_bounds(rounded, mp, units)
+    require(max(floor) == max(ceiling) == best, "MPFR failed to confirm the optimum")
+    mults = []
+    j, i = divmod(idx, len(p.observe))
+    stats = {
+        "minimum": best,
+        "index": idx,
+        "step": j,
+        "axis": p.variables[p.observe[i]],
+        "max_error_ticks_not_capped": 0,
+        "double_exact": 0,
+    }
+    rows = []
+    for solver, x in values.items():
+        score, k = portable_score(table, raw[solver])
+        require(
+            [score, k] == measured["outputs"][solver], f"{name} {solver} native score"
+        )
+        lower_bounds, upper_bounds = score_bounds(x, mp, units)
+        require(
+            lower_bounds == upper_bounds, "MPFR could not recover all scalar scores"
+        )
+        low, high = max(lower_bounds), max(upper_bounds)
+        require(low == high and score == min(OVERFLOW, high), "MPFR score disagrees")
+        require(
+            min(OVERFLOW, lower_bounds[k]) == score,
+            "MPFR witness score disagrees",
+        )
+        require(score >= best, "invalid lower bound")
+        ref_values = [
+            math.ceil(abs(v - y) / unit)
+            for v, y, unit in zip(x, rounded, units, strict=True)
+        ]
+        mults.append((lower_bounds, ref_values))
+        ref = max(ref_values)
+        dlow, dhigh = score_bounds(x, double, units)
+        dl, dh = max(dlow), max(dhigh)
+        require(dl <= high <= dh, "double CAPD failed to include MP score")
+        stats["double_exact"] += dl == dh
+        stats["max_error_ticks_not_capped"] = max(
+            high, stats["max_error_ticks_not_capped"]
+        )
+        rows.append(
+            {
+                "problem": name,
+                "solver": solver,
+                "mode": mode,
+                "score": score if score < OVERFLOW else "overflow",
+                "witness": k,
+                "optimal": int(score == best),
+                "mp_ticks": high,
+                "rounded_ticks": ref,
+                "double_lower": dl,
+                "double_upper": dh,
+            }
+        )
+    good = [r for r in rows if r["score"] != "overflow"]
+    stats["in_range"] = len(good)
+    stats["optimal"] = sum(row["optimal"] for row in rows)
+    stats["identical_to_rounded"] = sum(row["rounded_ticks"] == 0 for row in rows)
+    stats["optimal_different"] = sum(
+        row["optimal"] and row["rounded_ticks"] > 0 for row in rows
+    )
+    stats["distinct_files"] = len(set(raw.values()))
+    stats["optimal_files"] = len({raw[row["solver"]] for row in rows if row["optimal"]})
+    pairs = [
+        (a["score"] - b["score"], a["rounded_ticks"] - b["rounded_ticks"])
+        for a, b in combinations(good, 2)
+    ]
+    stats.update(
+        {
+            "pairs": len(pairs),
+            "false_ties": sum(a != 0 and b == 0 for a, b in pairs),
+            "missed_ties": sum(a == 0 and b != 0 for a, b in pairs),
+            "reversed": sum(a * b < 0 for a, b in pairs),
+        }
+    )
+    return rows, stats, sensitivity(name, mode, mults, best)
+
+
+def csv_rows(rows):
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=list(rows[0]), lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue()
+
+
 def median_time(series, n=3):
     require(len(series) == n and min(series) > 0, "incomplete timing data")
     return median(series)
@@ -191,6 +372,8 @@ def compute(out=OUT):
     reported = json.loads((out / "timings.json").read_text())["benchmarks"]
     summaries = {}
     comparisons = []
+    scores = []
+    sweep = []
     data = {}
     for name, label, p in benchmarks():
         if label != "standard":
@@ -216,8 +399,9 @@ def compute(out=OUT):
         key = name + "-" + label
         print("Checking", key, flush=True)
         measured = reported[key]
-        proposal = propose(p, 12, 144)
-        table_for(p, proposal, key, measured)
+        meter = label if label in ("meter", "ulp") else None
+        proposal = propose(p, 12, 144, encoding(meter))
+        table = table_for(p, proposal, key, measured, meter)
         bad = [i for i, (low, h) in enumerate(proposal.windows) if low > h]
         stats = {
             "cells": len(proposal.windows),
@@ -232,7 +416,6 @@ def compute(out=OUT):
             raw, _, mp, double, rounded = data[name]
             group = {solver: project(p, row) for solver, row in raw.items()}
             mp, double, rounded = (select(p, x) for x in (mp, double, rounded))
-            inspect_bounds(name, p, proposal, mp, double)
             if name in proposals:
                 require(
                     proposals[name] == proposal.rows,
@@ -240,6 +423,20 @@ def compute(out=OUT):
                 )
             else:
                 proposals[name] = proposal.rows
+            if meter:
+                stats.pop("empty")
+                stats.pop("first_empty")
+                rows, report, sensitivity_rows = score_analysis(
+                    name, meter, p, *data[name], table, measured
+                )
+                scores += rows
+                sweep += sensitivity_rows
+                stats.update(report)
+                t = measured["full"]
+                stats["full_ns"] = median_time(t["ns"], 9) / t["runs"]
+                summaries[key] = stats
+                continue
+            inspect_bounds(name, p, proposal, mp, double)
             rows, aggregate = analyse(
                 name,
                 label,
@@ -258,16 +455,15 @@ def compute(out=OUT):
                 t = measured[k]
                 stats[k + "_ns"] = median_time(t["ns"], 9) / t["runs"]
         summaries[key] = stats
-    require(len(comparisons) == 670, "missing decisions")
-    output = io.StringIO()
-    writer = csv.DictWriter(
-        output, fieldnames=list(comparisons[0]), lineterminator="\n"
+    require(
+        len(comparisons) == 670 and len(scores) == 402 and len(sweep) == 72,
+        "missing decisions",
     )
-    writer.writeheader()
-    writer.writerows(comparisons)
     return {
         "summary.json": json.dumps(summaries, indent=2) + "\n",
-        "decisions.csv": output.getvalue(),
+        "decisions.csv": csv_rows(comparisons),
+        "scores.csv": csv_rows(scores),
+        "sweep.csv": csv_rows(sweep),
     }
 
 

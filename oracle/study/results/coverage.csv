@@ -1,0 +1,145 @@
+name,order,bits,padding,mode,steps,ok,failure,axis,status
+top,8,96,1/100,fixed,512,271,272,y,boundary undecided
+top,8,96,1/100,absolute,512,0,1,x,unresolved tick boundary
+top,8,96,1/100,ulp,512,29,30,y,unresolved tick boundary
+top,12,144,1/100,fixed,512,512,,,complete
+top,12,144,1/100,absolute,512,512,,,complete
+top,12,144,1/100,ulp,512,512,,,complete
+top,16,192,1/100,fixed,512,512,,,complete
+top,16,192,1/100,absolute,512,512,,,complete
+top,16,192,1/100,ulp,512,512,,,complete
+top,20,224,1/100,fixed,512,512,,,complete
+top,20,224,1/100,absolute,512,512,,,complete
+top,20,224,1/100,ulp,512,512,,,complete
+lorenz,8,96,1/100,fixed,512,512,,,complete
+lorenz,8,96,1/100,absolute,512,0,1,y,unresolved tick boundary
+lorenz,8,96,1/100,ulp,512,272,273,z,unresolved tick boundary
+lorenz,12,144,1/100,fixed,512,512,,,complete
+lorenz,12,144,1/100,absolute,512,512,,,complete
+lorenz,12,144,1/100,ulp,512,512,,,complete
+lorenz,16,192,1/100,fixed,512,512,,,complete
+lorenz,16,192,1/100,absolute,512,512,,,complete
+lorenz,16,192,1/100,ulp,512,512,,,complete
+lorenz,20,224,1/100,fixed,512,512,,,complete
+lorenz,20,224,1/100,absolute,512,512,,,complete
+lorenz,20,224,1/100,ulp,512,512,,,complete
+duffing,8,96,1/100,fixed,320,137,138,s,boundary undecided
+duffing,8,96,1/100,absolute,320,0,1,x,unresolved tick boundary
+duffing,8,96,1/100,ulp,320,0,1,s,unresolved tick boundary
+duffing,12,144,1/100,fixed,320,320,,,complete
+duffing,12,144,1/100,absolute,320,320,,,complete
+duffing,12,144,1/100,ulp,320,320,,,complete
+duffing,16,192,1/100,fixed,320,320,,,complete
+duffing,16,192,1/100,absolute,320,320,,,complete
+duffing,16,192,1/100,ulp,320,320,,,complete
+duffing,20,224,1/100,fixed,320,320,,,complete
+duffing,20,224,1/100,absolute,320,320,,,complete
+duffing,20,224,1/100,ulp,320,320,,,complete
+logistic,8,96,1/100,fixed,32,3,4,y,boundary undecided
+logistic,8,96,1/100,absolute,32,0,1,y,unresolved tick boundary
+logistic,8,96,1/100,ulp,32,0,1,y,unresolved tick boundary
+logistic,12,144,1/100,fixed,32,32,,,complete
+logistic,12,144,1/100,absolute,32,4,5,y,unresolved tick boundary
+logistic,12,144,1/100,ulp,32,32,,,complete
+logistic,16,192,1/100,fixed,32,32,,,complete
+logistic,16,192,1/100,absolute,32,32,,,complete
+logistic,16,192,1/100,ulp,32,32,,,complete
+logistic,20,224,1/100,fixed,32,32,,,complete
+logistic,20,224,1/100,absolute,32,32,,,complete
+logistic,20,224,1/100,ulp,32,32,,,complete
+predator,8,96,1/100,fixed,64,4,5,predator,boundary undecided
+predator,8,96,1/100,absolute,64,0,1,prey,unresolved tick boundary
+predator,8,96,1/100,ulp,64,0,1,prey,unresolved tick boundary
+predator,12,144,1/100,fixed,64,64,,,complete
+predator,12,144,1/100,absolute,64,0,1,prey,unresolved tick boundary
+predator,12,144,1/100,ulp,64,35,36,predator,unresolved tick boundary
+predator,16,192,1/100,fixed,64,64,,,complete
+predator,16,192,1/100,absolute,64,64,,,complete
+predator,16,192,1/100,ulp,64,64,,,complete
+predator,20,224,1/100,fixed,64,64,,,complete
+predator,20,224,1/100,absolute,64,64,,,complete
+predator,20,224,1/100,ulp,64,64,,,complete
+vdp,8,96,1/100,fixed,256,0,1,v,boundary undecided
+vdp,8,96,1/100,absolute,256,0,1,x,unresolved tick boundary
+vdp,8,96,1/100,ulp,256,0,1,x,unresolved tick boundary
+vdp,12,144,1/100,fixed,256,222,223,v,boundary undecided
+vdp,12,144,1/100,absolute,256,0,1,v,nonintegral tick too near zero
+vdp,12,144,1/100,ulp,256,96,97,v,unresolved tick boundary
+vdp,16,192,1/100,fixed,256,256,,,complete
+vdp,16,192,1/100,absolute,256,0,1,v,nonintegral tick too near zero
+vdp,16,192,1/100,ulp,256,256,,,complete
+vdp,20,224,1/100,fixed,256,256,,,complete
+vdp,20,224,1/100,absolute,256,0,1,v,nonintegral tick too near zero
+vdp,20,224,1/100,ulp,256,256,,,complete
+robertson,8,96,1/100,fixed,256,0,1,,contraction bound above 1/2
+robertson,8,96,1/100,absolute,256,0,1,,contraction bound above 1/2
+robertson,8,96,1/100,ulp,256,0,1,,contraction bound above 1/2
+robertson,12,144,1/100,fixed,256,0,1,,contraction bound above 1/2
+robertson,12,144,1/100,absolute,256,0,1,,contraction bound above 1/2
+robertson,12,144,1/100,ulp,256,0,1,,contraction bound above 1/2
+robertson,16,192,1/100,fixed,256,0,1,,contraction bound above 1/2
+robertson,16,192,1/100,absolute,256,0,1,,contraction bound above 1/2
+robertson,16,192,1/100,ulp,256,0,1,,contraction bound above 1/2
+robertson,20,224,1/100,fixed,256,0,1,,contraction bound above 1/2
+robertson,20,224,1/100,absolute,256,0,1,,contraction bound above 1/2
+robertson,20,224,1/100,ulp,256,0,1,,contraction bound above 1/2
+sir,8,96,1/100,fixed,256,100,101,r,boundary undecided
+sir,8,96,1/100,absolute,256,0,1,s,unresolved tick boundary
+sir,8,96,1/100,ulp,256,0,1,r,unresolved tick boundary
+sir,12,144,1/100,fixed,256,256,,,complete
+sir,12,144,1/100,absolute,256,0,1,r,nonintegral tick too near zero
+sir,12,144,1/100,ulp,256,256,,,complete
+sir,16,192,1/100,fixed,256,256,,,complete
+sir,16,192,1/100,absolute,256,0,1,r,nonintegral tick too near zero
+sir,16,192,1/100,ulp,256,256,,,complete
+sir,20,224,1/100,fixed,256,256,,,complete
+sir,20,224,1/100,absolute,256,0,1,r,nonintegral tick too near zero
+sir,20,224,1/100,ulp,256,256,,,complete
+kepler,8,96,1/100,fixed,256,37,38,u,boundary undecided
+kepler,8,96,1/100,absolute,256,0,1,x,unresolved tick boundary
+kepler,8,96,1/100,ulp,256,0,1,y,unresolved tick boundary
+kepler,12,144,1/100,fixed,256,256,,,complete
+kepler,12,144,1/100,absolute,256,165,166,y,unresolved tick boundary
+kepler,12,144,1/100,ulp,256,256,,,complete
+kepler,16,192,1/100,fixed,256,256,,,complete
+kepler,16,192,1/100,absolute,256,256,,,complete
+kepler,16,192,1/100,ulp,256,256,,,complete
+kepler,20,224,1/100,fixed,256,256,,,complete
+kepler,20,224,1/100,absolute,256,256,,,complete
+kepler,20,224,1/100,ulp,256,256,,,complete
+pendulum,8,96,1/100,fixed,256,9,10,v,boundary undecided
+pendulum,8,96,1/100,absolute,256,0,1,s,unresolved tick boundary
+pendulum,8,96,1/100,ulp,256,0,1,s,unresolved tick boundary
+pendulum,12,144,1/100,fixed,256,256,,,complete
+pendulum,12,144,1/100,absolute,256,26,27,v,unresolved tick boundary
+pendulum,12,144,1/100,ulp,256,256,,,complete
+pendulum,16,192,1/100,fixed,256,256,,,complete
+pendulum,16,192,1/100,absolute,256,256,,,complete
+pendulum,16,192,1/100,ulp,256,256,,,complete
+pendulum,20,224,1/100,fixed,256,256,,,complete
+pendulum,20,224,1/100,absolute,256,256,,,complete
+pendulum,20,224,1/100,ulp,256,256,,,complete
+henon,8,96,1/100,fixed,256,0,1,x,boundary undecided
+henon,8,96,1/100,absolute,256,0,1,x,unresolved tick boundary
+henon,8,96,1/100,ulp,256,0,1,x,unresolved tick boundary
+henon,12,144,1/100,fixed,256,256,,,complete
+henon,12,144,1/100,absolute,256,58,59,x,unresolved tick boundary
+henon,12,144,1/100,ulp,256,256,,,complete
+henon,16,192,1/100,fixed,256,256,,,complete
+henon,16,192,1/100,absolute,256,256,,,complete
+henon,16,192,1/100,ulp,256,256,,,complete
+henon,20,224,1/100,fixed,256,256,,,complete
+henon,20,224,1/100,absolute,256,256,,,complete
+henon,20,224,1/100,ulp,256,256,,,complete
+brusselator,8,96,1/100,fixed,128,2,3,v3,boundary undecided
+brusselator,8,96,1/100,absolute,128,0,1,u0,unresolved tick boundary
+brusselator,8,96,1/100,ulp,128,0,1,u0,unresolved tick boundary
+brusselator,12,144,1/100,fixed,128,128,,,complete
+brusselator,12,144,1/100,absolute,128,1,2,v5,unresolved tick boundary
+brusselator,12,144,1/100,ulp,128,51,52,v6,unresolved tick boundary
+brusselator,16,192,1/100,fixed,128,128,,,complete
+brusselator,16,192,1/100,absolute,128,128,,,complete
+brusselator,16,192,1/100,ulp,128,128,,,complete
+brusselator,20,224,1/100,fixed,128,128,,,complete
+brusselator,20,224,1/100,absolute,128,128,,,complete
+brusselator,20,224,1/100,ulp,128,128,,,complete

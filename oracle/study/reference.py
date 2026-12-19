@@ -9,23 +9,29 @@ from cases import HERE, OUT, floats
 
 
 def mp_data(name, out=OUT):
+    path = out / (name + ".mp.gz")
+    box, times = parse_mp(path)
+    if len(times) != 9 or min(times) <= 0:
+        raise ValueError("missing CAPD-MP timings")
+    return box, median(times)
+
+
+def parse_mp(path):
     box, times = [], []
-    raw = gzip.decompress((out / (name + ".mp.gz")).read_bytes())
+    raw = gzip.decompress(path.read_bytes())
     for line in raw.decode("ascii").splitlines():
         tag, *items = line.split()
         if tag == "interval":
             m, e, n, f = map(int, items)
             lo, hi = Q(m) * Q(2) ** e, Q(n) * Q(2) ** f
             if lo > hi:
-                raise ValueError(f"{name} has a reversed MP interval")
+                raise ValueError(f"{path} has a reversed MP interval")
             box.append((lo, hi))
         elif tag == "ns":
             times.append(int(items[0]))
         else:
             raise ValueError("unrecognized CAPD-MP output")
-    if len(times) != 9 or min(times) <= 0:
-        raise ValueError("missing CAPD-MP timings")
-    return box, median(times)
+    return box, times
 
 
 def double_data(name, p):

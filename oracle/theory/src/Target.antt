@@ -1,0 +1,91 @@
+-- A table word pair stores the sum of the floor and ceiling.
+-- Even means exact. Odd identifies the interior interval between two ticks.
+from Prim.Native.Nat use ℕ, ◌+◌ as ◌+n◌, ◌-◌ as ◌-n◌, ◌≤◌ as ◌≤n◌
+from RattleFloats.Proofs.Real use rat-add, rat-sub
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌
+from conformance.Ticks use Box, Separated, gap, offset, qtick
+from conformance.Window use Window, shift, strict
+from convergence.Mesh use le
+from native.Bool use eqb, leb
+from native.Rat.Dec use T, and_left, and_right
+from oracle use bias, decode, last, level
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, ◌-◌, ◌≤±◌
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ℚ, ◌+◌ as ◌+q◌, ◌-◌ as ◌-q◌
+from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
+from std.Path use refl, ◌≡◌
+
+abbrev pub margin : ℕ
+margin = 20769187434139310514121985316880384
+
+pub record Target (w : Window) (y : ℝ) : Type 0 where
+  pub fits : w.0 ≤n last × w.1 ≤n last
+  pub inside : (margin ≤n (decode w).0) × ((decode w).1 ≤n bias +n margin)
+  pub far : Separated (level w) (decode w)
+  pub box : Box (level w) (decode w) (offset (level w) y)
+
+yes : (b : Bool) → T b → b ≡ true
+yes true h = refl
+yes false h = absurd h
+
+mod _ (c s : ℚ) (w : Window) where
+  abbrev l : ℕ
+  l = (decode w).0
+
+  abbrev r : ℕ
+  r = (decode w).1
+
+  abbrev a : ℚ
+  a = qtick (level w) bias +q (c -q s)
+
+  abbrev b : ℚ
+  b = qtick (level w) bias +q (c +q s)
+
+  abbrev shape : Bool
+  shape =
+      (leb w.0 last && leb w.1 last)
+      && ((leb margin l && leb r (bias +n margin))
+          && (leb (level w) 13 || (eqb l r || (leb r (bias -n gap) || leb (bias +n gap) l))))
+
+  abbrev end : Bool
+  end = Q.leb (qtick (level w) l) a && Q.leb b (qtick (level w) r)
+
+  abbrev inner : Bool
+  inner =
+      not (Q.leb (qtick (level w) l +q qtick (level w) 1) b)
+      && not (Q.leb (a +q qtick (level w) 1) (qtick (level w) r))
+
+  abbrev pub check : Bool
+  check = shape && (end && inner)
+
+  pub prove : T check → (y : ℝ) → y - rat c ≤± rat s → Target w y
+  prove ok y close =
+      let good = yes shape (and_left _ _ ok) in
+      let compare = and_right shape _ ok in
+      let face = and_left end _ compare in
+      let interior = and_right end _ compare in
+      let lo = le (qtick (level w) l) a (and_left _ _ face) in
+      let hi = le b (qtick (level w) r) (and_right (Q.leb (qtick (level w) l) a) _ face) in
+      let before = strict b (qtick (level w) l +q qtick (level w) 1) (and_left _ _ interior) in
+      let after =
+        strict (qtick (level w) r) (a +q qtick (level w) 1)
+          (and_right (not (Q.leb (qtick (level w) l +q qtick (level w) 1) b)) _ interior) in
+      let low = rw (rat-add (qtick (level w) bias) _, rat-sub c s) at lo in
+      let high = rw (rat-add (qtick (level w) bias) _, rat-add c s) at hi in
+      let left =
+        rw (rat-add (qtick (level w) l) _, rat-add (qtick (level w) bias) _, rat-add c s) at
+          before in
+      let right = rw (rat-add a _, rat-add (qtick (level w) bias) _, rat-sub c s) at after in
+      record {
+        fits = grind_qf only good;
+        inside = grind_qf only good;
+        far = grind_qf only good;
+        box = record {
+          lower = lin (low & close.0) (reify atom) unfold follows in tt;
+          upper = lin (high & close.1) (reify atom) unfold follows in tt;
+          left = shift _ _ _ _ left (lin close.1 (reify atom) unfold follows in tt);
+          right = shift _ _ _ _ right (lin close.0 (reify atom) unfold follows in tt);
+        };
+      }

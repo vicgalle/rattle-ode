@@ -3,7 +3,8 @@
 -- coefficient is fixed by the endpoint constraint.
 from RattleFloats.Proofs.Real use rat-add, rat-sub
 from RattleFloats.Solve.Real use alike, atom, ring
-from convergence.Polynomial use Expr, eval, lit, subst, var, ◌⊕◌, ◌⊗◌
+use conformance.Fractions as R
+from convergence.Polynomial use Expr, eval, lit, var, ◌⊕◌, ◌⊗◌
 use convergence.PowerSeries as P
 from convergence.PowerSeries use Poly, value
 from reals.Analysis.Deriv use Deriv, constant, identity, plus, same, times
@@ -34,34 +35,68 @@ pub right : (x y : ℚ) (p : Poly) → value (fit x y p) 𝟙 ≡ rat y
 right x y p =
     rw (reduce_lem _, rat-sub _ _, rat-sub y x, total p) (ring (reify atom) unfold alike in tt)
 
+-- Keep coefficient denominators small during convolution.
+abbrev combine : Poly → Poly → Poly
+combine [] ys = ys
+combine (a ∷ xs) [] = a ∷ xs
+combine (a ∷ xs) (b ∷ ys) = R.plus a b ∷ combine xs ys
+
+same_add : (xs ys : Poly) → combine xs ys ≡ P.add xs ys
+same_add [] ys = refl
+same_add (a ∷ xs) [] = refl
+same_add (a ∷ xs) (b ∷ ys) = rw (R.exact a b, same_add xs ys) refl
+
+abbrev mul : Poly → Poly → Poly
+mul [] ys = []
+mul (a ∷ xs) ys = combine (P.scale a ys) (Q.𝟘 ∷ mul xs ys)
+
+same_mul : (xs ys : Poly) → mul xs ys ≡ P.mul xs ys
+same_mul [] ys = refl
+same_mul (a ∷ xs) ys = rw (same_add _ _, same_mul xs ys) refl
+
 -- The derivative of a + uP is P + uP'.
 abbrev pub diff : Poly → Poly
 diff [] = []
-diff (a ∷ p) = P.add p (Q.𝟘 ∷ diff p)
+diff (a ∷ p) = combine p (Q.𝟘 ∷ diff p)
 
 pub smooth : (p : Poly) → Deriv 𝟘 𝟙 (value p) (value (diff p))
 smooth [] = constant 𝟘
 smooth (a ∷ p) =
-    same _ _ (λ _ _. refl) (λ u _. rw (P.plus u p _) (ring (reify atom) unfold alike in tt))
+    same _ _ (λ _ _. refl)
+      (λ u _. rw (same_add p _, P.plus u p _) (ring (reify atom) unfold alike in tt))
       (plus (constant (rat a)) (times (smooth p) identity))
 
+abbrev size : Poly → ℚ
+size [] = Q.𝟘
+size (a ∷ xs) = R.plus (Q.abs a) (size xs)
+
+same_size : (p : Poly) → size p ≡ P.norm p
+same_size [] = refl
+same_size (a ∷ xs) = rw (R.exact _ _, same_size xs) refl
+
 mod _ {I : Type 0} (p : I → Poly) where
-  evaluates : (u : ℝ) (e : Expr I) → value (subst e p) u ≡ eval e λ i. value (p i) u
+  abbrev expand : Expr I → Poly
+  expand (var i) = p i
+  expand (lit c) = [ c ]
+  expand (a ⊕ b) = combine (expand a) (expand b)
+  expand (a ⊗ b) = mul (expand a) (expand b)
+
+  evaluates : (u : ℝ) (e : Expr I) → value (expand e) u ≡ eval e λ i. value (p i) u
   evaluates u (var i) = refl
   evaluates u (lit c) = ring (reify atom) unfold alike in tt
-  evaluates u (a ⊕ b) = rw (P.plus u _ _, evaluates u a, evaluates u b) refl
-  evaluates u (a ⊗ b) = rw (P.product u _ _, evaluates u a, evaluates u b) refl
+  evaluates u (a ⊕ b) = rw (same_add _ _, P.plus u _ _, evaluates u a, evaluates u b) refl
+  evaluates u (a ⊗ b) = rw (same_mul _ _, P.product u _ _, evaluates u a, evaluates u b) refl
 
   abbrev pub residual : Expr I → I → ℚ
-  residual e i = P.norm (P.add (subst e p) (P.scale (Q.neg Q.𝟙) (diff (p i))))
+  residual e i = size (combine (expand e) (P.scale (Q.neg Q.𝟙) (diff (p i))))
 
   pub defect : (e : Expr I) (i : I) (u : ℝ)
       → In 𝟘 𝟙 u
       → eval e (λ j. value (p j) u) - value (diff (p i)) u ≤± rat (residual e i)
   defect e i u hu =
-      let f = subst e p in
+      let f = expand e in
       let g = diff (p i) in
       let z = P.scale (Q.neg Q.𝟙) g in
       let eq : value (P.add f z) u ≡ eval e (λ j. value (p j) u) - value g u =
         rw (P.plus u f z, evaluates u e, P.times u _ g) (ring (reify atom) unfold alike in tt) in
-      rw eq at (P.bounded u (P.add f z) hu)
+      rw (same_size (combine f z), same_add f z) (rw eq at (P.bounded u (P.add f z) hu))
