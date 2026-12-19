@@ -3,6 +3,8 @@
 #![targets("x86_64-linux")]
 #![total]
 
+mod top;
+
 use core::num::MaybeNan;
 use odefloat::{Adaptive, Decay, Growth, Oscillator, Quadratic, Real, Scalar};
 use steppers::{
@@ -161,6 +163,12 @@ fn main() {
     println!("Failed tolerance {}/1 ticks      y={}", done, show(last));
     let (q, v) = oscillator(1048576);
     println!("Verlet at t=16384   q={}   v={}   energy ratio={}", show(q), show(v), show(q * q + v * v));
+    let (before, radius) = top::spin(70);
+    let (after, _) = top::spin(71);
+    println!(
+        "Euler top   y(70/64)={}   y(71/64)={}   radius={}",
+        show(before.1), show(after.1), show(radius)
+    );
     let (prey, predators) = populations(288);
     println!("Lotka-Volterra at t=9   prey={}   predators={}", show(prey), show(predators));
     let guess = implicit_growth(8);

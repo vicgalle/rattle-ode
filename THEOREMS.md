@@ -235,6 +235,56 @@ range argument across steps and a comparison with the differential equation.
   every result satisfying the [contract](growth/specs/Lib.antt) is finite
   and within `13/2³³` of `exp(n h)` for `0 ≤ n ≤ 65536`.
 
+## Torque-free rigid body
+
+Take a body with principal moments of inertia $(24,25,27)$ in consistent
+units. Write the angular velocity in the body frame as
+$\omega=(15x,18y,10z)$. In these coordinates
+[Euler's equations](https://hepweb.ucsd.edu/ph110b/110b_notes/node33.html)
+with zero external torque become
+
+$$
+x'=-yz,\qquad y'=zx,\qquad z'=-xy.
+$$
+
+[`EulerTop.physical`](analysis/src/EulerTop.antt#L91) checks the three
+angular momentum equations after rescaling. In particular, a sign change
+of $y$ means a reversal of the second body-axis component of angular velocity.
+The angular momentum in the inertial frame remains constant.
+
+We chose a trajectory with a closed form so the proof can compare every
+coordinate to the exact motion at the same time. For $u=e^t$ and $D=9+u^2$,
+
+$$
+x(t)=z(t)=\frac{6u}{D},\qquad y(t)=\frac{u^2-9}{D}.
+$$
+
+[`initial` and `solution`](analysis/src/EulerTop.antt#L44) check the
+initial state $(3/5,-4/5,3/5)$ and differentiate this curve on $[0,2]$.
+The [Rattle solver](lab/src/top.rt#L40) advances all three components
+together with classical RK4 at $h=1/64$. It returns the triple and
+a shared absolute error radius. Callers must prove $n \le 128$.
+
+[`TopCheck`](analysis/src/TopCheck.antt) evaluates the [binary64 model](lab/specs/Top.antt)
+from the rounded fractions. At each sample it encloses $e^{n/64}$ using
+rational polynomials and five squarings. Multiplying through by $D$ avoids
+dividing bounds. For the middle component the check uses $y+1=2u^2/D$
+so that both sides stay nonnegative.
+
+[`certified`](analysis/src/TopCertificate.antt#L99) proves that each
+computed coordinate is finite and differs from its exact value by at most
+$2^{-27}$ at every grid point. [`signs`](analysis/src/TopCertificate.antt#L137)
+uses the two stored values and this radius to prove
+
+$$
+y(70/64)\le -1/512,\qquad y(71/64)\ge 1/256.
+$$
+
+[`event`](analysis/src/TopCertificate.antt#L169) proves that the unique
+zero is $\log 3$ and lies between those samples. This last result uses
+the continuous solution. The numerical error bound covers the grid points
+of this particular run.
+
 ## Oscillator and populations
 
 [`Verlet.reversible`](analysis/src/Verlet.antt) proves that a step of

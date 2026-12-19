@@ -4,7 +4,7 @@ Solve $y' = f(y)$ in [Rattle](https://github.com/anthropics/rattle/tree/main/rat
 and use [AnTT](https://github.com/anthropics/rattle/tree/main/antt) to
 prove how far the computed answer can be from the true solution.
 
-[Certified solutions](#certified-solutions) · [Compare the solvers](#compare-the-solvers) · [Try the proofs](#try-the-proofs) · [Use your own equation](#use-your-own-equation) · [Theorem guide](THEOREMS.md)
+[Certified solutions](#certified-solutions) · [Compare the solvers](#compare-the-solvers) · [Rigid body example](#a-freely-rotating-rigid-body) · [Try the proofs](#try-the-proofs) · [Use your own equation](#use-your-own-equation) · [Theorem guide](THEOREMS.md)
 
 ## Certified solutions
 
@@ -190,7 +190,7 @@ a shorter step.
 fails the test, it stops at the last accepted state. **Check `elapsed`**
 before using `value` as the answer at the requested time.
 
-For [exponential growth](lab/src/main.rt#L81), a tick lasts $1/1024$ time
+For [exponential growth](lab/src/main.rt#L83), a tick lasts $1/1024$ time
 units. The [binary64 proof](analysis/src/AdaptiveGrowth.antt#L146) covers
 any initial step size and any target through tick 1,024. Both solvers reach
 the target. Midpoint/Euler at tolerance $2^{-16}$ has absolute error at most
@@ -199,6 +199,29 @@ $2^{-15}$, and Dormand–Prince at tolerance $2^{-32}$ has error at most $2^{-30
 Why does the equation matter? In [a counterexample](analysis/src/BlindSpot.antt),
 the derivative vanishes at every sampled time. Both adaptive solvers accept
 a step at zero tolerance and return 0. The exact answer is 17.
+
+## A freely rotating rigid body
+
+A rigid body spins freely in space. When does its angular velocity about
+the intermediate axis change sign? The [Euler top example](lab/src/top.rt)
+uses RK4 to solve three coupled nonlinear equations in scaled body coordinates.
+
+$$
+x'=-yz,\qquad y'=zx,\qquad z'=-xy.
+$$
+
+For the initial state $(3/5,-4/5,3/5)$, the `Euler top` line from
+[the examples](#try-the-proofs) shows two consecutive samples.
+
+| Time | Computed $y$ | Absolute error bound |
+| ---: | ---: | ---: |
+| $70/64$ | $-0.004862250983992851$ | $2^{-27}$ |
+| $71/64$ | $+0.010762295125258746$ | $2^{-27}$ |
+
+Both values are far enough from zero to trust their signs. The
+[proof](THEOREMS.md#torque-free-rigid-body) bounds **all three components**
+at all 129 grid points, including the initial rounding. It also shows that
+the exact trajectory crosses $y=0$ just once, at $t=\log 3$.
 
 ## More examples
 
@@ -225,7 +248,7 @@ cd rattle
 bazel run //examples/ode/lab:lab
 ```
 
-The [lab](lab/src/main.rt) runs the growth, decay, oscillator and
+The [lab](lab/src/main.rt) runs the growth, decay, oscillator, rigid body and
 population examples. You can also run the smaller demos from `rattle/`.
 
 ```sh

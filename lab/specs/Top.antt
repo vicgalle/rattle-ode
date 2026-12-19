@@ -1,0 +1,32 @@
+-- Euler's equations in scaled body coordinates. The initial fractions
+-- are rounded in binary64, just like every subsequent RK4 operation.
+from RattleIeee.Arithmetic use add, div, mul
+from RattleIeee.Float use Float, binary64, fin
+from RattleIntegers.Integer use negsuc, pos
+from std.Bool use false, true
+
+abbrev pub Spin : Type 0
+Spin = Float × Float × Float
+
+abbrev pub start : Spin
+start =
+    let five = fin false 5 (pos 0) in
+    let x = div binary64 (fin false 3 (pos 0)) five in
+    (x, div binary64 (fin true 1 (pos 2)) five, x)
+
+abbrev pub plus : Spin → Spin → Spin
+plus p q = (add binary64 p.0 q.0, add binary64 p.1 q.1, add binary64 p.2 q.2)
+
+abbrev pub half : Spin → Spin
+half p =
+    let h = fin false 1 (negsuc 6) in
+    let m = fin true 1 (negsuc 6) in
+    (mul binary64 m (mul binary64 p.1 p.2), mul binary64 h (mul binary64 p.2 p.0),
+      mul binary64 m (mul binary64 p.0 p.1))
+
+abbrev pub third : Spin → Spin
+third p =
+    let d = fin false 3 (pos 0) in (div binary64 p.0 d, div binary64 p.1 d, div binary64 p.2 d)
+
+abbrev pub radius : Float
+radius = fin false 1 (negsuc 26)

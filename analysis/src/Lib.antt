@@ -40,6 +40,9 @@ pub mod PredatorPrey
 pub mod Audit
 pub mod PopulationCheck
 pub mod PopulationInvariant
+pub mod TopCheck
+pub mod EulerTop
+pub mod TopCertificate
 pub mod Binary64
 pub mod BlindSpot
 pub mod RoundedGrowth

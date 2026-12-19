@@ -97,7 +97,7 @@ def decimal(match):
 
 def evaluate():
     finite = re.compile(
-        r"(?:RattleIeee\.Float\.)?fin (true|false) (\d+) "
+        r"(?:RattleIeee\.Float\.)?fin (?:std\.Bool\.)?(true|false) (\d+) "
         r"\((?:RattleIntegers\.Integer\.)?(pos|negsuc) (\d+)\)"
     )
     for path, name, label in (
@@ -108,6 +108,11 @@ def evaluate():
         ),
         ("analysis/src/Checks.antt", "example", "Two steps (midpoint, RK4)"),
         ("analysis/src/Examples.antt", "fixed", "Growth (midpoint, RK4, DP5)"),
+        (
+            "analysis/src/TopCertificate.antt",
+            "demo",
+            "Euler top (y at 70/64, y at 71/64, absolute radius)",
+        ),
         (
             "analysis/src/CertifiedSolvers.antt",
             "demo",
@@ -188,6 +193,13 @@ parsed = elim (parse_items source tt) [ accepted _ ↦ true | refused _ ↦ fals
 # Each mutant must reach the intended theorem and be rejected there.
 # Parse errors, timeouts and exhausted kernel budgets do not count.
 MUTATIONS = (
+    (
+        "lab/specs/Top.antt",
+        "mul binary64 h (mul binary64 p.2 p.0)",
+        "mul binary64 m (mul binary64 p.2 p.0)",
+        "analysis/src/TopCheck.antt",
+        "block0",
+    ),
     (
         "fp/specs/Lib.antt",
         "rate = rate44;",

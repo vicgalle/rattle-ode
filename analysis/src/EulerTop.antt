@@ -1,0 +1,105 @@
+-- Scaled torque-free Euler top. On this separatrix x=z and y changes
+-- sign. First verify the real solution, independently of the RK4 trace.
+from RattleFloats.Solve.Real use alike, atom, follows, lin, of_≡, ring
+from reals.Analysis.Deriv use Deriv, after, constant, minus, plus, same, scaled, times
+from reals.Analysis.Exp use exp, exp-zero, exp_deriv
+from reals.Analysis.Inverse use Deriv-inv, IsInv-inv_from, inv_from
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use <_of_<_of_≤, mul-inv, ≤_antisymm, ≤_refl
+from reals.Field.Size use square_nonneg
+from reals.Field.Strict use whole-suc-pos
+from reals.Rational.Rat use ◌//◌
+from std.Logic use inr
+from std.Path use refl, ◌≡◌
+
+abbrev pub d : ℝ → ℝ
+d t = whole 9 + exp t * exp t
+
+abbrev pub reciprocal : ℝ → ℝ
+reciprocal t = inv_from (whole 9) (whole-suc-pos ℝ 8) (d t)
+
+abbrev pub x : ℝ → ℝ
+x t = whole 6 * exp t * reciprocal t
+
+abbrev pub y : ℝ → ℝ
+y t = whole 2 * (exp t * exp t) * reciprocal t - 𝟙
+
+abbrev pub z : ℝ → ℝ
+z = x
+
+pub lower : (t : ℝ) → whole 9 ≤ d t
+lower t = lin (square_nonneg (exp t)) (reify atom) unfold follows in tt
+
+pub positive : (t : ℝ) → 𝟘 < d t
+positive t = <_of_<_of_≤ _ _ _ (whole-suc-pos ℝ 8) (lower t)
+
+pub inverse : (t : ℝ) → d t * reciprocal t ≡ 𝟙
+inverse t =
+    let k = inr (positive t) in
+    rw (← IsInv-inv_from (whole 9) (d t) (whole-suc-pos ℝ 8) (d t) k (lower t, ≤_refl _))
+      (mul-inv _ k)
+
+pub initial : (x 𝟘 ≡ rat (3 // 5)) × (y 𝟘 ≡ neg (rat (4 // 5))) × (z 𝟘 ≡ rat (3 // 5))
+initial =
+    let law = of_≡ (rw exp-zero at (inverse 𝟘)) in
+    let a : x 𝟘 ≡ rat (3 // 5) = rw exp-zero (
+      ≤_antisymm _ _ (lin law (reify atom) unfold follows in tt)
+        (lin law (reify atom) unfold follows in tt)) in
+    (a,
+      rw exp-zero (
+        ≤_antisymm _ _ (lin law (reify atom) unfold follows in tt)
+          (lin law (reify atom) unfold follows in tt)),
+      a)
+
+pub solution :
+    Deriv 𝟘 (whole 2) x (λ t. neg (y t * z t))
+    × Deriv 𝟘 (whole 2) y (λ t. z t * x t)
+    × Deriv 𝟘 (whole 2) z λ t. neg (x t * y t)
+solution =
+    let u = exp_deriv 𝟘 (whole 2) in
+    let sq = times u u in
+    let dd = plus (constant (whole 9)) sq in
+    let p = whole-suc-pos ℝ 8 in
+    let inv = Deriv-inv (whole 9) dd.bound (inv_from (whole 9) p) p (IsInv-inv_from _ _ p) in
+    let di = after inv dd λ t h. (lower t, (dd.value t h).1) in
+    let dx = times (scaled (whole 6) u) di in
+    let dy = plus (times (scaled (whole 2) sq) di) (minus (constant 𝟙)) in
+    (same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt) dx,
+      same _ _ (λ _ _. refl)
+        (λ t _.
+          let eq : whole 4 * (exp t * exp t) * reciprocal t
+              ≡ whole 4 * (exp t * exp t) * reciprocal t * (d t * reciprocal t) =
+            rw (inverse t) (ring (reify atom) unfold alike in tt) in
+          ≤_antisymm _ _ (lin (of_≡ eq) (reify atom) unfold follows in tt)
+            (lin (of_≡ eq) (reify atom) unfold follows in tt))
+        dy,
+      same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt) dx)
+
+-- An actual rigid body with principal moments (24,25,27). The three
+-- body-frame angular momentum derivatives obey Euler's zero-torque law.
+abbrev pub omega1 : ℝ → ℝ
+omega1 t = whole 15 * x t
+
+abbrev pub omega2 : ℝ → ℝ
+omega2 t = whole 18 * y t
+
+abbrev pub omega3 : ℝ → ℝ
+omega3 t = whole 10 * z t
+
+pub physical :
+    Deriv 𝟘 (whole 2) (λ t. whole 24 * omega1 t) (λ t. (whole 25 - whole 27) * omega2 t * omega3 t)
+    × Deriv 𝟘
+        (whole 2)
+        (λ t. whole 25 * omega2 t)
+        (λ t. (whole 27 - whole 24) * omega3 t * omega1 t)
+    × Deriv 𝟘 (whole 2) (λ t. whole 27 * omega3 t) λ t. (whole 24 - whole 25) * omega1 t * omega2 t
+physical =
+    let (a, b, c) = solution in
+    (same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt)
+        (scaled (whole 24) (scaled (whole 15) a)),
+      same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt)
+        (scaled (whole 25) (scaled (whole 18) b)),
+      same _ _ (λ _ _. refl) (λ t _. ring (reify atom) unfold alike in tt)
+        (scaled (whole 27) (scaled (whole 10) c)))

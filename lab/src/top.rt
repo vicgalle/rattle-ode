@@ -1,0 +1,51 @@
+//! Torque-free rigid body, with scaled angular velocities in the body frame.
+use core::num::MaybeNan;
+use odefloat::Real;
+use steppers::{Classical, System, Third, integrate};
+
+ghost { use Rattle.lab.specs.Top as model };
+ghost { use Rattle.steppers.specs as methods };
+
+pub type Spin = (Real, Real, Real);
+
+#[derive(Clone, Copy)]
+struct EulerTop;
+
+impl System<Spin> for EulerTop {
+    ghost plus = { λ _. model.plus };
+    ghost increment = { λ _. model.half };
+
+    fn add(&self, p: Spin, q: Spin) -> Spin {
+        (p.0 + q.0, p.1 + q.1, p.2 + q.2)
+    }
+
+    fn half(&self, p: Spin) -> Spin {
+        let h = MaybeNan::new(0.0078125);
+        let m = MaybeNan::new(-0.0078125);
+        (m * (p.1 * p.2), h * (p.2 * p.0), m * (p.0 * p.1))
+    }
+}
+
+impl Third<Spin> for EulerTop {
+    ghost divide = { λ _. model.third };
+
+    fn third(&self, p: Spin) -> Spin {
+        let d = MaybeNan::new(3.0);
+        (p.0 / d, p.1 / d, p.2 / d)
+    }
+}
+
+/// RK4 with h = 1/64. Each coordinate has the returned absolute radius
+/// at every certified sample, including the rounded initial condition.
+pub fn spin(n: u32) -> (Spin, Real)
+    requires { n ≤ 128 }
+    ensures {
+        let step = methods.rk4 model.plus model.half model.third in
+        result ≡ (methods.iterate step model.start n, model.radius)
+    }
+{
+    let five = MaybeNan::new(5.0);
+    let x = MaybeNan::new(3.0) / five;
+    let y = MaybeNan::new(-4.0) / five;
+    (integrate(&Classical(EulerTop), (x, y, x), n), MaybeNan::new(7.450580596923828e-9))
+}
