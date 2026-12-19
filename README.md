@@ -1,6 +1,6 @@
 # ODE solvers for Rattle
 
-This library solves ordinary differential equations of the form `y′ = f(y)`
+This library solves ordinary differential equations of the form $y' = f(y)$
 in [Rattle](https://github.com/anthropics/rattle/tree/main/rattle).
 We use [AnTT](https://github.com/anthropics/rattle/tree/main/antt) to
 prove the order of each method. For several examples, we also prove how
@@ -21,8 +21,8 @@ git clone https://github.com/vicgalle/rattle-ode.git rattle/examples/ode
 
 ## Start with exponential growth
 
-Take `y′ = y` with `y(0) = 1`. We know the solution is `y(t) = exp(t)`,
-so at `t = 1` the answer should be *e* ≈ 2.718281828459045.
+Take $y' = y$ with $y(0) = 1$. We know the solution is $y(t) = e^t$,
+so at $t = 1$ the answer should be $e \approx 2.718281828459045$.
 
 You can try this with AnTT alone. Stay in the Rattle checkout, in the
 directory containing `antt/`. Skip the first command if you've already built AnTT.
@@ -32,21 +32,47 @@ directory containing `antt/`. Skip the first command if you've already built AnT
 python3 rattle/examples/ode/tools/check.py --examples
 ```
 
-The `Growth` line shows how close three methods get to *e*.
+The `Growth` line shows how close three methods get to $e$.
 
-| Method | Steps | Value at t = 1 | Absolute error bound |
+| Method | Steps | Value at $t = 1$ | Absolute error bound |
 | --- | ---: | ---: | ---: |
-| Midpoint | 256 | 2.7182749357407454 | 2⁻¹⁶ |
-| Classical RK4 | 256 | 2.718281828453785 | 2⁻³⁶ |
-| Dormand–Prince 5 | 128 | 2.7182818284590637 | 2⁻⁴¹ |
+| Midpoint | 256 | 2.7182749357407454 | $2^{-16}$ |
+| Classical RK4 | 256 | 2.718281828453785 | $2^{-36}$ |
+| Dormand–Prince 5 | 128 | 2.7182818284590637 | $2^{-41}$ |
 
 The [bounds in the last column](analysis/src/RoundedRun.antt) hold
-**at every step**. For example, the RK4 result stays within 2⁻³⁶
-(about 1.5 × 10⁻¹¹) of `exp(t)` all the way to `t = 1`. The proof
+**at every step**. For example, the RK4 result stays within $2^{-36}$
+(about $1.5 \times 10^{-11}$) of $e^t$ all the way to $t = 1$. The proof
 accounts for rounding in each 64-bit floating-point operation.
 
 AnTT has checked these bounds for the solver models. Verification of
 the Rattle code against its contracts is still pending.
+
+## Compare the solvers
+
+The first five rows use the growth problem above. At time $0 \le t_n \le 1$,
+the absolute error is $E_n = \lvert y_n - e^{t_n}\rvert$. The fixed-step
+proofs in this table use exact arithmetic. For growth, they cover every
+step size $0 \lt h \le 1$.
+
+The adaptive proofs include 64-bit roundoff. At the tolerances shown, both
+solvers reach any requested tick up to 1,024, whatever the initial step size.
+One tick lasts $1/1024$ time units.
+
+| Solver and proof | Step | Order | What the proof guarantees |
+| --- | --- | ---: | --- |
+| [Midpoint](analysis/src/Growth.antt#L100) | Fixed, explicit | 2 | $E_n \le e(e-1)h^2$ |
+| [Classical RK4](analysis/src/Growth.antt#L110) | Fixed, explicit | 4 | $E_n \le e(e-1)h^4$ |
+| [Dormand–Prince 5](analysis/src/GrowthDP.antt#L73) | Fixed, explicit | 5 | $E_n \le \frac{e(e^2-1)}{7200}h^5$ |
+| [Midpoint/Euler](analysis/src/AdaptiveGrowth.antt#L146) | Adaptive, explicit | 2(1) | At tolerance $2^{-16}$, $E_n \le 2^{-15}$. |
+| [Dormand–Prince 5(4)](analysis/src/AdaptiveGrowth.antt#L146) | Adaptive, explicit | 5(4) | At tolerance $2^{-32}$, $E_n \le 2^{-30}$. |
+| [Velocity Verlet](analysis/src/Verlet.antt#L57) | Fixed, explicit | 2 | For $q''=a(q)$, a step of $-h$ exactly undoes a step of $h$. |
+| [Backward Euler (Picard)](analysis/src/Implicit.antt#L23) | Fixed, implicit | 1 | For contraction factor $0 \le r \lt 1$, the distance to the fixed point after $m \ge 1$ iterations satisfies $d_m \le r^m d_0$. |
+| [Backward Euler (linear decay)](analysis/src/Implicit.antt#L171) | Fixed, implicit | 1 | For $y'=-\lambda y$, the step factor satisfies $0 \le \frac{1}{1+\lambda h} \le 1$ whenever $\lambda h \ge 0$. |
+
+For adaptive methods, the order in parentheses belongs to the second
+estimate. For example, Dormand–Prince 5(4) compares a fifth-order solution
+with a fourth-order estimate and keeps the fifth-order value if the step passes.
 
 ## The same calculation in Rattle
 
@@ -54,8 +80,8 @@ Add `"//examples/ode:steppers"` and `"//examples/ode/fp:odefloat"` to
 your [Bazel target's dependencies](lab/BUILD.bazel). The first provides
 the solvers. The second handles 64-bit floating-point arithmetic.
 
-`Growth` supplies the derivative `f(y) = y`. We start at 1 and take
-256 steps of size 1/256.
+`Growth` supplies the derivative $f(y) = y$. We start at 1 and take
+256 steps of size $1/256$.
 
 ```rust
 use core::num::MaybeNan;
@@ -76,7 +102,7 @@ grid, replace `Classical` with `Midpoint` in the import and the call.
 For your own scalar equation, implement [`Field`](fp/src/lib.rt).
 The `eval` method computes the derivative. The ghost function `rhs`
 describes that calculation to AnTT. The [`Reaction` example](lab/src/main.rt)
-shows both for `y′ = −y²`.
+shows both for $y' = -y^2$.
 
 ## Adaptive steps
 
