@@ -29,7 +29,7 @@ Each function takes a step count $n$ and an absolute tolerance. The initial
 value is 1. Choose any grid point from $t=0$ through $t=1$.
 
 | Function in `odefloat` | Equation | Step size | Radius after $n$ steps |
-| --- | --- | ---: | ---: |
+| --- | --- | --- | --- |
 | [`midpoint_growth`](fp/src/certified.rt#L46) | $y'=y$ | $1/256$ | $n \cdot 2^{-24}$ |
 | [`rk4_growth`](fp/src/certified.rt#L55) | $y'=y$ | $1/256$ | $n \cdot 2^{-44}$ |
 | [`dp5_growth`](fp/src/certified.rt#L64) | $y'=y$ | $1/128$ | $n \cdot 2^{-48}$ |
@@ -123,7 +123,7 @@ so we can measure the error at every step. The `Growth` line prints
 three approximations to $e$.
 
 | Method | Steps | Value at $t = 1$ | Absolute error at every step |
-| --- | ---: | ---: | ---: |
+| --- | ---: | --- | --- |
 | [Midpoint](analysis/src/RoundedRun.antt#L203) | 256 | 2.7182749357407454 | $\le 2^{-16}$ |
 | [Classical RK4](analysis/src/RoundedRun.antt#L208) | 256 | 2.718281828453785 | $\le 2^{-36}$ |
 | [Dormand–Prince 5](analysis/src/RoundedRun.antt#L213) | 128 | 2.7182818284590637 | $\le 2^{-41}$ |
@@ -213,15 +213,16 @@ $$
 For the initial state $(3/5,-4/5,3/5)$, the `Euler top` line from
 [the examples](#try-the-proofs) shows two consecutive samples.
 
-| Time | Computed $y$ | Absolute error bound |
-| ---: | ---: | ---: |
-| $70/64$ | $-0.004862250983992851$ | $2^{-27}$ |
-| $71/64$ | $+0.010762295125258746$ | $2^{-27}$ |
+| Time | Computed *y* |
+| ---: | ---: |
+| 70/64 | -0.004862250983992851 |
+| 71/64 | +0.010762295125258746 |
 
-Both values are far enough from zero to trust their signs. The
-[proof](THEOREMS.md#torque-free-rigid-body) bounds **all three components**
-at all 129 grid points, including the initial rounding. It also shows that
-the exact trajectory crosses $y=0$ just once, at $t=\log 3$.
+The absolute error is at most $2^{-27}$ (about $7.45 \times 10^{-9}$),
+so both signs are reliable. The [proof](THEOREMS.md#torque-free-rigid-body)
+covers **all three components** at all 129 grid points, including the
+initial rounding. It also shows that the exact trajectory crosses $y=0$
+just once, at $t=\log 3$.
 
 ## More examples
 
