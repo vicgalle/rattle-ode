@@ -1,0 +1,676 @@
+-- Knowing the answers up to one ULP determines all supported answers.
+-- Count the exact classes and prove that 78 bits are necessary and
+-- sufficient for independent scalar entries at the local spacing.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌ as ◌+n◌, ◌-◌ as ◌-n◌, ◌/◌, ◌<◌ as ◌<n◌, ◌^◌, ◌≤◌ as ◌≤n◌
+from RattleFloats.Proofs.Fractions use //_le_iff, //_mono, //_same, add-//
+from RattleFloats.Proofs.Real use rat-add, rat_mono
+from RattleFloats.Solve.Real use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Value use IsFinite, val
+from conformance.Magnitude use brackets
+from conformance.Order use bits, digit, exact, finite, inverse, monotone, order
+from conformance.Price use decide
+from conformance.Spacing use Binade, calibrate, check, recognize
+from conformance.Storage use Fits, cardinality
+from conformance.Target use Target
+from conformance.Ticks use offset, plus, scale, stride, tick
+from conformance.Window use Window, error
+from native.Bool use leb
+from native.Nat use add-mul, mul-le-mul_right, mul-lt-mul_of_pos_right, mul_assoc, pow-le-pow_right
+from native.Rat.Dec use T
+from oracle use
+    area, bias, decode, join, key, last, level, mag, nonfinite, overflow, point, power, price, sign
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use not-lt_of_≤, rat-lt
+from reals.Field.Size use abs-≤, ≤±-abs
+from reals.Rational.Rat use ◌//◌
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev origin : ℕ
+origin = 2 * bias
+
+abbrev block : ℕ
+block = 2 ^ 66
+
+abbrev side : ℕ
+side = 2 ^ 77
+
+abbrev pack : ℕ → ℕ → Window
+pack p c = let u = p * area +n c in (u % overflow, u / overflow)
+
+-- In the bottom bin the magnitude in half ticks is in [0,2^67).
+-- Above it the range is [2^66,2^67). Place these bands end to end
+-- and store one sign bit. The exponent is recovered from the band.
+abbrev pub compact : Window → ℕ
+compact w =
+    let c = join w % area in
+    level w * block +n cond (leb origin c) (c -n origin) (side +n (origin -n c))
+
+abbrev band : ℕ → ℕ
+band i = i % side / block -n 1
+
+abbrev coordinate : ℕ → ℕ
+coordinate i = let q = i % side -n band i * block in cond (leb side i) (origin -n q) (origin +n q)
+
+abbrev pub expand : ℕ → Window
+expand i = pack (band i) (coordinate i)
+
+yes : (b : Bool) → T b → b ≡ true
+yes true h = refl
+yes false h = absurd h
+
+abbrev Domain : ℕ → ℕ → Type 0
+Domain p c =
+    (p ≤n 2045)
+    × (origin -n 2 * block <n c)
+    × (c <n origin +n 2 * block)
+    × ((p ≡ 0) ⊎ ((c ≤n origin -n block) ⊎ (origin +n block ≤n c)))
+
+domain : (w : Window) → T (check true w) → Domain (level w) (join w % area)
+domain w h = grind_qf only (yes (check true w) h)
+
+pub roundtrip : (w : Window) (y : ℝ)
+    → Target w y
+    → T (check true w)
+    → (compact w <n 2 ^ 78) × (expand (compact w) ≡ w)
+roundtrip (l, r) y h u =
+    let w : Window = (l, r) in
+    let i = compact w in
+    let c = join w % area in
+    let d = domain w u in
+    let fit : i <n 2 ^ 78 = grind_qf only d in
+    let p : band i ≡ level w = grind_qf only d in
+    let q : coordinate i ≡ c = grind_qf only (d, p) in
+    let a : (pack (level w) c).0 ≡ l = omega only h.fits in
+    let b : (pack (level w) c).1 ≡ r = omega only h.fits in
+    (fit, rw (q, p) (ap (λ t. (t, (pack (level w) c).1)) a ∙ ap (λ t. (l, t)) b))
+
+abbrev pub accepts : ℕ → ℕ → ℕ → Type 0
+accepts i w k = price (expand i) w ≤n k
+
+decision : (w : Window) (y : ℝ)
+    → Target w y
+    → (b : ℕ) → b ≤n last
+    → IsFinite (bits b)
+    → (k : ℕ) → k ≤n last
+    → (price w b ≤n k) ↔ (error y b ≤ tick (level w) k)
+decision w y h b size finite k bound =
+    let reader = decide w y h b size in
+    let valid : price w b ≤n overflow =
+      let impossible : price w b ≡ nonfinite → ⊥ = λ bad. reader.invalid bad finite in
+      grind_qf only (reader.bound, impossible) in
+    (reader.accept k bound,
+      λ ok.
+        let cases : (price w b ≤n k) ⊎ (k <n price w b) = omega in
+        elim cases [
+          | inl pass ↦ pass
+          | inr over ↦ absurd (not-lt_of_≤ _ _ ok (reader.reject k bound over valid))
+        ])
+
+pub sufficient : (w : Window) (y : ℝ)
+    → Target w y
+    → T (check true w)
+    → (b : ℕ) → b ≤n last
+    → IsFinite (bits b)
+    → (k : ℕ) → k ≤n last
+    → accepts (compact w) b k ↔ (error y b ≤ tick (level w) k)
+sufficient w y h u b size finite k bound =
+    subst (λ v. (price v b ≤n k) ↔ (error y b ≤ tick (level w) k)) (sym (roundtrip w y h u).1)
+      (decision w y h b size finite k bound)
+
+-- Count distinct answer functions, identifying the redundant cases
+-- outside the hull of the finite words. The pair (s,z) gives the sign
+-- and the magnitude measured in half ticks along the ordered positive
+-- axis. Each pair of consecutive distinct doubles spans 16384 of them.
+abbrev top : ℕ
+top = 2047 * digit -n 1
+
+abbrev limit : ℕ
+limit = 2047 * block
+
+abbrev end : ℕ
+end = 16384 * top
+
+abbrev mid : ℕ
+mid = end +n 8192
+
+abbrev pub states : ℕ
+states = 2 * mid +n 1
+
+pub count_states : states ≡ 16384 * ((2 ^ 64) -n (2 ^ 53) -n 1) +n 1
+count_states = refl
+
+abbrev Good : ℕ → ℕ → Type 0
+Good s z = (s ≤n 1) × (z <n limit) × (s ≤n z)
+
+abbrev bin : ℕ → ℕ
+bin z = z / block -n 1
+
+abbrev centered : ℕ → ℕ → ℕ
+centered s z = let d = z -n bin z * block in cond (leb 1 s) (origin -n d) (origin +n d)
+
+abbrev cell : ℕ → ℕ → Window
+cell s z = pack (bin z) (centered s z)
+
+abbrev half : ℕ → ℕ → ℝ
+half p n = rat ((n * stride p) // (2 * scale))
+
+abbrev value : ℕ → ℕ → ℝ
+value s z = half (bin z) (centered s z) - half (bin z) origin
+
+amount : (p n : ℕ) → tick p n ≡ half p (2 * n)
+amount p n = ap rat (//_same _ _ _ _ omega omega (omega only (mul_assoc 2 n (stride p))))
+
+sum : (p a b : ℕ) → half p (a +n b) ≡ half p a + half p b
+sum p a b =
+    ap rat (ap (λ t. t // (2 * scale)) (add-mul a b (stride p)) ∙ add-// _ _ _) ∙ rat-add _ _
+
+less : (p a b : ℕ) → a ≤n b → half p a ≤ half p b
+less p a b h = rat_mono _ _ (//_mono _ _ _ (mul-le-mul_right (stride p) h))
+
+increasing : (p a b : ℕ) → a <n b → half p a < half p b
+increasing p a b h =
+    let positive : 1 ≤n stride p = pow-le-pow_right {n = 2} omega {i = 0} omega in
+    let bigger = mul-lt-mul_of_pos_right h positive in
+    (rat-lt ℝ _ _).0 λ bad. absurd (
+      omega only (bigger,
+        (//_le_iff (b * stride p) (2 * scale) (a * stride p) (2 * scale) omega omega).0 bad))
+
+translated : (s z : ℕ) → offset (bin z) (value s z) ≡ half (bin z) (centered s z)
+translated s z = rw (amount (bin z) bias) (ring (reify atom) unfold alike in tt)
+
+units : (s z : ℕ) → Good s z → level (cell s z) ≡ bin z
+units s z h = grind_qf
+
+data_of : (s z : ℕ) → Good s z → join (cell s z) % area ≡ centered s z
+data_of s z h = grind_qf
+
+certified : (s z : ℕ) → Good s z → Target (cell s z) (value s z)
+certified s z h =
+    let w = cell s z in
+    let a = centered s z in
+    let l = (decode w).0 in
+    let r = (decode w).1 in
+    let p = bin z in
+    let same = data_of s z h in
+    record {
+      fits = grind_qf;
+      inside = grind_qf;
+      far = grind_qf;
+      box = rw (units s z h) (record {
+        lower = rw (amount p l, translated s z) (less p _ _ (omega only same));
+        upper = rw (amount p r, translated s z) (less p _ _ (omega only same));
+        left =
+            rw (translated s z, ← plus p l 1, amount p (l +n 1))
+              (increasing p _ _ (omega only same));
+        right =
+            rw (translated s z, amount p r, amount p 1, ← sum p a 2)
+              (increasing p _ _ (omega only same));
+      });
+    }
+
+local : (s z : ℕ) → Good s z → T (check true (cell s z))
+local s z h = let ok : check true (cell s z) ≡ true = grind_qf in rw ok tt
+
+abbrev Pass : ℕ → ℕ → ℕ → ℕ → Type 0
+Pass s z b k = error (value s z) b ≤ tick (bin z) k
+
+query : (s z b k : ℕ)
+    → Good s z
+    → b ≤n last
+    → IsFinite (bits b)
+    → k ≤n last
+    → (price (cell s z) b ≤n k) ↔ Pass s z b k
+query s z b k h fit f cap =
+    subst (λ p. (price (cell s z) b ≤n k) ↔ (error (value s z) b ≤ tick p k)) (units s z h)
+      (decision _ _ (certified s z h) b fit f k cap)
+
+-- Magnitudes of finite words range from zero through top. The two
+-- representations of zero have the same decoded value. Around a
+-- sample the spacing doubles just after the next exponent boundary.
+abbrev word : ℕ → ℕ → ℕ
+word s m = s * sign +n m
+
+abbrev Valid : ℕ → Type 0
+Valid b = (b ≤n last) × IsFinite (bits b)
+
+valid : (s m : ℕ) → s ≤n 1 → m ≤n top → Valid (word s m)
+valid s m orient size = (omega, (exact (word s m) omega grind_qf).0)
+
+abbrev Around : ℕ → ℕ → Type 0
+Around z m = ((bin z ≡ 0) ⊎ ((bin z +n 1) * digit ≤n m)) × (m ≤n (bin z +n 2) * digit +n 1)
+
+abbrev extra : ℕ → ℕ → ℕ
+extra z m = m -n (bin z +n 2) * digit
+
+abbrev coord : ℕ → ℕ → ℕ
+coord z m = 16384 * (m +n extra z m)
+
+abbrev ticks : ℕ → ℕ → ℕ
+ticks z m = 8192 * (m +n extra z m -n bin z * digit)
+
+aligned :
+    (s z m : ℕ) → Good s z → m ≤n top → Around z m → mag (bin z) (word s m) ≡ (ticks z m, ticks z m)
+aligned s z m h fit here =
+    let b = word s m in
+    let shift : (power b -n bin z ≡ 13) ⊎ (power b -n bin z ≡ 14) = grind_qf in
+    elim shift [ inl a ↦ rw a grind_qf | inr a ↦ rw a grind_qf ]
+
+abbrev Near : ℕ → ℕ → ℕ → Type 0
+Near z m k = (z ≤n coord z m +n 2 * k) × (coord z m ≤n z +n 2 * k)
+
+geometry : (s z m k : ℕ)
+    → Good s z
+    → m ≤n top
+    → Around z m
+    → k ≤n 8192
+    → Pass s z (word s m) k ↔ Near z m k
+geometry s z m k h fit here bound =
+    let b = word s m in
+    let w = cell s z in
+    let info = valid s m h.0 fit in
+    let real = query s z b k h info.0 info.1 omega in
+    let price_near : (price w b ≤n k) ↔ Near z m k =
+      rw (units s z h, aligned s z m h fit here, data_of s z h)
+        (λ ok. grind_qf only (ok, h, fit, here, bound),
+          λ ok. grind_qf only (ok, h, fit, here, bound)) in
+    (λ ok. price_near.0 (real.1 ok), λ ok. real.0 (price_near.1 ok))
+
+abbrev number : ℕ → ℝ
+number b = rat (val (bits b))
+
+ordered : (a b : ℕ) → Valid a → Valid b → key a ≤n key b → number a ≤ number b
+ordered a b u v h =
+    let x = finite a u.0 u.1 in
+    let y = finite b v.0 v.1 in
+    rw (inverse a u.0, inverse b v.0) at (rat_mono _ _ (monotone _ _ x y h))
+
+-- Passing is convex in the key order.
+between : (s z a b c k : ℕ)
+    → Valid a
+    → Valid b
+    → Valid c
+    → key a ≤n key b
+    → key b ≤n key c
+    → Pass s z a k
+    → Pass s z c k
+    → Pass s z b k
+between s z a b c k x y t u v l r =
+    let left = ordered a b x y u in
+    let right = ordered b c y t v in
+    let one = ≤±-abs (value s z - number a) in
+    let two = ≤±-abs (value s z - number c) in
+    abs-≤ _ _ (lin (right & r & two.0) (reify atom) unfold follows in tt,
+      lin (left & l & one.1) (reify atom) unfold follows in tt)
+
+abbrev Between : ℕ → ℕ → ℕ → Type 0
+Between a b c = ((key a ≤n key b) × (key b ≤n key c)) ⊎ ((key c ≤n key b) × (key b ≤n key a))
+
+convex : (s z a b c k : ℕ)
+    → Valid a
+    → Valid b
+    → Valid c
+    → Between a b c
+    → Pass s z a k
+    → Pass s z c k
+    → Pass s z b k
+convex s z a b c k x y t (inl u) l r = between s z a b c k x y t u.0 u.1 l r
+convex s z a b c k x y t (inr u) l r = between s z c b a k t y x u.0 u.1 r l
+
+-- The outermost unsigned index on the target's own side that passes
+-- at one ULP. At the finite endpoint the index cannot increase.
+abbrev edge : ℕ → ℕ
+edge z = z / 16384 +n 1 -n ((z / 16384 +n 1) -n top)
+
+range : (s z : ℕ) → Good s z → (1 ≤n edge z) × (edge z ≤n top)
+range s z h = omega
+
+hit : (s z : ℕ) → Good s z → Pass s z (word s (edge z)) 8192
+hit s z h = (geometry s z (edge z) 8192 h omega omega omega).1 omega
+
+miss : (s z : ℕ) → Good s z → edge z <n top → Pass s z (word s (edge z +n 1)) 8192 → ⊥
+miss s z h small ok =
+    let bad = (geometry s z (edge z +n 1) 8192 h omega omega omega).0 ok in
+    absurd (omega only (bad, small, h))
+
+pub boundary : (s z : ℕ)
+    → Good s z
+    → Pass s z (word s (edge z)) 8192
+      × ((m : ℕ) → m ≤n top → Pass s z (word s m) 8192 → m ≤n edge z)
+boundary s z h = (hit s z h,
+    λ m size ok.
+      let cases : (m ≤n edge z) ⊎ (edge z <n m) = omega in
+      elim cases [
+        | inl below ↦ below
+        | inr out ↦
+            let a = valid s _ h.0 (range s z h).1 in
+            let b = valid s (edge z +n 1) h.0 omega in
+            let c = valid s m h.0 size in
+            let order : Between (word s (edge z)) (word s (edge z +n 1)) (word s m) =
+              grind_qf only (h, out, size) in
+            absurd (miss s z h omega (convex s z _ _ _ _ a b c order (hit s z h) ok))
+      ])
+
+-- If a positive and a negative nonzero target agreed, both first
+-- subnormals would pass on both sides. Only zero can allow that.
+opposite : (s z t : ℕ) → Good s z → t ≤n 1 → (s ≡ t → ⊥) → 1 ≤n z → Pass s z (word t 1) 8192 → ⊥
+opposite s z t h sign_ok diff pos ok =
+    let probe = valid t 1 sign_ok omega in
+    let bad = (query s z _ _ h probe.0 probe.1 omega).1 ok in
+    let split : (bin z ≡ 0) ⊎ (1 ≤n bin z) = omega in
+    let yes = rw (units s z h, data_of s z h) at bad in
+    elim split [
+      | inl bottom ↦ absurd (grind_qf only (h, sign_ok, diff, pos, rw bottom at yes))
+      | inr above ↦ absurd (grind_qf only (h, sign_ok, diff, above, yes))
+    ]
+
+abbrev Equivalent : ℕ → ℕ → ℕ → ℕ → Type 0
+Equivalent s z t v = (b : ℕ) → Valid b → (k : ℕ) → k ≤n 8192 → Pass s z b k ↔ Pass t v b k
+
+reverse : (s z t v : ℕ) → Equivalent s z t v → Equivalent t v s z
+reverse s z t v h b valid k bound = ((h b valid k bound).1, (h b valid k bound).0)
+
+one_side : (s z t v : ℕ) → Good s z → Good t v → Equivalent s z t v → 1 ≤n z → s ≡ t
+one_side s z t v h u same positive =
+    let cases : (s ≡ t) ⊎ (s ≡ t → ⊥) = grind_qf in
+    elim cases [
+      | inl yes ↦ yes
+      | inr diff ↦
+          let a = valid s _ h.0 (range s z h).1 in
+          let b = valid t 1 u.0 omega in
+          let c = valid t _ u.0 (range t v u).1 in
+          let right = (same _ c 8192 omega).1 (hit t v u) in
+          let middle : Between (word s (edge z)) (word t 1) (word t (edge v)) =
+            grind_qf only (h, u, diff, range s z h, range t v u) in
+          absurd
+            (opposite s z t h u.0 diff positive (convex s z _ _ _ _ a b c middle (hit s z h) right))
+    ]
+
+orient : (s z t v : ℕ) → Good s z → Good t v → Equivalent s z t v → s ≡ t
+orient s z t v h u same =
+    grind_qf only (h, u, one_side s z t v h u same, one_side t v s z u h (reverse s z t v same))
+
+anchor : (s z v : ℕ) → Good s z → Good s v → Equivalent s z s v → edge z ≡ edge v
+anchor s z v h u same =
+    let l = boundary s z h in
+    let r = boundary s v u in
+    let a = valid s _ h.0 (range s z h).1 in
+    let b = valid s _ u.0 (range s v u).1 in
+    let meet = l.1 _ (range s v u).1 ((same _ b 8192 omega).1 r.0) in
+    let reach = r.1 _ (range s z h).1 ((same _ a 8192 omega).0 l.0) in omega only (meet, reach)
+
+-- Beyond the largest finite magnitude, all queries approach the
+-- target from one side. Collapse the open tick interval with its
+-- outer endpoint. Everywhere else keep both sorts of positions.
+abbrev collapse : ℕ → ℕ
+collapse z = z -n (z -n end) / 2
+
+abbrev rank : ℕ → ℕ → ℕ
+rank s z = cond (leb 1 s) (mid -n collapse z) (mid +n collapse z)
+
+abbrev inner : ℕ → ℕ
+inner z = edge z -n 1
+
+abbrev left : ℕ → ℕ
+left z = (z -n 16384 * inner z +n 1) / 2
+
+abbrev right : ℕ → ℕ
+right z = let r = 16384 * edge z in ((r -n z) +n (z -n r) +n 1) / 2
+
+-- The two least passing budgets at adjacent candidates determine
+-- the position. Past the last double, the inner probe no longer
+-- passes at one ULP. There the outer probe alone gives the rank.
+directed : (s z v : ℕ)
+    → Good s z
+    → Good s v
+    → Equivalent s z s v
+    → (right v ≤n right z) × ((left v ≤n left z) ⊎ (8192 <n left z))
+directed s z v h u same =
+    let eq = anchor s z v h u same in
+    let move : (m k : ℕ)
+        → m ≤n top
+        → Around z m
+        → Around v m
+        → k ≤n 8192
+        → Near z m k
+        → Near v m k =
+      λ m k fit a b small close.
+        let x = (geometry s z m k h fit a small).1 close in
+        let y = (same _ (valid s m h.0 fit) k small).0 x in (geometry s v m k u fit b small).0 y in
+    let r = move (edge z) (right z) omega omega omega omega omega in
+    let split : (left z ≤n 8192) ⊎ (8192 <n left z) = omega in
+    (omega only (r, eq, u, h),
+      elim split [
+        | inl ok ↦
+            let l = move (inner z) (left z) omega omega omega ok omega in
+            inl (omega only (l, eq, h, u))
+        | inr out ↦ inr out
+      ])
+
+pub separate : (s z t v : ℕ) → Good s z → Good t v → Equivalent s z t v → rank s z ≡ rank t v
+separate s z t v h u same =
+    let eq = orient s z t v h u same in
+    let both = subst (λ q. Equivalent s z q v) (sym eq) same in
+    let k : Good s v = rw eq u in
+    let n = anchor s z v h k both in
+    let l = directed s z v h k both in
+    let r = directed s v z k h (reverse s z s v both) in
+    let code : collapse z ≡ collapse v = omega only (l, r, u, h, n) in rw (eq, code) refl
+
+-- In the highest binade no finite word can lie beyond the last
+-- representable tick. Use the actual magnitude decoder to prove it.
+bounded : (b : ℕ)
+    → Valid b
+    → (bias -n (end -n 2045 * block) / 2 ≤n (point 2045 b).0)
+      × ((point 2045 b).1 ≤n bias +n (end -n 2045 * block) / 2)
+bounded b valid =
+    let ok = finite b valid.0 valid.1 in
+    let range = brackets 2045 b (grind_qf only ok) in
+    let hi = order b top (grind_qf only ok) in
+    let bound : (mag 2045 b).1 ≤n (end -n 2045 * block) / 2 = omega only (range.0.right, hi) in
+    grind_qf only bound
+
+equal_prices : (s z t v : ℕ)
+    → Good s z
+    → Good t v
+    → rank s z ≡ rank t v
+    → (b : ℕ) → Valid b
+    → price (cell s z) b ≡ price (cell t v) b
+equal_prices s z t v h u same b ok =
+    let side : s ≡ t = grind_qf only (h, u, same) in
+    let code : collapse z ≡ collapse v = grind_qf only (h, u, same, side) in
+    let split : (z ≡ v) ⊎ ((end <n z) × (end <n v)) = omega only code in
+    elim split [
+      | inl eq ↦ rw (side, eq) refl
+      | inr high ↦
+          let p : level (cell s z) ≡ 2045 = units s z h ∙ omega in
+          let q : level (cell t v) ≡ 2045 = units t v u ∙ omega in
+          let x = point 2045 b in
+          let i = centered s z in
+          let j = centered t v in
+          let first : x.1 -n i / 2 ≡ x.1 -n j / 2 =
+            grind_qf only (h, u, side, code, high, bounded b ok) in
+          let second : i / 2 +n i % 2 -n x.0 ≡ j / 2 +n j % 2 -n x.0 =
+            grind_qf only (h, u, side, code, high, bounded b ok) in
+          rw (p, q, data_of s z h, data_of t v u, first, second) refl
+    ]
+
+-- From any certified entry, read a sign and a half-tick coordinate.
+-- The compact transport format is lossless, including beyond the
+-- last finite word. The class number additionally drops redundancy.
+abbrev side_of : Window → ℕ
+side_of w = compact w / side
+
+abbrev index : Window → ℕ
+index w = compact w % side
+
+abbrev pub class_of : Window → ℕ
+class_of w = rank (side_of w) (index w)
+
+shape : (w : Window) (y : ℝ)
+    → Target w y
+    → T (check true w)
+    → Good (side_of w) (index w) × (cell (side_of w) (index w) ≡ w)
+shape w y h u =
+    let d = domain w u in
+    let x = compact w in
+    let earlier = roundtrip w y h u in
+    let legal : Good (side_of w) (index w) = grind_qf only d in
+    let p : bin (index w) ≡ band x = omega in
+    let c : centered (side_of w) (index w) ≡ coordinate x = grind_qf in
+    (legal, ap (pack (bin (index w))) c ∙ ap (λ e. pack e (coordinate x)) p ∙ earlier.1)
+
+pub class_bound : (w : Window) (y : ℝ) → Target w y → T (check true w) → class_of w <n states
+class_bound w y h u = grind_qf only (shape w y h u).0
+
+abbrev pub Agree : ℕ → Window → ℝ → Window → ℝ → Type 0
+Agree m a y b x =
+    (w : ℕ)
+    → w ≤n last
+    → IsFinite (bits w)
+    → (k : ℕ) → k ≤n m
+    → (error y w ≤ tick (level a) k) ↔ (error x w ≤ tick (level b) k)
+
+mod _ (a b : Window) (y x : ℝ) (ta : Target a y) (tb : Target b x) (ua : Binade (level a) y)
+    (ub : Binade (level b) x) where
+  pub all_budgets : (class_of a ≡ class_of b) → Agree last a y b x
+  all_budgets eq w fit real k bound =
+      let l = shape a y ta (recognize a y ta ua) in
+      let r = shape b x tb (recognize b x tb ub) in
+      let e = decision a y ta w fit real k bound in
+      let f = decision b x tb w fit real k bound in
+      let cost = λ (c : Window). price c w in
+      let same =
+        sym (ap cost l.1)
+        ∙ equal_prices (side_of a) (index a) (side_of b) (index b) l.0 r.0 eq w (fit, real)
+        ∙ ap cost r.1 in
+      (λ ok. f.0 (rw same at (e.1 ok)), λ ok. e.0 (rw (← same) at (f.1 ok)))
+
+  pub classify : Agree 8192 a y b x ↔ (class_of a ≡ class_of b)
+  classify =
+      let s = side_of a in
+      let z = index a in
+      let t = side_of b in
+      let v = index b in
+      let l = shape a y ta (recognize a y ta ua) in
+      let r = shape b x tb (recognize b x tb ub) in
+      (λ same. separate s z t v l.0 r.0 λ w h k bound.
+          let c = query s z w k l.0 h.0 h.1 omega in
+          let d = query t v w k r.0 h.0 h.1 omega in
+          let e = decision a y ta w h.0 h.1 k omega in
+          let f = decision b x tb w h.0 h.1 k omega in
+          let answers = same w h.0 h.1 k bound in
+          let cost = λ (w' : Window). price w' w ≤n k in
+          (λ ok. d.0 (subst cost (sym r.1) (f.1 (answers.0 (e.0 (subst cost l.1 (c.1 ok)))))),
+            λ ok. c.0 (subst cost (sym l.1) (e.1 (answers.1 (f.0 (subst cost r.1 (d.1 ok))))))),
+        λ eq w fit real k bound. all_budgets eq w fit real k omega)
+
+  pub determine : Agree 8192 a y b x → Agree last a y b x
+  determine same = all_budgets (classify.0 same)
+
+-- A representative of every class, including the two partial intervals
+-- outside the finite words. The farthest positions use odd half ticks.
+abbrev sign_of : ℕ → ℕ
+sign_of i = cond (leb mid i) 0 1
+
+abbrev position : ℕ → ℕ
+position i = let d = (mid -n i) +n (i -n mid) in d +n (d -n end -n 1)
+
+abbrev pub entry : ℕ → Window
+entry i = cell (sign_of i) (position i)
+
+abbrev pub target : ℕ → ℝ
+target i = value (sign_of i) (position i)
+
+represent : (i : ℕ) → i <n states → Good (sign_of i) (position i)
+represent i h = grind_qf
+
+pub admitted : (i : ℕ)
+    → i <n states
+    → Target (entry i) (target i) × T (check true (entry i)) × Binade (level (entry i)) (target i)
+admitted i h =
+    let t = certified _ _ (represent i h) in
+    let u = local _ _ (represent i h) in (t, u, calibrate true _ _ t u)
+
+original : (s z : ℕ) → Good s z → class_of (cell s z) ≡ rank s z
+original s z h =
+    let w = cell s z in
+    let u = units s z h in
+    let c = data_of s z h in
+    let same : compact w ≡ s * side +n z = grind_qf only (u, c, h) in
+    let orient : side_of w ≡ s = omega only (same, h) in
+    let mag : index w ≡ z = omega only (same, h) in
+    ap (λ a. rank a (index w)) orient ∙ ap (rank s) mag
+
+pub complete : (i : ℕ) → i <n states → class_of (entry i) ≡ i
+complete i h = original _ _ (represent i h) ∙ grind_qf
+
+-- Every decoder for even the first 8193 budgets requires at least
+-- this many codes. No details of our packing or scanner are assumed.
+abbrev pub Correct : (ℕ → ℕ) → (ℕ → ℕ → ℕ → Type 0) → Type 0
+Correct encode accept =
+    (i : ℕ)
+    → i <n states
+    → (w : ℕ) → w ≤n last
+    → IsFinite (bits w)
+    → (k : ℕ) → k ≤n 8192
+    → accept (encode i) w k ↔ (error (target i) w ≤ tick (level (entry i)) k)
+
+pub injective : (encode : ℕ → ℕ) (accept : ℕ → ℕ → ℕ → Type 0)
+    → Correct encode accept
+    → (i j : ℕ) → i <n states
+    → j <n states
+    → encode i ≡ encode j
+    → i ≡ j
+injective encode accept good i j u v same =
+    let h = admitted i u in
+    let t = admitted j v in
+    let eq : Agree 8192 (entry i) (target i) (entry j) (target j) = λ w l f k bound.
+      let a = good i u w l f k bound in
+      let b = good j v w l f k bound in
+      (λ ok. b.0 (rw same at (a.1 ok)), λ ok. a.0 (rw (← same) at (b.1 ok))) in
+    sym (complete i u) ∙ (classify _ _ _ _ h.0 t.0 h.2 t.2).0 eq ∙ complete j v
+
+pub required_codes : (encode : ℕ → ℕ) (accept : ℕ → ℕ → ℕ → Type 0)
+    → Correct encode accept
+    → (m : ℕ) → Fits states m encode
+    → states ≤n m
+required_codes encode accept good m fit =
+    cardinality states m encode fit (injective encode accept good)
+
+pub storage : (encode : ℕ → ℕ) (accept : ℕ → ℕ → ℕ → Type 0)
+    → Correct encode accept
+    → (width : ℕ) → Fits states (2 ^ width) encode
+    → 78 ≤n width
+storage encode accept good width fit =
+    let needed = required_codes encode accept good _ fit in
+    let cases : (width ≤n 77) ⊎ (78 ≤n width) = omega in
+    elim cases [
+      | inl tiny ↦ absurd (omega only (needed, pow-le-pow_right {n = 2} omega tiny))
+      | inr enough ↦ enough
+    ]
+
+-- Recoding by class number preserves all budget decisions, even
+-- at a target that cannot itself be represented by a finite word.
+abbrev pub answer : ℕ → ℕ → ℕ → Type 0
+answer i b k = price (entry i) b ≤n k
+
+pub decode_class : (w : Window) (y : ℝ)
+    → Target w y
+    → Binade (level w) y
+    → (b : ℕ) → b ≤n last
+    → IsFinite (bits b)
+    → (k : ℕ) → k ≤n last
+    → answer (class_of w) b k ↔ (error y b ≤ tick (level w) k)
+decode_class w y h u b fit f k bound =
+    let i = class_of w in
+    let r = class_bound w y h (recognize w y h u) in
+    let t = admitted i r in
+    let same = all_budgets _ _ _ _ t.0 h t.2 u (complete i r) b fit f k bound in
+    let q = decision _ _ t.0 b fit f k bound in (λ ok. same.0 (q.0 ok), λ ok. q.1 (same.1 ok))
+
+pub optimal : Fits states (2 ^ 78) (λ i. i) × Correct (λ i. i) answer
+optimal = (λ i h. omega, λ i h b fit f k bound. decision _ _ (admitted i h).0 b fit f k omega)

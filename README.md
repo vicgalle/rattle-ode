@@ -118,6 +118,12 @@ a result, use [`attest`](oracle/README.md#publish-a-checkable-result)
 to generate a proof for the actual file, including the budgets where
 a test against a rounded reference would give the wrong verdict.
 
+How much of a reference does an accuracy test need to store? For
+all budgets in units of 1/8,192 of the local spacing, an independent
+entry needs [exactly 78 bits](THEOREMS.md#how-much-information-does-a-test-need)
+in the worst case. The [study](oracle/study/README.md) compares this
+with storing a nearest double and a floating-point correction.
+
 ## Try the proofs
 
 You can check the proofs and run the numerical examples with AnTT alone.

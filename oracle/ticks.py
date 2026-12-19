@@ -4,7 +4,7 @@ from fractions import Fraction as Q
 import math
 import struct
 
-from model import LAST, Unresolved, directed
+from model import LAST, MAX_FINITE, Unresolved, directed
 
 SCALE = 1 << 80
 # A tick represents 2^(shift-1087). In the ULP mode the denominator
@@ -104,7 +104,11 @@ def optimum(blob):
     for lo, hi in struct.iter_unpack("<QQ", blob):
         total, step = split(lo, hi)
         centers.append((total - 2 * BIAS) * step / 2)
-    example = b"".join(struct.pack("<d", float(c)) for c in centers)
+    # Minimize over finite words. A target just beyond the last word
+    # can still be in the top binade even if float(c) would overflow.
+    example = b"".join(
+        struct.pack("<d", float(max(-MAX_FINITE, min(c, MAX_FINITE)))) for c in centers
+    )
     best, i = portable_score(blob, example)
     cut = directed(centers[i], False)
     return example, best, i, cut

@@ -17,6 +17,7 @@ from oracle use bias, decode, level
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_field
 from reals.Field.CompleteField use abs, neg, rat, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use not-lt_of_≤
 from reals.Field.Size use ≤±-abs
 from reals.Field.Strict use max-<
 from reals.Rational.Rat use ◌//◌
@@ -47,7 +48,7 @@ local w =
     (leb (level w) 2045 && (eqb (level w) 0 || (leb (r +n gap) bias || leb (bias +n gap) l)))
     && (leb (suc bias) (r +n twice) && leb (suc l) (bias +n twice))
 
-abbrev check : Bool → Window → Bool
+abbrev pub check : Bool → Window → Bool
 check false w = eqb (level w) 1007
 check true w = local w
 
@@ -83,6 +84,32 @@ calibrate true w y t h =
             (shift _ _ _ _ t.box.right (lin bottom (reify atom) unfold follows in tt));
       ulp = ap rat (//_same _ _ _ _ omega omega omega);
     }
+
+-- Conversely the exact tick bracket of a value in the stated binade
+-- always passes the scale check. No extra separation is assumed here.
+pub recognize : (w : Window) (y : ℝ) → Target w y → Binade (level w) y → T (check true w)
+recognize w y t unit =
+    let e = level w in
+    let a = (decode w).0 in
+    let b = (decode w).1 in
+    let bound = ≤±-abs y in
+    let low : b +n twice ≤n bias → ⊥ = λ below.
+      let h = sum e b twice bias below in
+      not-lt_of_≤ _ _ (lin (h & t.box.upper & bound.0) (reify atom) unfold follows in tt)
+        unit.top in
+    let high : bias +n twice ≤n a → ⊥ = λ above.
+      let h = sum e bias twice a above in
+      not-lt_of_≤ _ _ (lin (h & t.box.lower & bound.1) (reify atom) unfold follows in tt)
+        unit.top in
+    let inner : 0 <n e → a <n bias +n gap → bias <n b +n gap → ⊥ = λ nz left right.
+      let u = rw (plus e a 1) at (part e (a +n 1) bias gap omega) in
+      let v = rw (plus e bias 1) at (part e (bias +n 1) b gap omega) in
+      let outside =
+        max-< y (neg y) (tick e gap)
+          (shift _ _ _ _ t.box.left (lin u (reify atom) unfold follows in tt))
+          (shift _ _ _ _ t.box.right (lin v (reify atom) unfold follows in tt)) in
+      not-lt_of_≤ _ _ (unit.bottom nz) outside in
+    let ok : check true w ≡ true = grind_qf only (unit.valid, low, high, inner) in rw ok tt
 
 abbrev pub calibrated : Bool → Table → Bool
 calibrated u [] = true

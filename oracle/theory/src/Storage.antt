@@ -316,16 +316,16 @@ injective encode accept good i j li lj same = separate i j li lj λ w l finite k
 
 -- Count codes by deleting the image of the last index. The induction
 -- works with a symbolic size. It never enumerates the concrete family.
-abbrev Fits : ℕ → ℕ → (ℕ → ℕ) → Type 0
+abbrev pub Fits : ℕ → ℕ → (ℕ → ℕ) → Type 0
 Fits n m f = (i : ℕ) → i <n n → f i <n m
 
-abbrev Distinct : ℕ → (ℕ → ℕ) → Type 0
+abbrev pub Distinct : ℕ → (ℕ → ℕ) → Type 0
 Distinct n f = (i j : ℕ) → i <n n → j <n n → f i ≡ f j → i ≡ j
 
 shrink : ℕ → ℕ → ℕ
 shrink z x = cond (leb z x) (x -n 1) x
 
-cardinality : (n m : ℕ) (f : ℕ → ℕ) → Fits n m f → Distinct n f → n ≤n m
+pub cardinality : (n m : ℕ) (f : ℕ → ℕ) → Fits n m f → Distinct n f → n ≤n m
 unfolding shrink
 cardinality zero _ _ _ _ = omega
 cardinality (suc n) m f size unique =

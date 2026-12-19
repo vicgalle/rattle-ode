@@ -143,6 +143,30 @@ fresh project. Attestation currently requires a meter, a complete finite
 candidate and a successful nearest-value check on `best.f64`. The normal
 scan has none of these additional proof costs.
 
+## Store a meter table
+
+If you want to send a table to another machine, you can pack it first.
+The [storage proofs](../THEOREMS.md#how-much-information-does-a-test-need)
+give the minimum fixed width of an independent entry. Local spacing
+needs 78 bits per sample and absolute error needs 116. The scanner
+uses 128 bits in memory for either metric.
+
+To try this on the Van der Pol table above, run
+
+```sh
+python3 -B oracle/compact.py pack ulp "$work/test/targets.bin" "$work/test.bits"
+python3 -B oracle/compact.py unpack ulp "$work/test.bits" "$work/restored.bin"
+cmp "$work/test/targets.bin" "$work/restored.bin"
+```
+
+Use `absolute` in both commands for a table built with `--meter`.
+The bit stream contains only the entries, low bit first, with zero
+padding in the final byte. Keep the mode, model, proof and receipt
+separately. The [Python packer](compact.py) checks that expansion
+matches its input. Its byte handling is unverified. After transport,
+check the expanded file against the original receipt before using it.
+The normal `install` command handles the packaged tables directly.
+
 ## Define a test
 
 The [logistic example](examples/logistic.json) uses absolute and relative
@@ -184,7 +208,9 @@ exactly on a tick and its enclosure still has positive radius, increasing
 the precision alone may never settle it. The absolute meter supports targets up to $2^{34}$ in
 magnitude and requires targets below $2^{-15}$ in magnitude to be
 exact ticks. Use `--ulp` for small concentrations and variables crossing
-zero. See the [refusal study](study/README.md#limits).
+zero. The local meter requires $\lvert y\rvert\lt 2^{1024}$. It can
+certify a nearest **finite** value even beyond the largest finite
+double. See the [refusal study](study/README.md#limits).
 
 A proof that a test is impossible gives more information than a compiler
 refusal. At the [Duffing precision target](examples/precision.json)
@@ -199,9 +225,6 @@ a Lipschitz bound in a tube and the error carried from the previous
 step. It constructs a solution and proves uniqueness in the stated
 solution class. The same theorem links sample values to a 16-byte
 table entry and the [Rattle reader's contract](specs/Lib.antt).
-For the absolute meter's supported targets and all unsigned 64-bit
-budgets, the [minimum independent code width](../THEOREMS.md#how-much-information-does-a-test-need)
-is 116 bits per scalar.
 
 The verified [scan and meter functions](src/main.rt) operate on byte
 slices. The proof assumes they receive the certified table. The

@@ -427,6 +427,20 @@ MUTATIONS = (
         "required_codes",
     ),
     (
+        "oracle/theory/src/LocalStorage.antt",
+        "((2 ^ 64) -n (2 ^ 53) -n 1) +n 1",
+        "((2 ^ 64) -n (2 ^ 53) -n 1) +n 2",
+        "oracle/theory/src/LocalStorage.antt",
+        "count_states",
+    ),
+    (
+        "oracle/theory/src/LocalStorage.antt",
+        "Fits states (2 ^ 78) (λ i. i)",
+        "Fits states (2 ^ 77) (λ i. i)",
+        "oracle/theory/src/LocalStorage.antt",
+        "optimal",
+    ),
+    (
         "analysis/src/RoundedDecay.antt",
         "run 323 ≡ fin false 1 (negsuc 1072)",
         "run 323 ≡ fin false 0 (pos 0)",
@@ -469,7 +483,9 @@ def negative_tests():
             path.write_text(source.replace(before, after))
             result = invoke("check", "--no-cache", copy / theorem_file)
             path.write_text(source)
-            expected = rf"\b(?:TypeMismatch|RewriteNoOccurrence): in `{theorem}`"
+            expected = (
+                rf"\b(?:TypeMismatch|RewriteNoOccurrence|TacticRefused): in `{theorem}`"
+            )
             if result.returncode != 1 or not re.search(expected, result.stdout):
                 print(result.stdout, file=sys.stderr)
                 raise SystemExit(

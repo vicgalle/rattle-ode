@@ -9,6 +9,7 @@ import struct
 import tempfile
 import unittest
 
+import compact
 from certificate import HERE, manifest, render, verify
 from model import (
     Model,
@@ -226,6 +227,122 @@ class Tests(unittest.TestCase):
         for a, b in zip(sorted(probes), sorted(probes)[1:]):
             self.assertTrue(b > probes[a][1] or a < probes[b][0])
 
+    def test_local_classes(self):
+        # Recover an arbitrary half-tick displacement from the first passing
+        # key at one ULP and the least budgets at this key and the next.
+        for p in (1, 1007, 2045):
+            step = Q(2) ** (p - 1087)
+            for sign in (-1, 1):
+                for q in (1, 2**51, 2**52 - 2):
+                    index = q if sign == 1 else 2**52 - 1 - q
+                    left = sign * (2**52 + index) * 8192 * step
+                    for d in (1, 2, 8191, 8192, 8193, 16383, 16384):
+                        y = left + d * step / 2
+                        cell = ulps(self.p, y, Q(0))
+                        table = Proposal([cell], []).pack()
+                        scores = []
+                        for n in (-1, 0, 1):
+                            x = left + n * 8192 * step
+                            self.assertEqual(Q(float(x)), x)
+                            score, _ = portable_score(table, doubles(float(x)))
+                            scores.append(score)
+                        prev, lo, hi = scores
+                        self.assertGreater(prev, 8192)
+                        self.assertLessEqual(max(lo, hi), 8192)
+                        self.assertEqual(8192 + lo - hi, d)
+
+    def test_outer_classes(self):
+        # The last open tick and the whole tick beyond it give identical
+        # answers even though their lossless encodings differ.
+        largest = float.fromhex("0x1.fffffffffffffp1023")
+        step = 2**958
+        for sign in (-1, 1):
+            for k in (1, 4096, 8191):
+                y = sign * (Q(largest) + k * step)
+                cells = [
+                    ulps(self.p, y - sign * delta, Q(0)) for delta in (0, step // 2)
+                ]
+                self.assertNotEqual(*cells)
+                for cell in cells:
+                    data = Proposal([cell], []).pack()
+                    trace, cost, _, _ = optimum(data)
+                    self.assertEqual(trace, doubles(sign * largest))
+                    self.assertEqual(cost, k)
+                    for x in (0.0, math.nextafter(largest, 0), largest, -largest):
+                        value = sign * x
+                        score = min(OVERFLOW, math.ceil(abs(Q(value) - y) / step))
+                        self.assertEqual(
+                            portable_score(data, doubles(value)), (score, 0)
+                        )
+            with self.assertRaisesRegex(Unresolved, "binary64 binades"):
+                ulps(self.p, Q(sign * 2**1024), Q(0))
+
+    def test_last_binade(self):
+        # Exercise both one-sided optimum proofs, the nearest endpoint
+        # proofs, and the first and last half ticks available to the meter.
+        largest = float.fromhex("0x1.fffffffffffffp1023")
+        for sign in (-1, 1):
+            problem = {
+                "variables": ["large", "tiny"],
+                "initial": [str(sign * (2**1024 - 2**957)), str(sign * Q(2) ** -1088)],
+                "field": ["0", "0"],
+                "steps": 1,
+                "step": "1/2",
+                "atol": 0,
+            }
+            self.spec.write_text(json.dumps(problem))
+            out = self.root / str(sign)
+            build(self.spec, out, 2, 1088, "ulp")
+            audit(out, nearest=True)
+            _, table, receipt = installed(out, full=True)
+            self.assertEqual(receipt["minimum"], 8192)
+            trace = (out / "best.f64").read_bytes()
+            self.assertEqual(trace, doubles(sign * largest, sign * 0.0) * 2)
+            self.assertEqual(portable_score(table, trace), (8192, 0))
+
+    def test_compact(self):
+        # Include every exponent, the boundary of the bottom bin and
+        # the last half tick before the top of each signed binade.
+        local = [Q(0), Q(2) ** -1088, Q(2) ** -1022]
+        for p in range(2046):
+            step = Q(2) ** (p - 1087)
+            local.extend((step * 2**65, step * (2**67 - 1) / 2))
+        absolute = [
+            Q(0),
+            Q(1, SCALE),
+            Q(1, 2**15) - Q(1, SCALE),
+            Q(1, 2**15),
+            Q(1, 2**15) + Q(1, 2 * SCALE),
+            2**34 - Q(1, 2 * SCALE),
+            Q(2**34),
+        ]
+        for mode, build_cell, points, width in (
+            ("absolute", encode, absolute, 116),
+            ("ulp", ulps, local, 78),
+        ):
+            cells = [build_cell(self.p, s * y, Q(0)) for y in points for s in (-1, 1)]
+            for n in (1, 2, 3, 4, len(cells)):
+                data = Proposal(cells[:n], []).pack()
+                packed = compact.pack(data, mode)
+                self.assertEqual(len(packed), (width * n + 7) // 8)
+                self.assertEqual(compact.unpack(packed, mode), data)
+                if width * n % 8:
+                    broken = packed[:-1] + bytes([packed[-1] | 128])
+                    with self.assertRaisesRegex(ValueError, "padding"):
+                        compact.unpack(broken, mode)
+            with self.assertRaisesRegex(ValueError, "unused"):
+                compact.unpack(
+                    ((1 << width) - 1).to_bytes((width + 7) // 8, "little"), mode
+                )
+            with self.assertRaisesRegex(ValueError, "length"):
+                compact.unpack(b"a", mode)
+            with self.assertRaisesRegex(ValueError, "16-byte"):
+                compact.pack(b"a", mode)
+            with self.assertRaisesRegex(ValueError, "domain"):
+                compact.pack(bytes(16), mode)
+        with self.assertRaisesRegex(ValueError, "unused"):
+            compact.unpack((2**77).to_bytes(10, "little"), "ulp")
+
     def test_minimum(self):
         data = json.loads(LOGISTIC.read_text())
         self.spec.write_text(json.dumps({**data, "steps": 2}))
@@ -320,6 +437,9 @@ class Tests(unittest.TestCase):
                 self.assertEqual(len(data), 16 * (p.steps + 1) * len(p.observe))
                 self.assertEqual(info["source_sha256"], record["tables"][mode]["proof"])
                 if meter:
+                    self.assertEqual(
+                        compact.unpack(compact.pack(data, meter), meter), data
+                    )
                     ref = (target / "best.f64").read_bytes()
                     self.assertEqual(portable_score(data, ref)[0], info["minimum"])
         with self.assertRaisesRegex(ValueError, "no absolute"):

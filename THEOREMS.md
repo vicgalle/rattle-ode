@@ -738,12 +738,75 @@ same tick interval.
 
 ### How much information does a test need?
 
-For the absolute meter, **116 bits per scalar are necessary and
-sufficient** in the worst case. The decoder sees a fixed-width code
-for one scalar, a finite binary64 candidate and an unsigned 64-bit
-budget. It gets no other information about the target. This bound
-does not apply to a single prescribed tolerance or to compressed
-files that exploit relationships between samples.
+A meter needs more than a nearest binary64 value to answer all
+possible queries. These are sharp worst-case widths per independent
+scalar.
+
+| Metric | Minimum width | Queries needed for the lower bound |
+| --- | ---: | --- |
+| Local spacing | 78 bits | Ticks 0 through 8,192, inclusive |
+| Absolute | 116 bits | Budgets no larger than $2^{61}$ ticks |
+
+The decoder sees the metric, a fixed-width code, a finite binary64
+candidate and an unsigned 64-bit budget. No other information about
+the target is available. The upper bounds cover **every** supported
+budget. The lower bounds do not apply to a single prescribed tolerance
+or to compression using relationships between samples. All the
+distinguishing targets can occur as rational initial data for $z'=0$.
+
+#### Local spacing
+
+[LocalStorage.determine](oracle/theory/src/LocalStorage.antt) says
+something stronger. Take any two supported real targets with their
+own local scales. Suppose the tests agree on **every finite binary64
+input** at all 8,193 budgets from zero through one ULP. They must then
+agree at every larger supported budget. A single input does not give
+this information.
+
+For $\lvert y\rvert\lt 2^{1024}$, take a tick $\tau$ equal to the
+binary64 spacing at $y$ divided by 8,192. There are
+$D=2^{64}-2^{53}-1$ distinct finite values after excluding nonfinite
+words and merging the zeros. Here is how to count the different tests.
+
+* A target equal to one of these values is identifiable at budget zero.
+* Inside a gap $(l,u)$ between consecutive values, both endpoints pass
+  at one ULP. Different gaps can be distinguished at that budget.
+  The farther endpoint of the wider gap is more than one local spacing
+  from any point inside the other gap. Either gap works for equal widths.
+  Within a gap put $d=(y-l)/\tau$. The least passing budgets for $l$ and
+  $u$ are $\lceil d\rceil$ and $8192-\lfloor d\rfloor$. They distinguish
+  8,191 whole ticks and 8,192 open intervals. The two integers determine
+  the target's tick brackets, which suffice for all budgets.
+* Just beyond the largest finite magnitude, only the finite endpoint on
+  that side passes at one ULP. The least passing budget there determines
+  all the answers. Every candidate in that signed binade is an integer
+  number of ticks from the endpoint. All other candidates are beyond
+  the budget range. This gives another 8,192 classes at each end.
+
+In total, `LocalStorage.count_states` and `LocalStorage.required_codes`
+give exactly
+
+$$
+D+(D-1)\cdot 16383+16384=16384D+1
+$$
+
+sets of answers. `LocalStorage.complete` exhibits a representative of
+each class. `LocalStorage.classify` proves that agreement through one
+ULP is equivalent to sharing a class. `LocalStorage.decode_class`
+recovers every supported decision from the class number. The count
+lies strictly between $2^{77}$ and $2^{78}$.
+
+The [packing utility](oracle/compact.py) also preserves the original
+entry in the two outer regions where different entries can agree on
+every test. Write $p$ for the scale exponent, $\tau=2^{p-1087}$ and
+$a=\lfloor y/\tau\rfloor+\lceil y/\tau\rceil$. For $S=2^{66}$
+the magnitude of $a$ is below $2S$ and, when $p>0$, at least $S$.
+Store its sign and $i=pS+\lvert a\rvert$ in 78 bits.
+The exponent is $\max(0,\lfloor i/S\rfloor-1)$, so both $p$ and $a$
+can be recovered. `LocalStorage.roundtrip` and `LocalStorage.sufficient`
+prove that expansion restores the original entry and its decisions.
+
+#### Absolute error
 
 Here is what the [proof](oracle/theory/src/Storage.antt) counts.
 Write $Y=2^{80}y$ for a real target measured in absolute ticks.
@@ -780,16 +843,17 @@ and `Storage.storage` gives the width bound.
 
 The shipped reader uses two 64-bit words per sample. That layout
 also carries a scale for local-spacing tests and supports direct
-indexing. The 116-bit construction is a proved alternative.
+indexing. A separate [packing utility](oracle/README.md#store-a-meter-table)
+implements the two shorter encodings for transport.
 
 ### What can a reference file guarantee?
 
 [Minimum.prove](oracle/theory/src/Minimum.antt) bounds every binary64
 file from below. A gap between adjacent words at a single cell suffices.
-The example file attains that score when it is in range. This property
+At a finite endpoint a one-sided check suffices. The example file attains that score when it is in range. This property
 allows errors smaller than the maximum in other cells.
 [Rounding.prove](oracle/theory/src/Rounding.antt) optionally proves the
-stronger statement that every reference word is a nearest double,
+stronger statement that every reference word is a nearest finite double,
 with either choice allowed at an exact tie.
 
 [Proxy.exact](oracle/theory/src/Proxy.antt) concerns a test using a

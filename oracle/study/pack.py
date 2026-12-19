@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 
 from cases import HERE, OUT
+from compact import pack, unpack
 from extend import selection
 from coverage import problem
 from problems import source
@@ -38,6 +39,7 @@ def make(results, out, jobs, write):
     tasks = [(s, records[s[0] + "-" + s[1]]) for s in selection(results)]
     catalog = {}
     data = bytearray()
+    sizes = {"ulp": [0, 0], "absolute": [0, 0]}
     with ProcessPoolExecutor(max_workers=jobs) as pool:
         for name, mode, model, info, table in pool.map(build, tasks):
             spec = catalog.setdefault(name, {"problem": model, "tables": {}})
@@ -47,6 +49,11 @@ def make(results, out, jobs, write):
             )
             spec["tables"][mode] = {**info, "offset": len(data)}
             data.extend(table)
+            if mode != "fixed":
+                compact = pack(table, mode)
+                require(unpack(compact, mode) == table, f"round trip {name} {mode}")
+                sizes[mode][0] += len(table)
+                sizes[mode][1] += len(compact)
     text = json.dumps(catalog, indent=2) + "\n"
     if write:
         out.mkdir(parents=True, exist_ok=True)
@@ -59,6 +66,8 @@ def make(results, out, jobs, write):
             "table bytes differ",
         )
     print(len(tasks), "tables,", len(data), "bytes uncompressed")
+    for mode, (raw, compact) in sizes.items():
+        print(f"{mode}: {raw} bytes in memory, {compact} bytes packed")
 
 
 if __name__ == "__main__":

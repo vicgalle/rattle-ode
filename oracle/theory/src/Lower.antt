@@ -1,5 +1,7 @@
 -- A single gap between adjacent binary64 words can rule out every
 -- smaller score, independent of the solver that produces the file.
+-- At the two finite endpoints there are no candidates on one side,
+-- so only the other side needs a numerical check.
 from Prim.Native.Nat use suc, ℕ, ◌+◌ as ◌+n◌, ◌<◌ as ◌<n◌, ◌≤◌ as ◌≤n◌
 from RattleFloats.Proofs.Real use rat_mono
 from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌
@@ -10,7 +12,7 @@ from conformance.Target use Target
 from conformance.Ticks use Beyond, distant, tick
 from conformance.Window use Window, error, shift
 from native.Bool use leb
-from native.Rat.Dec use T, and_left, and_right
+from native.Rat.Dec use T
 from oracle use decode, high, key, last, level, low, point, power
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_field
@@ -28,9 +30,8 @@ far a b m = leb (a.0 +n m) b.0 || leb (a.1 +n m) b.1
 
 abbrev pub gap : Window → ℕ → ℕ → Bool
 gap w p m =
-    (ok (level w) p && ok (level w) (suc p))
-    && (far (point (level w) (raw p)) (decode w) m
-        && far (decode w) (point (level w) (raw (suc p))) m)
+    (leb (suc p) low || (ok (level w) p && far (point (level w) (raw p)) (decode w) m))
+    && (leb high p || (ok (level w) (suc p) && far (decode w) (point (level w) (raw (suc p))) m))
 
 yes : (b : Bool) → T b → b ≡ true
 yes true h = refl
@@ -43,38 +44,34 @@ mod _ (w : Window) (p m : ℕ) (g : T (gap w p m)) (y : ℝ) (t : Target w y) wh
   abbrev r : ℕ
   r = raw (suc p)
 
-  left : normal p × (power l <n level w +n 63)
-  left = grind_qf only (yes (ok (level w) p && ok (level w) (suc p)) (and_left _ _ g))
-
-  right : normal (suc p) × (power r <n level w +n 63)
-  right = grind_qf only (yes (ok (level w) p && ok (level w) (suc p)) (and_left _ _ g))
-
   pub lower :
       (k : ℕ) → k <n m → (b : ℕ) → b ≤n last → IsFinite (bits b) → tick (level w) k < error y b
   lower k smaller b safe f =
       let finite_key = finite b safe f in
-      let info = and_right (ok (level w) p && ok (level w) (suc p)) _ g in
+      let info = yes (gap w p m) g in
       let v = ≤±-abs (y - rat (val (bits b))) in
       let side : (key b ≤n p) ⊎ (suc p ≤n key b) = omega in
       elim side [
         | inl below ↦
+            let left : normal p × (power l <n level w +n 63) =
+              grind_qf only (info, finite_key, below) in
             let a =
               enclose (level w) l (grind_qf only left) (rw (back p (omega only left)) left.0)
                 left.1 in
-            let h = yes (far (point (level w) l) (decode w) m) (and_left _ _ info) in
-            let gap : Beyond (point (level w) l) (decode w) k = grind_qf only (h, smaller) in
+            let gap : Beyond (point (level w) l) (decode w) k =
+              grind_qf only (info, finite_key, below, smaller) in
             let out = distant (level w) _ _ _ _ a.0 t.box k gap in
             let smaller = rat_mono _ _ (monotone (key b) p finite_key left.0 below) in
             let bound = rw (inverse b safe) at smaller in
             shift _ _ _ _ out (lin (bound & v.1) (reify atom) unfold follows in tt)
         | inr above ↦
+            let right : normal (suc p) × (power r <n level w +n 63) =
+              grind_qf only (info, finite_key, above) in
             let a =
               enclose (level w) r (grind_qf only right)
                 (rw (back (suc p) (omega only right)) right.0) right.1 in
-            let h =
-              yes (far (decode w) (point (level w) r) m)
-                (and_right (far (point (level w) l) (decode w) m) _ info) in
-            let gap : Beyond (decode w) (point (level w) r) k = grind_qf only (h, smaller) in
+            let gap : Beyond (decode w) (point (level w) r) k =
+              grind_qf only (info, finite_key, above, smaller) in
             let out = distant (level w) _ _ _ _ t.box a.0 k gap in
             let bigger = rat_mono _ _ (monotone (suc p) (key b) right.0 finite_key above) in
             let bound = rw (inverse b safe) at bigger in

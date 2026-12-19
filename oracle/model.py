@@ -216,6 +216,7 @@ def advance(p, x, radius, order, scale, pad=None):
 
 SIGN = 1 << 63
 LAST = 2**64 - 1
+MAX_FINITE = sys.float_info.max
 LOW = 1 << 52
 HIGH = LAST - LOW
 
@@ -235,6 +236,11 @@ def directed(x, up):
     """ceil or floor in binary64, choosing the outer zero on an exact tie."""
     if not x:
         return SIGN - 1 if up else SIGN
+    # The adjacent infinity key marks an empty side of the finite range.
+    if x > MAX_FINITE:
+        return HIGH + 1 if up else HIGH
+    if x < -MAX_FINITE:
+        return LOW if up else LOW - 1
     y = float(x)
     if y < x if up else y > x:
         y = math.nextafter(y, math.inf if up else -math.inf)

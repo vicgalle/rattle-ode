@@ -79,6 +79,47 @@ matching the nearest reference. In absolute ticks this happened for
 15 of the 24 distinct optimal files, or 30 of the 102 optimal runs.
 All 12 optimal files in the local-spacing tests matched the references.
 
+### What if we keep a correction too?
+
+[libc-test](https://github.com/kraj/libc-test/blob/b7ec467969a53756258778fa7d9b045f912d1c93/src/common/mtest.c#L55-L69)
+uses a correction when testing math functions. We tried a similar
+reference format in an exploratory comparison. For each nearest
+binary64 value $r$ we stored a second floating-point number
+
+$$
+c=\mathrm{RN}\left(\frac{r-y}{\mathrm{ulp}(r)}\right).
+$$
+
+Both CAPD-MP endpoints had to round to the same $c$, using round to
+nearest with ties to even. We reconstructed $r-c\cdot\mathrm{ulp}(r)$
+and computed every error using exact rational arithmetic. The
+correction size was the only change. This tests a reference format.
+It does not run the libc-test implementation.
+
+| Correction | Bits including $r$ | Changed local entries / 12,245 | Changed local scores / 624 | Changed absolute scores / 471 |
+| --- | ---: | ---: | ---: | ---: |
+| binary16 | 80 | 10,242 | 212 | 424 |
+| binary32 | 96 | 3 | 0 | 248 |
+| binary64 | 128 | 0 | 0 | 0 |
+
+An entry changes if its tick brackets differ. A whole-file score
+changes only if the maximum changes at tick resolution. Binary32
+corrections were enough to reproduce every local score we observed.
+Even so, there is a [distinguishing query](results/residual_queries.csv)
+for each of the three changed local entries. At Duffing scalar 724,
+testing the nearest word at 3,483 ticks gives a false pass. The
+true cost is 3,484. The same file can have a larger error elsewhere.
+
+For absolute error the binary32 corrections changed 8,840 of 10,189
+entries. The largest score change was 12 ticks of size $2^{-80}$.
+Binary64 corrections reproduced all entries in both modes on these
+grids. None of the three correction sizes changed a verdict at exactly
+one ULP on the archived files.
+
+[The script](residuals.py) checks the [results per grid](results/residuals.csv).
+The correction experiment relies on the saved multiprecision endpoints.
+It is separate from the AnTT attestations against the nearest double.
+
 ## Inputs
 
 * The [initial three systems](cases.py) were the Euler top, Lorenz
@@ -180,9 +221,13 @@ tests, proposing one table took 3.13–4.33 seconds and checking it from
 source took 14.14–15.41 seconds. For the six meters the corresponding
 ranges were 3.07–4.46 and 14.49–16.64 seconds. Each value is the
 median of three runs. A table occupies 16 bytes per scalar. The
-[storage theorem](../../THEOREMS.md#how-much-information-does-a-test-need)
-shows that an independent absolute-meter entry needs at least 116 bits
-for the full family of supported targets and integer budgets.
+[storage proofs](../../THEOREMS.md#how-much-information-does-a-test-need)
+give sharp widths of 78 bits per independent local-spacing entry and
+116 bits per absolute entry. [Packing](../README.md#store-a-meter-table)
+reduced the twelve local tables from 195,920 to 119,394 bytes and the
+nine absolute tables from 163,024 to 147,743 bytes. These counts include
+padding at the end of each table and exclude metadata and gzip.
+Expansion reproduced every original entry.
 
 Scanning a passing buffer of 1,284–1,539 values took 2.09–2.88
 microseconds per call with fixed cutoffs. The meter took 18.11–22.32
@@ -199,7 +244,7 @@ include the timings and executable digests.
 
 ## Reproduce
 
-From `rattle/examples/ode` with Python 3.10 or later, the first four
+From `rattle/examples/ode` with Python 3.10 or later, the first five
 commands only use the standard library. The last requires [both AnTT
 kernels on Linux](../../VERIFICATION.md#rechecking-the-mathematics).
 
@@ -208,11 +253,12 @@ study=oracle/study
 python3 -B "$study/verify.py"
 python3 -B "$study/validate.py"
 python3 -B "$study/ranges.py"
+python3 -B "$study/residuals.py"
 python3 -B "$study/pack.py"
 python3 -B "$study/recheck.py" --jobs 8 --compare "$study/results/statements.json"
 ```
 
-Both kernels checked 1,361 modules in this replay. The 1,331 selected
+Both kernels checked 1,362 modules in this replay. The 1,348 selected
 statements include 1,095 individual [file attestations](../theory/src/Receipt.antt).
 The [statement hashes](results/statements.json) identify each one by
 problem, mode and the first 16 hexadecimal digits of the input SHA-256.
@@ -220,7 +266,9 @@ problem, mode and the first 16 hexadecimal digits of the input SHA-256.
 `verify.py` checks the original study. `validate.py` reconstructs the
 extended tables, scores and MPFR comparisons. Pass `--binary PATH` to
 also invoke the native reader on the 2,187 inputs. `ranges.py` checks
-the deduplicated analysis and `pack.py` regenerates the packaged bytes.
+the deduplicated analysis. `residuals.py` runs the correction experiment.
+`pack.py` regenerates the packaged bytes and tests the
+shorter encodings on all 21 meter tables.
 `recheck.py` rebuilds the formal projects in a temporary directory.
 Use `--tables-only` to omit individual file attestations.
 The table and primary studies overlap. A repeated trace is counted once
